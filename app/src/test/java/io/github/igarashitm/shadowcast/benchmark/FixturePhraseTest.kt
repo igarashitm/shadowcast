@@ -2,11 +2,11 @@ package io.github.igarashitm.shadowcast.benchmark
 
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
+import kotlin.math.abs
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Ignore
 import org.junit.Test
-import kotlin.math.abs
 
 /** Runs the phrase segmenter on the synthetic test podcast and checks it against the ground truth. */
 class FixturePhraseTest {

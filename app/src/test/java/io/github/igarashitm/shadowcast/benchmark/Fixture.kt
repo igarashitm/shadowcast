@@ -1,8 +1,8 @@
 package io.github.igarashitm.shadowcast.benchmark
 
-import org.junit.Assume.assumeTrue
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.junit.Assume.assumeTrue
 
 /** The synthetic test podcast from scripts/test-podcast, loaded from test resources. */
 object Fixture {
