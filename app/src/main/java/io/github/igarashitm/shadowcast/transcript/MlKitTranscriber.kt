@@ -15,6 +15,7 @@ import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
 import io.github.igarashitm.shadowcast.audio.Wav
+import io.github.igarashitm.shadowcast.audio.splitAtQuietest
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import java.io.File
 import java.util.Locale
@@ -141,45 +142,8 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         phrase: Phrase,
         counters: Counters,
     ) {
-        val started = System.currentTimeMillis()
-        val result = recognize(recognizer, phrase)
-        val elapsed = System.currentTimeMillis() - started
-        counters.phrases++
-        val audioMs = phrase.endMs - phrase.startMs
-        DebugLog.i(
-            TAG,
-            "Phrase #${counters.phrases} ${phrase.startMs}-${phrase.endMs} ms " +
-                "(voiced ${phrase.voicedStartMs}-${phrase.voicedEndMs}), " +
-                "recognized in $elapsed ms for $audioMs ms audio: " +
-                (result.error?.let { "ERROR $it" } ?: "\"${result.text.take(80)}\"") +
-                " [responses: ${result.responses}]",
-        )
-        if (result.error != null) {
-            counters.errors++
-            counters.consecutiveErrors++
-            counters.lastError = result.error
-            if (counters.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
-                // Something systematic (permission, engine failure): stop instead of running through the
-                // whole episode and saving an empty transcript as "complete".
-                throw IllegalStateException("Speech recognition keeps failing: ${result.error}")
-            }
-        } else {
-            counters.consecutiveErrors = 0
-        }
-        val timed = WordTimingEstimator.estimate(result.text, phrase.startMs, phrase.voicedStartMs, phrase.voicedEndMs)
-        if (timed.isEmpty()) {
-            if (result.error == null) counters.empty++
-        } else {
-            val segmentIndex = counters.segments++
-            val words = timed.map { (word, startMs) ->
-                TranscriptWord(index = counters.words++, text = word, startMs = startMs, segmentIndex = segmentIndex)
-            }
-            emit(
-                TranscriptionUpdate.Segment(
-                    TranscriptSegment(segmentIndex, words.first().startMs, phrase.endMs, words),
-                    processedMs = phrase.endMs,
-                ),
-            )
+        for ((part, result) in recognizeWithRetry(recognizer, phrase, counters)) {
+            emitSegment(part, result, counters)
         }
         // Report progress for every phrase, including empty or failed ones, so problems are visible.
         emit(
@@ -190,7 +154,122 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         )
     }
 
-    private class RecognitionResult(val text: String, val error: String?, val responses: String)
+    /**
+     * The Basic recognizer sometimes reports NO_SPEECH_DETECTED for phrases that clearly contain speech.
+     * Retrying the two halves separately usually recovers most of it.
+     */
+    private suspend fun recognizeWithRetry(
+        recognizer: SpeechRecognizer,
+        phrase: Phrase,
+        counters: Counters,
+    ): List<Pair<Phrase, RecognitionResult>> {
+        val result = recognizeLogged(recognizer, phrase, counters, label = "")
+        if (result.text.isNotEmpty()) return listOf(phrase to result)
+        val halves = phrase.splitAtQuietest() ?: return listOf(phrase to result)
+        DebugLog.i(TAG, "Retrying ${phrase.startMs}-${phrase.endMs} ms as two halves")
+        return listOf(
+            halves.first to recognizeLogged(recognizer, halves.first, counters, label = " (retry 1/2)"),
+            halves.second to recognizeLogged(recognizer, halves.second, counters, label = " (retry 2/2)"),
+        )
+    }
+
+    private suspend fun recognizeLogged(
+        recognizer: SpeechRecognizer,
+        phrase: Phrase,
+        counters: Counters,
+        label: String,
+    ): RecognitionResult {
+        val started = System.currentTimeMillis()
+        val result = recognize(recognizer, phrase)
+        val elapsed = System.currentTimeMillis() - started
+        counters.phrases++
+        DebugLog.i(
+            TAG,
+            "Phrase #${counters.phrases}$label ${phrase.startMs}-${phrase.endMs} ms " +
+                "(voiced ${phrase.voicedStartMs}-${phrase.voicedEndMs}), " +
+                "recognized in $elapsed ms for ${phrase.endMs - phrase.startMs} ms audio: " +
+                (result.error?.let { "ERROR $it" } ?: "\"${result.text.take(80)}\"") +
+                " [responses: ${result.responses}]",
+        )
+        when {
+            result.error == null -> counters.consecutiveErrors = 0
+            result.noSpeech -> counters.lastError = result.error
+            else -> {
+                counters.errors++
+                counters.consecutiveErrors++
+                counters.lastError = result.error
+                if (counters.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+                    // Something systematic (permission, engine failure): stop instead of running through
+                    // the whole episode and saving an empty transcript as "complete".
+                    throw IllegalStateException("Speech recognition keeps failing: ${result.error}")
+                }
+            }
+        }
+        return result
+    }
+
+    private suspend fun FlowCollector<TranscriptionUpdate>.emitSegment(
+        phrase: Phrase,
+        result: RecognitionResult,
+        counters: Counters,
+    ) {
+        val fromProgress = WordTimingEstimator.estimateFromProgress(
+            text = result.text,
+            progress = result.progress,
+            processingMs = result.processingMs,
+            phraseStartMs = phrase.startMs,
+            phraseEndMs = phrase.endMs,
+            voicedStartMs = phrase.voicedStartMs,
+            voicedEndMs = phrase.voicedEndMs,
+        )
+        val byLength = WordTimingEstimator.estimate(
+            result.text,
+            phrase.startMs,
+            phrase.voicedStartMs,
+            phrase.voicedEndMs,
+        )
+        if (fromProgress != null && byLength.isNotEmpty()) {
+            DebugLog.i(
+                TAG,
+                "  timing from ${result.progress.size} partials; first word at ${fromProgress.first().second} ms " +
+                    "(length-based ${byLength.first().second} ms)",
+            )
+        }
+        val timed = fromProgress ?: byLength
+
+        val segmentIndex = counters.segments++
+        if (timed.isEmpty()) {
+            // Keep a visible gap so playback highlighting doesn't stick to the previous phrase.
+            counters.empty++
+            emit(
+                TranscriptionUpdate.Segment(
+                    TranscriptSegment(segmentIndex, phrase.startMs, phrase.endMs, emptyList()),
+                    processedMs = phrase.endMs,
+                ),
+            )
+            return
+        }
+        val words = timed.map { (word, startMs) ->
+            TranscriptWord(index = counters.words++, text = word, startMs = startMs, segmentIndex = segmentIndex)
+        }
+        emit(
+            TranscriptionUpdate.Segment(
+                TranscriptSegment(segmentIndex, words.first().startMs, phrase.endMs, words),
+                processedMs = phrase.endMs,
+            ),
+        )
+    }
+
+    private class RecognitionResult(
+        val text: String,
+        val error: String?,
+        val responses: String,
+        /** When words appeared, for [WordTimingEstimator.estimateFromProgress]. */
+        val progress: List<RecognitionProgress>,
+        val processingMs: Long,
+    ) {
+        val noSpeech: Boolean get() = error?.contains("NO_SPEECH") == true
+    }
 
     /**
      * Recognizes one phrase in ONE_SHOT mode. The phrase is written as a small WAV file because
@@ -204,17 +283,33 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         val text = StringBuilder()
         var error: String? = null
         val responses = mutableListOf<String>()
+        val progress = mutableListOf<RecognitionProgress>()
+        var firstResponseAt = 0L
+        var lastResponseAt = 0L
+        var finalizedWords = 0
         try {
             val finished = withTimeoutOrNull(PHRASE_TIMEOUT_MS) {
                 recognizer.startRecognition(speechRecognizerRequest { audioSource = source })
                     .transformWhile { r ->
                         emit(r)
-                        r !is SpeechRecognizerResponse.CompletedResponse && r !is SpeechRecognizerResponse.ErrorResponse
+                        r !is SpeechRecognizerResponse.CompletedResponse &&
+                            r !is SpeechRecognizerResponse.ErrorResponse
                     }
                     .collect { r ->
+                        val now = System.currentTimeMillis()
+                        if (firstResponseAt == 0L) firstResponseAt = now
+                        lastResponseAt = now
                         responses += r.javaClass.simpleName
                         when (r) {
-                            is SpeechRecognizerResponse.FinalTextResponse -> text.append(r.text).append(' ')
+                            is SpeechRecognizerResponse.PartialTextResponse -> {
+                                val count = finalizedWords + WordTimingEstimator.tokenize(r.text).size
+                                progress += RecognitionProgress(now - firstResponseAt, count)
+                            }
+                            is SpeechRecognizerResponse.FinalTextResponse -> {
+                                text.append(r.text).append(' ')
+                                finalizedWords += WordTimingEstimator.tokenize(r.text).size
+                                progress += RecognitionProgress(now - firstResponseAt, finalizedWords)
+                            }
                             is SpeechRecognizerResponse.ErrorResponse -> error = r.toString()
                             else -> Unit
                         }
@@ -231,7 +326,13 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
             source.close()
         }
         val summary = responses.groupingBy { it }.eachCount().entries.joinToString { "${it.key}×${it.value}" }
-        return RecognitionResult(text.toString().trim(), error, summary.ifEmpty { "none" })
+        return RecognitionResult(
+            text = text.toString().trim(),
+            error = error,
+            responses = summary.ifEmpty { "none" },
+            progress = progress,
+            processingMs = lastResponseAt - firstResponseAt,
+        )
     }
 
     private companion object {

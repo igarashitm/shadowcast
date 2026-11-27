@@ -149,3 +149,45 @@ class PhraseSegmenter(
         const val MIN_VOICE_DB = -50f
     }
 }
+
+/**
+ * Splits a phrase in two at its quietest 20 ms frame within the middle third, for retrying a phrase
+ * the recognizer rejected. Returns null if the phrase is too short to split usefully.
+ */
+fun Phrase.splitAtQuietest(
+    sampleRate: Int = LinearResampler.TARGET_SAMPLE_RATE,
+    minPartMs: Long = 1_500,
+): Pair<Phrase, Phrase>? {
+    if (endMs - startMs < 2 * minPartMs) return null
+    val frame = sampleRate / 50
+    val frames = samples.size / frame
+    if (frames < 3) return null
+
+    var best = frames / 3
+    var bestEnergy = Double.MAX_VALUE
+    for (f in frames / 3 until frames * 2 / 3) {
+        var sum = 0.0
+        for (i in f * frame until (f + 1) * frame) sum += samples[i].toDouble() * samples[i]
+        if (sum < bestEnergy) {
+            bestEnergy = sum
+            best = f
+        }
+    }
+    val cutSample = best * frame
+    val cutMs = startMs + cutSample * 1000L / sampleRate
+    val first = Phrase(
+        startMs = startMs,
+        endMs = cutMs,
+        voicedStartMs = voicedStartMs.coerceAtMost(cutMs),
+        voicedEndMs = voicedEndMs.coerceAtMost(cutMs),
+        samples = samples.copyOfRange(0, cutSample),
+    )
+    val second = Phrase(
+        startMs = cutMs,
+        endMs = endMs,
+        voicedStartMs = voicedStartMs.coerceAtLeast(cutMs),
+        voicedEndMs = voicedEndMs.coerceAtLeast(cutMs),
+        samples = samples.copyOfRange(cutSample, samples.size),
+    )
+    return first to second
+}

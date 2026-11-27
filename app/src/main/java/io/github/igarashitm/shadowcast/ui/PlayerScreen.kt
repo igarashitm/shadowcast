@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -37,6 +40,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
+import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.activeWordIndex
 
 private const val REWIND_MS = 3_000L
@@ -61,8 +69,12 @@ private val SPEEDS = listOf(0.75f, 0.85f, 1.0f)
 @Composable
 fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowDebug: () -> Unit) {
     val debug by DebugLog.enabled.collectAsStateWithLifecycle()
+    // The phrase under the playhead, if any (positions between phrases, e.g. music, have none).
+    val activeSegment = activeSegmentIndex(state.segments, state.positionMs)
+        .takeIf { it >= 0 && state.positionMs < state.segments[it].endMs } ?: -1
     val activeIndex = activeWordIndex(state.words, state.positionMs)
-    val activeSegment = state.words.getOrNull(activeIndex)?.segmentIndex ?: -1
+        .takeIf { it >= 0 && state.words[it].segmentIndex == activeSegment } ?: -1
+    var menuOpen by remember { mutableStateOf(false) }
 
     // ML Kit GenAI only runs in the foreground, so keep the screen on while transcribing or playing.
     val view = LocalView.current
@@ -85,7 +97,25 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowDebug: () ->
                         style = MaterialTheme.typography.titleMedium,
                     )
                 },
-                actions = { TextButton(onClick = onShowDebug) { Text("Debug") } },
+                actions = {
+                    TextButton(onClick = { menuOpen = true }) { Text("⋮") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Re-transcribe episode") },
+                            onClick = {
+                                menuOpen = false
+                                vm.retranscribe()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Debug log") },
+                            onClick = {
+                                menuOpen = false
+                                onShowDebug()
+                            },
+                        )
+                    }
+                },
             )
         },
         bottomBar = {
@@ -127,6 +157,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowDebug: () ->
                 selection = state.selection,
                 autoScroll = state.isPlaying,
                 onWordTap = vm::onWordTap,
+                onGapTap = vm::playFrom,
                 onWordLongPress = vm::startSelection,
             )
         }
@@ -252,6 +283,7 @@ private fun Transcript(
     selection: IntRange?,
     autoScroll: Boolean,
     onWordTap: (TranscriptWord) -> Unit,
+    onGapTap: (Long) -> Unit,
     onWordLongPress: (TranscriptWord) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -281,6 +313,7 @@ private fun Transcript(
                         it.first <= segment.words.last().index
                 },
                 onWordTap = onWordTap,
+                onGapTap = onGapTap,
                 onWordLongPress = onWordLongPress,
             )
         }
@@ -296,6 +329,7 @@ private fun SegmentRow(
     isLooping: Boolean,
     selection: IntRange?,
     onWordTap: (TranscriptWord) -> Unit,
+    onGapTap: (Long) -> Unit,
     onWordLongPress: (TranscriptWord) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -311,6 +345,19 @@ private fun SegmentRow(
             style = MaterialTheme.typography.labelSmall,
             color = if (isLooping) colors.primary else colors.onSurfaceVariant,
         )
+        if (segment.words.isEmpty()) {
+            Text(
+                "♪ No speech recognized here (${formatTime(segment.endMs - segment.startMs)})",
+                style = MaterialTheme.typography.bodyMedium,
+                fontStyle = FontStyle.Italic,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onGapTap(segment.startMs) }
+                    .padding(vertical = 2.dp),
+            )
+            return@Column
+        }
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
