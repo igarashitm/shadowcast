@@ -129,7 +129,8 @@ private fun StatusLine(state: PlayerState) {
             }
             is TranscriptStatus.Transcribing -> {
                 val total = if (status.totalMs > 0) " / ${formatTime(status.totalMs)}" else ""
-                Text("Transcribing… ${formatTime(status.processedMs)}$total", style = style)
+                val engine = if (status.engine.isNotEmpty()) " · ${status.engine}" else ""
+                Text("Transcribing… ${formatTime(status.processedMs)}$total$engine", style = style)
                 if (status.totalMs > 0) {
                     LinearProgressIndicator(
                         progress = { (status.processedMs.toFloat() / status.totalMs).coerceIn(0f, 1f) },

@@ -35,7 +35,7 @@ sealed interface TranscriptStatus {
     data object Idle : TranscriptStatus
     data object Preparing : TranscriptStatus
     data object DownloadingModel : TranscriptStatus
-    data class Transcribing(val processedMs: Long, val totalMs: Long) : TranscriptStatus
+    data class Transcribing(val processedMs: Long, val totalMs: Long, val engine: String = "") : TranscriptStatus
     data object Done : TranscriptStatus
     data class Failed(val message: String) : TranscriptStatus
 }
@@ -170,6 +170,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private fun startTranscription(episode: Episode, resume: ResumePoint) {
         transcription = viewModelScope.launch {
             var totalMs = episode.durationMs
+            var engine = ""
             try {
                 transcriber.transcribe(episode.uri, resume).collect { update ->
                     when (update) {
@@ -178,7 +179,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
                         is TranscriptionUpdate.Started -> {
                             if (update.totalMs > 0) totalMs = update.totalMs
-                            _state.update { it.copy(status = TranscriptStatus.Transcribing(resume.fromMs, totalMs)) }
+                            engine = update.engine
+                            _state.update { it.copy(status = TranscriptStatus.Transcribing(resume.fromMs, totalMs, engine)) }
                         }
 
                         is TranscriptionUpdate.Segment -> {
@@ -188,7 +190,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                                 it.copy(
                                     segments = it.segments + update.segment,
                                     words = it.words + update.segment.words,
-                                    status = TranscriptStatus.Transcribing(update.processedMs, totalMs),
+                                    status = TranscriptStatus.Transcribing(update.processedMs, totalMs, engine),
                                 )
                             }
                         }

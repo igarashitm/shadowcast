@@ -26,8 +26,8 @@ sealed interface TranscriptionUpdate {
     /** The on-device speech model is being downloaded (first run only). */
     data object DownloadingModel : TranscriptionUpdate
 
-    /** Transcription started; [totalMs] is the audio length (0 if unknown). */
-    data class Started(val totalMs: Long) : TranscriptionUpdate
+    /** Transcription started; [totalMs] is the audio length (0 if unknown), [engine] is shown to the user. */
+    data class Started(val totalMs: Long, val engine: String = "") : TranscriptionUpdate
 
     /** A new phrase is ready. [processedMs] is how far into the audio transcription has reached. */
     data class Segment(val segment: TranscriptSegment, val processedMs: Long) : TranscriptionUpdate
