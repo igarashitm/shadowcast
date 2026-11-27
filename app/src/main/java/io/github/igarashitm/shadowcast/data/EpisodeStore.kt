@@ -3,6 +3,7 @@ package io.github.igarashitm.shadowcast.data
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import java.io.File
@@ -106,7 +107,7 @@ class EpisodeStore(private val context: Context) {
                 val o = array.getJSONObject(i)
                 Episode(
                     id = o.getString("id"),
-                    uri = Uri.parse(o.getString("uri")),
+                    uri = o.getString("uri").toUri(),
                     title = o.getString("title"),
                     durationMs = o.optLong("durationMs"),
                     positionMs = o.optLong("positionMs"),
