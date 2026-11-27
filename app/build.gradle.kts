@@ -38,6 +38,11 @@ android {
         compose = true
     }
 
+    sourceSets {
+        // Debug builds bundle the synthetic test podcast (scripts/test-podcast) for on-device benchmarks.
+        getByName("debug").assets.srcDir("src/test/resources/test-podcast")
+    }
+
     lint {
         // Start strict: every lint warning fails the build. Suppress individual checks with a reason.
         warningsAsErrors = true

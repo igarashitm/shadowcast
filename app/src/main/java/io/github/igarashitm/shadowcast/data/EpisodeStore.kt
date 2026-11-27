@@ -87,7 +87,7 @@ class EpisodeStore(private val context: Context) {
 
     private fun transcriptFile(id: String) = File(transcriptDir, "$id.jsonl")
 
-    private fun idFor(uri: Uri): String = MessageDigest.getInstance("SHA-1").digest(uri.toString().toByteArray())
+    fun idFor(uri: Uri): String = MessageDigest.getInstance("SHA-1").digest(uri.toString().toByteArray())
         .take(8).joinToString("") { "%02x".format(it) }
 
     private fun displayName(uri: Uri): String {
@@ -96,7 +96,7 @@ class EpisodeStore(private val context: Context) {
                 if (c.moveToFirst()) c.getString(0) else null
             }
         }.getOrNull()
-        return name?.substringBeforeLast('.')?.ifBlank { null } ?: uri.lastPathSegment ?: "Untitled"
+        return (name ?: uri.lastPathSegment)?.substringBeforeLast('.')?.ifBlank { null } ?: "Untitled"
     }
 
     private fun readIndex(): List<Episode> {

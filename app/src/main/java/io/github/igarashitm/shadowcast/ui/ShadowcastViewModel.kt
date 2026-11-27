@@ -10,6 +10,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.core.net.toUri
+import io.github.igarashitm.shadowcast.benchmark.GroundTruth
+import io.github.igarashitm.shadowcast.benchmark.TimingReport
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.debug.DebugLog
@@ -23,7 +26,9 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -35,6 +40,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface TranscriptStatus {
     data object Idle : TranscriptStatus
@@ -473,6 +479,45 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             resumeTranscriptionIfNeeded()
+        }
+    }
+
+    // ---- Benchmark (debug builds bundle the synthetic test podcast) ----
+
+    /** True when this build bundles the test podcast from scripts/test-podcast (debug builds, once generated). */
+    val hasTestPodcast: Boolean = runCatching {
+        app.assets.list("")?.contains(GroundTruth.AUDIO_ASSET) == true
+    }.getOrDefault(false)
+
+    private val testPodcastFile: File get() = File(getApplication<Application>().filesDir, GroundTruth.AUDIO_ASSET)
+
+    /** Copies the bundled test podcast to app storage and opens it like any other episode. */
+    fun openTestPodcast() {
+        viewModelScope.launch {
+            val file = testPodcastFile
+            withContext(Dispatchers.IO) {
+                getApplication<Application>().assets.open(GroundTruth.AUDIO_ASSET).use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+            }
+            DebugLog.i("Benchmark", "Opening test podcast ${file.length() / 1024} KiB")
+            open(store.openOrCreate(file.toUri()), autoPlay = true)
+        }
+    }
+
+    /** Compares the test podcast's saved transcript with its ground truth and writes the result to the debug log. */
+    fun timingReport() {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val truth = withContext(Dispatchers.IO) {
+                GroundTruth.parse(app.assets.open(GroundTruth.TRUTH_ASSET).bufferedReader().use { it.readText() })
+            }
+            val segments = store.loadTranscript(store.idFor(testPodcastFile.toUri()))
+            if (segments.isEmpty()) {
+                DebugLog.w("Benchmark", "No transcript yet: open the test podcast and let it transcribe first")
+                return@launch
+            }
+            DebugLog.i("Benchmark", TimingReport.compute(truth, segments).format())
         }
     }
 

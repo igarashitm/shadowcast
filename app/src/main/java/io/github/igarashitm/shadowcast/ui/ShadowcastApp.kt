@@ -19,7 +19,15 @@ fun ShadowcastApp(vm: ShadowcastViewModel = viewModel()) {
     when {
         showDebug -> {
             BackHandler { showDebug = false }
-            DebugScreen(onBack = { showDebug = false })
+            DebugScreen(
+                onBack = { showDebug = false },
+                hasTestPodcast = vm.hasTestPodcast,
+                onOpenTestPodcast = {
+                    showDebug = false
+                    vm.openTestPodcast()
+                },
+                onTimingReport = vm::timingReport,
+            )
         }
 
         state.episode == null -> LibraryScreen(

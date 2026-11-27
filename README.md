@@ -43,6 +43,13 @@ Or open the folder in [Android Studio](https://developer.android.com/studio) and
 
 Every push to `main` is built by GitHub Actions. The debug APK is attached to each run under **Actions → Build → Artifacts**, so you can sideload it without building locally.
 
+## Measuring accuracy
+
+`scripts/test-podcast/` generates a synthetic two-person podcast (piper TTS plus procedurally
+generated music) with known sentence timings. CI checks the phrase segmenter against it, and in
+debug builds *Debug → Open test podcast* followed by *Timing report* measures, per sentence, how
+far the first highlighted word is from where speech really starts.
+
 ## Contributing
 
 Development rules (commit convention, code style, architecture) are in [AGENTS.md](AGENTS.md).
