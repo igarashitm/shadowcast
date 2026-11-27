@@ -109,6 +109,7 @@ class MlKitTranscriber(
         var phrases = 0
         var empty = 0
         var errors = 0
+        var consecutiveErrors = 0
         var lastError: String? = null
     }
 
@@ -155,7 +156,15 @@ class MlKitTranscriber(
         )
         if (result.error != null) {
             counters.errors++
+            counters.consecutiveErrors++
             counters.lastError = result.error
+            if (counters.consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+                // Something systematic (permission, engine failure): stop instead of running through the
+                // whole episode and saving an empty transcript as "complete".
+                throw IllegalStateException("Speech recognition keeps failing: ${result.error}")
+            }
+        } else {
+            counters.consecutiveErrors = 0
         }
         val timed = WordTimingEstimator.estimate(result.text, phrase.startMs, phrase.voicedStartMs, phrase.voicedEndMs)
         if (timed.isEmpty()) {
@@ -228,5 +237,6 @@ class MlKitTranscriber(
     private companion object {
         const val TAG = "MlKitTranscriber"
         const val PHRASE_TIMEOUT_MS = 60_000L
+        const val MAX_CONSECUTIVE_ERRORS = 3
     }
 }
