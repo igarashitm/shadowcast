@@ -16,6 +16,7 @@ import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.Transcriber
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
@@ -35,7 +36,12 @@ sealed interface TranscriptStatus {
     data object Idle : TranscriptStatus
     data object Preparing : TranscriptStatus
     data object DownloadingModel : TranscriptStatus
-    data class Transcribing(val processedMs: Long, val totalMs: Long, val engine: String = "") : TranscriptStatus
+    data class Transcribing(
+        val processedMs: Long,
+        val totalMs: Long,
+        val engine: String = "",
+        val stats: TranscriptionStats = TranscriptionStats(),
+    ) : TranscriptStatus
     data object Done : TranscriptStatus
     data class Failed(val message: String) : TranscriptStatus
 }
@@ -190,9 +196,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                                 it.copy(
                                     segments = it.segments + update.segment,
                                     words = it.words + update.segment.words,
-                                    status = TranscriptStatus.Transcribing(update.processedMs, totalMs, engine),
                                 )
                             }
+                        }
+
+                        is TranscriptionUpdate.Progress -> _state.update {
+                            it.copy(status = TranscriptStatus.Transcribing(update.processedMs, totalMs, engine, update.stats))
                         }
 
                         TranscriptionUpdate.Finished -> {

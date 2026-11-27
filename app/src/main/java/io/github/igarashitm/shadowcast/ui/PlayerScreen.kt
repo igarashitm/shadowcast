@@ -131,6 +131,17 @@ private fun StatusLine(state: PlayerState) {
                 val total = if (status.totalMs > 0) " / ${formatTime(status.totalMs)}" else ""
                 val engine = if (status.engine.isNotEmpty()) " · ${status.engine}" else ""
                 Text("Transcribing… ${formatTime(status.processedMs)}$total$engine", style = style)
+                val st = status.stats
+                if (st.phrases > 0) {
+                    Text(
+                        "${st.phrases} phrases · ${st.empty} empty · ${st.errors} errors",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                st.lastError?.let {
+                    Text("Last error: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
                 if (status.totalMs > 0) {
                     LinearProgressIndicator(
                         progress = { (status.processedMs.toFloat() / status.totalMs).coerceIn(0f, 1f) },
