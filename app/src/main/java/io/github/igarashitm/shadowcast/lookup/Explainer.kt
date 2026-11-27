@@ -1,17 +1,16 @@
 package io.github.igarashitm.shadowcast.lookup
 
-import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
 import io.github.igarashitm.shadowcast.ai.ModelGate
+import io.github.igarashitm.shadowcast.ai.awaitModelDownload
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.transformWhile
 
 sealed interface ExplainUpdate {
     data object DownloadingModel : ExplainUpdate
@@ -36,14 +35,8 @@ class Explainer(private val gate: ModelGate) {
 
             FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> {
                 emit(ExplainUpdate.DownloadingModel)
-                var failed: String? = null
-                model.download()
-                    .transformWhile { s ->
-                        emit(s)
-                        s !is DownloadStatus.DownloadCompleted && s !is DownloadStatus.DownloadFailed
-                    }
-                    .collect { s -> if (s is DownloadStatus.DownloadFailed) failed = s.toString() }
-                if (failed != null) {
+                val failure = awaitModelDownload("Explainer", model.download(), { model.checkStatus() })
+                if (failure != null) {
                     emit(ExplainUpdate.Unavailable("Gemini Nano download failed. Check your connection and try again."))
                     return@flow
                 }
