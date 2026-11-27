@@ -23,6 +23,8 @@ class Phrase(
  * longer recognizer calls); phrases reaching [maxPhraseMs] are cut at their quietest recent frame.
  */
 class PhraseSegmenter(
+    /** Position in the file of the first sample fed, for resuming part-way through. */
+    startMs: Long = 0L,
     private val minPhraseMs: Int = 2_000,
     private val maxPhraseMs: Int = 15_000,
     private val minPauseMs: Int = 300,
@@ -37,7 +39,7 @@ class PhraseSegmenter(
 
     private val buf = ShortArray(maxFrames * frameSize)
     private var bufLen = 0
-    private var bufStartSample = 0L
+    private var bufStartSample = startMs * sampleRate / 1000
 
     private val frameDb = FloatArray(maxFrames)
     private val voiced = BooleanArray(maxFrames)

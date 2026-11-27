@@ -43,3 +43,20 @@ fun activeWordIndex(words: List<TranscriptWord>, positionMs: Long): Int {
     }
     return result
 }
+
+/** Index of the segment containing [positionMs] (the last one starting at or before it), or -1. */
+fun activeSegmentIndex(segments: List<TranscriptSegment>, positionMs: Long): Int {
+    var low = 0
+    var high = segments.size - 1
+    var result = -1
+    while (low <= high) {
+        val mid = (low + high) ushr 1
+        if (segments[mid].startMs <= positionMs) {
+            result = mid
+            low = mid + 1
+        } else {
+            high = mid - 1
+        }
+    }
+    return result
+}

@@ -65,4 +65,12 @@ class PhraseSegmenterTest {
             assertEquals(p.endMs - p.startMs, p.samples.size * 1000L / rate)
         }
     }
+
+    @Test
+    fun startOffsetShiftsTimes() {
+        val seg = PhraseSegmenter(startMs = 60_000)
+        val phrases = seg.feed(silence(500) + tone(2_500) + silence(600)) + seg.flush()
+        assertEquals(1, phrases.size)
+        assertTrue("voiced start ${phrases[0].voicedStartMs}", abs(phrases[0].voicedStartMs - 60_500) <= 40)
+    }
 }
