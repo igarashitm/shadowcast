@@ -10,6 +10,7 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeStore
+import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.ExplainUpdate
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
@@ -90,6 +91,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private var selectionAnchor = -1
 
     init {
+        DebugLog.init(app)
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 _state.update { it.copy(isPlaying = isPlaying, positionMs = player.currentPosition) }
@@ -97,6 +99,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
+                DebugLog.e("Player", "Playback error ${error.errorCodeName}", error)
                 _state.update {
                     it.copy(playbackError = "Can't play this file (${error.errorCodeName}). It may have been moved or deleted.")
                 }
@@ -138,6 +141,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun open(episode: Episode, autoPlay: Boolean) {
+        DebugLog.i(
+            "Library",
+            "Open \"${episode.title}\" (${episode.id}) at ${episode.positionMs} ms; " +
+                "transcribed ${episode.transcribedMs} ms, complete=${episode.transcriptComplete}",
+        )
         transcription?.cancel()
         lookupJob?.cancel()
         selectionAnchor = -1
@@ -213,6 +221,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                DebugLog.e("Transcription", "Failed", e)
                 _state.update { it.copy(status = TranscriptStatus.Failed(e.message ?: e.javaClass.simpleName)) }
             }
         }
@@ -359,6 +368,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                DebugLog.e("Lookup", "Failed", e)
                 _state.update {
                     it.copy(lookup = it.lookup?.copy(status = LookupStatus.Unavailable("Lookup failed: ${e.message ?: e.javaClass.simpleName}")))
                 }

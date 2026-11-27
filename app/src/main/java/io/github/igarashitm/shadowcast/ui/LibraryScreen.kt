@@ -51,6 +51,7 @@ fun LibraryScreen(
     onOpenFile: (Uri) -> Unit,
     onOpenEpisode: (Episode) -> Unit,
     onDelete: (Episode) -> Unit,
+    onShowDebug: () -> Unit,
 ) {
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<Episode?>(null) }
@@ -65,7 +66,12 @@ fun LibraryScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Shadowcast") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Shadowcast") },
+                actions = { TextButton(onClick = onShowDebug) { Text("Debug") } },
+            )
+        },
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = { picker.launch(PICKABLE_TYPES) }) {
                 Text("Open audio file")

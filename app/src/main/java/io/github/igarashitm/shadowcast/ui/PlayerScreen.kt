@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -32,15 +33,20 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.activeWordIndex
@@ -50,7 +56,8 @@ private val SPEEDS = listOf(0.75f, 0.85f, 1.0f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel) {
+fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowDebug: () -> Unit) {
+    val debug by DebugLog.enabled.collectAsStateWithLifecycle()
     val activeIndex = activeWordIndex(state.words, state.positionMs)
     val activeSegment = state.words.getOrNull(activeIndex)?.segmentIndex ?: -1
 
@@ -75,6 +82,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel) {
                         style = MaterialTheme.typography.titleMedium,
                     )
                 },
+                actions = { TextButton(onClick = onShowDebug) { Text("Debug") } },
             )
         },
         bottomBar = {
@@ -96,7 +104,9 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel) {
                 .padding(padding)
                 .padding(horizontal = 16.dp),
         ) {
-            StatusLine(state)
+            // Selectable so errors can be long-pressed and copied.
+            SelectionContainer { StatusLine(state) }
+            if (debug) DebugPanel()
             Transcript(
                 segments = state.segments,
                 activeWordIndex = activeIndex,
@@ -111,6 +121,37 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel) {
     }
 
     state.lookup?.let { LookupSheet(it, onDismiss = vm::dismissLookup) }
+}
+
+/** Latest debug log lines, shown live when debug mode is on. */
+@Composable
+private fun DebugPanel() {
+    val lines by DebugLog.lines.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(8.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+    ) {
+        Column(Modifier.padding(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Debug", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = { copyToClipboard(context, DebugLog.deviceInfo(context) + "\n" + DebugLog.text()) }) {
+                    Text("Copy log")
+                }
+            }
+            SelectionContainer {
+                Text(
+                    lines.takeLast(6).joinToString("\n"),
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    maxLines = 12,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @Composable

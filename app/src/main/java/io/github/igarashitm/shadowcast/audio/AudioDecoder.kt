@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import io.github.igarashitm.shadowcast.debug.DebugLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -54,6 +55,7 @@ object AudioDecoder {
 
             var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            DebugLog.i("AudioDecoder", "Track $track: $mime, $sampleRate Hz, $channels ch, decoder ${decoder.name}, from $fromMs ms")
             var encoding = AudioFormat.ENCODING_PCM_16BIT
             var resampler = LinearResampler(sampleRate)
 
@@ -90,6 +92,7 @@ object AudioDecoder {
                         if (out.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
                             encoding = out.getInteger(MediaFormat.KEY_PCM_ENCODING)
                         }
+                        DebugLog.i("AudioDecoder", "Output format: $newRate Hz, $channels ch, encoding $encoding")
                         if (newRate != sampleRate) {
                             sampleRate = newRate
                             resampler = LinearResampler(sampleRate)

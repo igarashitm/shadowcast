@@ -2,7 +2,7 @@ package io.github.igarashitm.shadowcast.transcript
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
+import io.github.igarashitm.shadowcast.debug.DebugLog
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.audio.AudioSource
@@ -42,10 +42,13 @@ class MlKitTranscriber(
 ) : Transcriber {
 
     override fun transcribe(audio: Uri, resume: ResumePoint): Flow<TranscriptionUpdate> = flow {
+        DebugLog.i(TAG, "Transcribe $audio from ${resume.fromMs} ms (segment ${resume.nextSegmentIndex})")
         val (recognizer, mode) = openRecognizer()
         try {
             ensureModel(recognizer, mode)
-            emit(TranscriptionUpdate.Started(AudioDecoder.durationMs(context, audio), engine = "ML Kit ${mode.label}"))
+            val durationMs = AudioDecoder.durationMs(context, audio)
+            DebugLog.i(TAG, "Using ${mode.label}; audio duration $durationMs ms")
+            emit(TranscriptionUpdate.Started(durationMs, engine = "ML Kit ${mode.label}"))
 
             val segmenter = PhraseSegmenter(startMs = resume.fromMs)
             val state = Counters(resume.nextSegmentIndex, resume.nextWordIndex)
@@ -53,6 +56,7 @@ class MlKitTranscriber(
                 for (phrase in segmenter.feed(pcm)) emitPhrase(recognizer, phrase, state)
             }
             for (phrase in segmenter.flush()) emitPhrase(recognizer, phrase, state)
+            DebugLog.i(TAG, "Finished: ${state.phrases} phrases, ${state.empty} empty, ${state.errors} errors")
             emit(TranscriptionUpdate.Finished)
         } finally {
             recognizer.close()
@@ -80,9 +84,9 @@ class MlKitTranscriber(
         for (mode in Mode.entries) {
             val recognizer = client(mode)
             val status = runCatching { recognizer.checkStatus() }
-                .onFailure { Log.w(TAG, "checkStatus failed for $mode", it) }
+                .onFailure { DebugLog.w(TAG, "checkStatus failed for ${mode.label}", it) }
                 .getOrDefault(FeatureStatus.UNAVAILABLE)
-            Log.i(TAG, "Speech recognition $mode status: ${statusName(status)}")
+            DebugLog.i(TAG, "${mode.label} (locale $locale) status: ${statusName(status)}")
             if (status != FeatureStatus.UNAVAILABLE) return recognizer to mode
             statuses += "${mode.label}: ${statusName(status)}"
             recognizer.close()
@@ -112,9 +116,11 @@ class MlKitTranscriber(
         when (val status = recognizer.checkStatus()) {
             FeatureStatus.AVAILABLE -> Unit
             FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> {
+                DebugLog.i(TAG, "Downloading ${mode.label} model (${statusName(status)})")
                 emit(TranscriptionUpdate.DownloadingModel)
                 recognizer.download()
                     .transformWhile { s ->
+                        if (s !is DownloadStatus.DownloadProgress) DebugLog.i(TAG, "Download: $s")
                         emit(s)
                         s !is DownloadStatus.DownloadCompleted && s !is DownloadStatus.DownloadFailed
                     }
@@ -135,8 +141,18 @@ class MlKitTranscriber(
         phrase: Phrase,
         counters: Counters,
     ) {
+        val started = System.currentTimeMillis()
         val result = recognize(recognizer, phrase)
+        val elapsed = System.currentTimeMillis() - started
         counters.phrases++
+        val audioMs = phrase.endMs - phrase.startMs
+        DebugLog.i(
+            TAG,
+            "Phrase #${counters.phrases} ${phrase.startMs}-${phrase.endMs} ms (voiced ${phrase.voicedStartMs}-${phrase.voicedEndMs}), " +
+                "recognized in $elapsed ms for $audioMs ms audio: " +
+                (result.error?.let { "ERROR $it" } ?: "\"${result.text.take(80)}\"") +
+                " [responses: ${result.responses}]",
+        )
         if (result.error != null) {
             counters.errors++
             counters.lastError = result.error
@@ -165,7 +181,7 @@ class MlKitTranscriber(
         )
     }
 
-    private class RecognitionResult(val text: String, val error: String?)
+    private class RecognitionResult(val text: String, val error: String?, val responses: String)
 
     /**
      * Recognizes one phrase in ONE_SHOT mode. The phrase is written as a small WAV file because
@@ -178,6 +194,7 @@ class MlKitTranscriber(
         val source = AudioSource.fromFile(file)
         val text = StringBuilder()
         var error: String? = null
+        val responses = mutableListOf<String>()
         try {
             val finished = withTimeoutOrNull(PHRASE_TIMEOUT_MS) {
                 recognizer.startRecognition(speechRecognizerRequest { audioSource = source })
@@ -186,12 +203,10 @@ class MlKitTranscriber(
                         r !is SpeechRecognizerResponse.CompletedResponse && r !is SpeechRecognizerResponse.ErrorResponse
                     }
                     .collect { r ->
+                        responses += r.javaClass.simpleName
                         when (r) {
                             is SpeechRecognizerResponse.FinalTextResponse -> text.append(r.text).append(' ')
-                            is SpeechRecognizerResponse.ErrorResponse -> {
-                                error = r.toString()
-                                Log.w(TAG, "Recognition failed for phrase at ${phrase.startMs} ms: $r")
-                            }
+                            is SpeechRecognizerResponse.ErrorResponse -> error = r.toString()
                             else -> Unit
                         }
                     }
@@ -202,11 +217,12 @@ class MlKitTranscriber(
             throw e
         } catch (e: Exception) {
             error = "${e.javaClass.simpleName}: ${e.message}"
-            Log.w(TAG, "Recognition threw for phrase at ${phrase.startMs} ms", e)
+            DebugLog.w(TAG, "Recognition threw for phrase at ${phrase.startMs} ms", e)
         } finally {
             source.close()
         }
-        return RecognitionResult(text.toString().trim(), error)
+        val summary = responses.groupingBy { it }.eachCount().entries.joinToString { "${it.key}×${it.value}" }
+        return RecognitionResult(text.toString().trim(), error, summary.ifEmpty { "none" })
     }
 
     private companion object {
