@@ -15,8 +15,23 @@ android {
         // 31 = Android 12. ML Kit GenAI Speech Recognition "Basic" mode needs API 31+.
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI numbers builds so an installed APK can be traced to its run; local builds stay at 1.
+        val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+        versionCode = runNumber ?: 1
+        versionName = "0.1.${runNumber ?: 0}"
+    }
+
+    signingConfigs {
+        // A stable debug key lets each new debug APK install as an update over the previous one.
+        // CI provides it from a secret (see AGENTS.md); without it Gradle uses ~/.android/debug.keystore.
+        getByName("debug") {
+            System.getenv("DEBUG_KEYSTORE_PATH")?.let { path ->
+                storeFile = file(path)
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {

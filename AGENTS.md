@@ -26,6 +26,11 @@ CI (`.github/workflows/build.yml`) runs commit message checks, `spotlessCheck`, 
 unit tests and the debug build. On a formatting failure it uploads `spotless.patch`.
 Enable the local commit-msg hook once per clone: `git config core.hooksPath .githooks`.
 
+CI signs debug APKs with a fixed debug key from the `DEBUG_KEYSTORE_BASE64` secret (a standard
+debug keystore: store and key password `android`, alias `androiddebugkey`), so each build installs
+as an update. Use the same file as `~/.android/debug.keystore` to make local builds match. It's a
+debug key, not a release key, but it still stays out of the repository.
+
 ## Rules
 
 ### Commits
