@@ -12,6 +12,7 @@ import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
 import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
+import io.github.igarashitm.shadowcast.audio.LinearResampler
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
 import io.github.igarashitm.shadowcast.audio.Wav
@@ -108,6 +109,7 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         var empty = 0
         var errors = 0
         var consecutiveErrors = 0
+        val onsets = OnsetCalibrator()
         var lastError: String? = null
     }
 
@@ -156,20 +158,24 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
 
     /**
      * The Basic recognizer sometimes reports NO_SPEECH_DETECTED for phrases that clearly contain speech.
-     * Retrying the two halves separately usually recovers most of it.
+     * Retry with silence around the audio (recognizers often need a moment of silence to start
+     * listening), then as two padded halves.
      */
     private suspend fun recognizeWithRetry(
         recognizer: SpeechRecognizer,
         phrase: Phrase,
         counters: Counters,
     ): List<Pair<Phrase, RecognitionResult>> {
-        val result = recognizeLogged(recognizer, phrase, counters, label = "")
+        val result = recognizeLogged(recognizer, phrase, counters, label = "", padMs = 0)
         if (result.text.isNotEmpty()) return listOf(phrase to result)
-        val halves = phrase.splitAtQuietest() ?: return listOf(phrase to result)
-        DebugLog.i(TAG, "Retrying ${phrase.startMs}-${phrase.endMs} ms as two halves")
+
+        val padded = recognizeLogged(recognizer, phrase, counters, label = " (retry, padded)", padMs = RETRY_PAD_MS)
+        if (padded.text.isNotEmpty()) return listOf(phrase to padded)
+
+        val halves = phrase.splitAtQuietest() ?: return listOf(phrase to padded)
         return listOf(
-            halves.first to recognizeLogged(recognizer, halves.first, counters, label = " (retry 1/2)"),
-            halves.second to recognizeLogged(recognizer, halves.second, counters, label = " (retry 2/2)"),
+            halves.first to recognizeLogged(recognizer, halves.first, counters, " (retry 1/2)", RETRY_PAD_MS),
+            halves.second to recognizeLogged(recognizer, halves.second, counters, " (retry 2/2)", RETRY_PAD_MS),
         )
     }
 
@@ -178,9 +184,10 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         phrase: Phrase,
         counters: Counters,
         label: String,
+        padMs: Long,
     ): RecognitionResult {
         val started = System.currentTimeMillis()
-        val result = recognize(recognizer, phrase)
+        val result = recognize(recognizer, phrase, padMs)
         val elapsed = System.currentTimeMillis() - started
         counters.phrases++
         DebugLog.i(
@@ -189,6 +196,7 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
                 "(voiced ${phrase.voicedStartMs}-${phrase.voicedEndMs}), " +
                 "recognized in $elapsed ms for ${phrase.endMs - phrase.startMs} ms audio: " +
                 (result.error?.let { "ERROR $it" } ?: "\"${result.text.take(80)}\"") +
+                (if (result.salvaged) " (kept partial text after NO_SPEECH)" else "") +
                 " [responses: ${result.responses}]",
         )
         when {
@@ -215,29 +223,25 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         result: RecognitionResult,
         counters: Counters,
     ) {
-        val fromProgress = WordTimingEstimator.estimateFromProgress(
-            text = result.text,
-            progress = result.progress,
-            processingMs = result.processingMs,
-            phraseStartMs = phrase.startMs,
-            phraseEndMs = phrase.endMs,
-            voicedStartMs = phrase.voicedStartMs,
-            voicedEndMs = phrase.voicedEndMs,
-        )
-        val byLength = WordTimingEstimator.estimate(
-            result.text,
+        // Words are spread over the voiced span; a music lead-in moves its start later.
+        val raw = WordTimingEstimator.firstWordFromProgress(
+            result.progress,
+            result.processingMs,
             phrase.startMs,
-            phrase.voicedStartMs,
-            phrase.voicedEndMs,
+            phrase.endMs,
         )
-        if (fromProgress != null && byLength.isNotEmpty()) {
+        val leadInEnd = raw?.let { counters.onsets.leadInEnd(it, phrase.voicedStartMs) }
+            ?.coerceAtMost(phrase.voicedEndMs - MIN_SPEECH_MS)
+            ?.takeIf { it > phrase.voicedStartMs }
+        if (leadInEnd != null) {
             DebugLog.i(
                 TAG,
-                "  timing from ${result.progress.size} partials; first word at ${fromProgress.first().second} ms " +
-                    "(length-based ${byLength.first().second} ms)",
+                "  lead-in before speech: words start at $leadInEnd ms, not ${phrase.voicedStartMs} ms " +
+                    "(first partial maps to $raw ms, recognizer lag ~${counters.onsets.lagMs} ms)",
             )
         }
-        val timed = fromProgress ?: byLength
+        val speechStart = leadInEnd ?: phrase.voicedStartMs
+        val timed = WordTimingEstimator.estimate(result.text, phrase.startMs, speechStart, phrase.voicedEndMs)
 
         val segmentIndex = counters.segments++
         if (timed.isEmpty()) {
@@ -266,9 +270,11 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         val text: String,
         val error: String?,
         val responses: String,
-        /** When words appeared, for [WordTimingEstimator.estimateFromProgress]. */
+        /** When words appeared, for [WordTimingEstimator.firstWordFromProgress]. */
         val progress: List<RecognitionProgress>,
         val processingMs: Long,
+        /** True when the text came from partial results the recognizer discarded with NO_SPEECH_DETECTED. */
+        val salvaged: Boolean = false,
     ) {
         val noSpeech: Boolean get() = error?.contains("NO_SPEECH") == true
     }
@@ -277,9 +283,10 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
      * Recognizes one phrase in ONE_SHOT mode. The phrase is written as a small WAV file because
      * files are the documented ONE_SHOT input (decoded by ML Kit itself).
      */
-    private suspend fun recognize(recognizer: SpeechRecognizer, phrase: Phrase): RecognitionResult {
+    private suspend fun recognize(recognizer: SpeechRecognizer, phrase: Phrase, padMs: Long): RecognitionResult {
+        val pad = ShortArray((padMs * LinearResampler.TARGET_SAMPLE_RATE / 1000).toInt())
         val file = withContext(Dispatchers.IO) {
-            File(context.cacheDir, "phrase.wav").apply { writeBytes(Wav.encode(phrase.samples)) }
+            File(context.cacheDir, "phrase.wav").apply { writeBytes(Wav.encode(pad + phrase.samples + pad)) }
         }
         val source = AudioSource.fromFile(file)
         val text = StringBuilder()
@@ -289,6 +296,7 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         var firstResponseAt = 0L
         var lastResponseAt = 0L
         var finalizedWords = 0
+        var currentPartial = ""
         try {
             val finished = withTimeoutOrNull(PHRASE_TIMEOUT_MS) {
                 recognizer.startRecognition(speechRecognizerRequest { audioSource = source })
@@ -304,12 +312,14 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
                         responses += r.javaClass.simpleName
                         when (r) {
                             is SpeechRecognizerResponse.PartialTextResponse -> {
+                                currentPartial = r.text
                                 val count = finalizedWords + WordTimingEstimator.tokenize(r.text).size
                                 progress += RecognitionProgress(now - firstResponseAt, count)
                             }
 
                             is SpeechRecognizerResponse.FinalTextResponse -> {
                                 text.append(r.text).append(' ')
+                                currentPartial = ""
                                 finalizedWords += WordTimingEstimator.tokenize(r.text).size
                                 progress += RecognitionProgress(now - firstResponseAt, finalizedWords)
                             }
@@ -331,11 +341,15 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
             source.close()
         }
         val summary = responses.groupingBy { it }.eachCount().entries.joinToString { "${it.key}×${it.value}" }
+        // NO_SPEECH_DETECTED sometimes arrives after words were already heard: keep them.
+        val salvage = error?.contains("NO_SPEECH") == true && currentPartial.isNotBlank()
+        if (salvage) text.append(currentPartial)
         return RecognitionResult(
             text = text.toString().trim(),
-            error = error,
+            error = if (salvage) null else error,
+            salvaged = salvage,
             responses = summary.ifEmpty { "none" },
-            progress = progress,
+            progress = if (padMs == 0L) progress else emptyList(),
             processingMs = lastResponseAt - firstResponseAt,
         )
     }
@@ -344,5 +358,9 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         const val TAG = "MlKitTranscriber"
         const val PHRASE_TIMEOUT_MS = 60_000L
         const val MAX_CONSECUTIVE_ERRORS = 3
+        const val RETRY_PAD_MS = 400L
+
+        /** A detected lead-in never pushes the first word closer than this to the end of the speech. */
+        const val MIN_SPEECH_MS = 800L
     }
 }
