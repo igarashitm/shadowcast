@@ -1,0 +1,74 @@
+# AGENTS.md
+
+Guidance for AI coding agents (and humans) working in this repository.
+
+## Project
+
+Shadowcast is an Android app for English listening and shadowing practice with podcast audio.
+It transcribes episodes **on-device** (ML Kit GenAI Speech Recognition), highlights the word being
+spoken, lets the user tap a word to jump there, and explains selected words/idioms with Gemini Nano
+(ML Kit Prompt API). See `README.md` for features and how transcription works.
+
+- Language: Kotlin, Jetpack Compose (Material 3), Media3 ExoPlayer, coroutines/Flow
+- `minSdk` 31 (Basic speech recognition needs Android 12+), `targetSdk`/`compileSdk` 36
+- Single module `:app`, package `io.github.igarashitm.shadowcast`
+- Dependencies and versions live only in `gradle/libs.versions.toml`
+
+## Commands
+
+```bash
+./gradlew spotlessApply        # format (ktlint); run before committing
+./gradlew verify               # everything CI checks: formatting, Android Lint, unit tests
+./gradlew :app:assembleDebug   # debug APK -> app/build/outputs/apk/debug/
+```
+
+CI (`.github/workflows/build.yml`) runs commit message checks, `spotlessCheck`, `lintDebug`,
+unit tests and the debug build. On a formatting failure it uploads `spotless.patch`.
+Enable the local commit-msg hook once per clone: `git config core.hooksPath .githooks`.
+
+## Rules
+
+### Commits
+- [Conventional Commits](https://www.conventionalcommits.org): `<type>(<scope>): <description>`
+  - Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`
+  - Scopes (optional): `transcription`, `audio`, `player`, `library`, `lookup`, `ui`, `debug`, `deps`
+  - Subject: imperative mood, lower-case start, no trailing period, at most 72 characters
+- Body explains *why*, wrapped at 72 columns. One logical change per commit.
+- While prototyping, committing directly to `main` is fine. CI must stay green.
+
+### Code style
+- Follow the [Android Kotlin style guide](https://developer.android.com/kotlin/style-guide) and the
+  [Kotlin coding conventions](https://kotlinlang.org/docs/coding-conventions.html). ktlint enforces
+  them (config in `.editorconfig`, 120 columns). Don't hand-format; run `spotlessApply`.
+- Android Lint runs with warnings as errors. Fix the cause; suppress a check only with a comment
+  explaining why.
+- No `!!` unless the invariant is obvious from the line above. Prefer immutable data classes and `val`.
+- KDoc on public classes and on any non-obvious decision (especially workarounds for ML Kit behavior).
+
+### Architecture
+- UI is stateless Compose: screens take state and callbacks. `ShadowcastViewModel` owns state,
+  the player and background jobs. No business logic in composables.
+- Keep algorithms (audio segmentation, timing estimation, codecs, prompts) in plain Kotlin with no
+  Android dependencies, so they are covered by JVM unit tests in `app/src/test`.
+- Coroutines: use `viewModelScope` or structured scopes, never `GlobalScope`. Blocking I/O goes on
+  `Dispatchers.IO`. Rethrow `CancellationException`.
+- Log through `debug/DebugLog` (not `android.util.Log`) so diagnostics show up in the in-app debug
+  screen, which is how device problems get reported.
+- Errors shown to the user must say what happened and what to do next.
+
+### Privacy and platform
+- Everything runs on-device. Do not add network calls, cloud APIs, analytics or crash reporting
+  without an explicit decision recorded in the README.
+- `RECORD_AUDIO` is requested only because Android's speech recognizer requires it, even for files.
+  Never record from the microphone without a feature that clearly asks for it.
+- ML Kit GenAI APIs are alpha/beta and change often. Check the official docs for exact API shapes;
+  their artifacts set the minimum Kotlin version (currently 2.4).
+
+### Tests
+- Add or update unit tests for any change to pure logic. Tests must not need a device.
+- Device behavior (ML Kit, MediaCodec, permissions) can't be tested in CI. Say so in the commit or
+  PR, and describe what to check on a device (the debug log helps).
+
+### Don't
+- Commit secrets, keystores (`*.jks`, `*.keystore`), `local.properties` or generated files.
+- Add dependencies outside the version catalog, or bump Kotlin/AGP without checking ML Kit compatibility.

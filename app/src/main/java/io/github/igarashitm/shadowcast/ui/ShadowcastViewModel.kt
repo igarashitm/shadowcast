@@ -105,7 +105,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             override fun onPlayerError(error: PlaybackException) {
                 DebugLog.e("Player", "Playback error ${error.errorCodeName}", error)
                 _state.update {
-                    it.copy(playbackError = "Can't play this file (${error.errorCodeName}). It may have been moved or deleted.")
+                    it.copy(
+                        playbackError = "Can't play this file (${error.errorCodeName}). " +
+                            "It may have been moved or deleted.",
+                    )
                 }
             }
         })
@@ -217,7 +220,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     status = TranscriptStatus.Failed(
                         "Android's speech recognizer needs the microphone permission, even for audio files " +
-                            "(Shadowcast never records you). Allow it in Settings › Apps › Shadowcast › Permissions."
+                            "(Shadowcast never records you). " +
+                            "Allow it in Settings › Apps › Shadowcast › Permissions."
                     )
                 )
             }

@@ -149,7 +149,8 @@ class MlKitTranscriber(
         val audioMs = phrase.endMs - phrase.startMs
         DebugLog.i(
             TAG,
-            "Phrase #${counters.phrases} ${phrase.startMs}-${phrase.endMs} ms (voiced ${phrase.voicedStartMs}-${phrase.voicedEndMs}), " +
+            "Phrase #${counters.phrases} ${phrase.startMs}-${phrase.endMs} ms " +
+                "(voiced ${phrase.voicedStartMs}-${phrase.voicedEndMs}), " +
                 "recognized in $elapsed ms for $audioMs ms audio: " +
                 (result.error?.let { "ERROR $it" } ?: "\"${result.text.take(80)}\"") +
                 " [responses: ${result.responses}]",

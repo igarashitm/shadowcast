@@ -55,7 +55,10 @@ object AudioDecoder {
 
             var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-            DebugLog.i("AudioDecoder", "Track $track: $mime, $sampleRate Hz, $channels ch, decoder ${decoder.name}, from $fromMs ms")
+            DebugLog.i(
+                "AudioDecoder",
+                "Track $track: $mime, $sampleRate Hz, $channels ch, decoder ${decoder.name}, from $fromMs ms",
+            )
             var encoding = AudioFormat.ENCODING_PCM_16BIT
             var resampler = LinearResampler(sampleRate)
 
