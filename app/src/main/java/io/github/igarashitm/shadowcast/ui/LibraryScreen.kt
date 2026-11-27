@@ -37,6 +37,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.data.Episode
 
+/**
+ * Downloaded podcast files are often not labelled audio/*: M4A/MP4 frequently shows up as
+ * video/mp4 and some downloads are plain application/octet-stream. Accept those too; the
+ * decoder simply uses the file's first audio track.
+ */
+private val PICKABLE_TYPES = arrayOf("audio/*", "video/*", "application/ogg", "application/octet-stream")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
@@ -60,7 +67,7 @@ fun LibraryScreen(
     Scaffold(
         topBar = { TopAppBar(title = { Text("Shadowcast") }) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { picker.launch(arrayOf("audio/*")) }) {
+            ExtendedFloatingActionButton(onClick = { picker.launch(PICKABLE_TYPES) }) {
                 Text("Open audio file")
             }
         },
