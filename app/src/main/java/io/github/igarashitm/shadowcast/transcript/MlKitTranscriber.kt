@@ -139,6 +139,7 @@ class MlKitTranscriber(
                 val failure = awaitModelDownload(TAG, recognizer.download(), { recognizer.checkStatus() })
                 if (failure != null) throw IllegalStateException("${mode.label} speech model download failed: $failure")
             }
+
             else -> throw UnsupportedOperationException(
                 "${mode.label} speech recognition became unavailable (${statusName(status)})",
             )
