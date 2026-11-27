@@ -53,12 +53,16 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.common)
 
     implementation(libs.kotlinx.coroutines.android)
+
+    // On-device speech recognition (Gemini Nano "Advanced" where supported, "Basic" on Android 12+)
+    implementation(libs.mlkit.genai.speech.recognition)
 
     testImplementation(libs.junit)
 }

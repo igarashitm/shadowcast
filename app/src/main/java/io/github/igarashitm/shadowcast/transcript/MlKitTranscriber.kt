@@ -1,0 +1,157 @@
+package io.github.igarashitm.shadowcast.transcript
+
+import android.content.Context
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.util.Log
+import com.google.mlkit.genai.common.DownloadStatus
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.audio.AudioSource
+import com.google.mlkit.genai.speechrecognition.SpeechRecognition
+import com.google.mlkit.genai.speechrecognition.SpeechRecognizer
+import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions
+import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
+import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
+import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
+import io.github.igarashitm.shadowcast.audio.AudioDecoder
+import io.github.igarashitm.shadowcast.audio.Phrase
+import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.launch
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Locale
+
+/**
+ * Transcribes with ML Kit GenAI Speech Recognition: Gemini Nano ("Advanced") where the device
+ * supports it, otherwise the classic on-device model ("Basic", Android 12+).
+ *
+ * ML Kit only reports word timestamps in real-time STREAMING mode, so instead the audio is cut
+ * into phrases at pauses and each phrase is recognized in fast ONE_SHOT mode. Phrase start times
+ * are measured from the audio; word times inside a phrase are estimated by [WordTimingEstimator].
+ */
+class MlKitTranscriber(
+    private val context: Context,
+    private val locale: Locale = Locale.US,
+) : Transcriber {
+
+    override fun transcribe(audio: Uri): Flow<TranscriptionUpdate> = flow {
+        val options = speechRecognizerOptions {
+            locale = this@MlKitTranscriber.locale
+            preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
+        }
+        val recognizer = SpeechRecognition.getClient(options)
+        try {
+            ensureModel(recognizer)
+            emit(TranscriptionUpdate.Started(AudioDecoder.durationMs(context, audio)))
+
+            val segmenter = PhraseSegmenter()
+            val state = Counters()
+            AudioDecoder.decode(context, audio).collect { pcm ->
+                for (phrase in segmenter.feed(pcm)) emitPhrase(recognizer, phrase, state)
+            }
+            for (phrase in segmenter.flush()) emitPhrase(recognizer, phrase, state)
+            emit(TranscriptionUpdate.Finished)
+        } finally {
+            recognizer.close()
+        }
+    }.flowOn(Dispatchers.Default)
+
+    private class Counters {
+        var segments = 0
+        var words = 0
+    }
+
+    private suspend fun FlowCollector<TranscriptionUpdate>.ensureModel(recognizer: SpeechRecognizer) {
+        when (val status = recognizer.checkStatus()) {
+            FeatureStatus.AVAILABLE -> Unit
+            FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> {
+                emit(TranscriptionUpdate.DownloadingModel)
+                recognizer.download()
+                    .transformWhile { s ->
+                        emit(s)
+                        s !is DownloadStatus.DownloadCompleted && s !is DownloadStatus.DownloadFailed
+                    }
+                    .collect { s ->
+                        if (s is DownloadStatus.DownloadFailed) {
+                            throw IllegalStateException("Speech model download failed: $s")
+                        }
+                    }
+            }
+            else -> throw UnsupportedOperationException(
+                "On-device speech recognition isn't available on this device (status $status)"
+            )
+        }
+    }
+
+    private suspend fun FlowCollector<TranscriptionUpdate>.emitPhrase(
+        recognizer: SpeechRecognizer,
+        phrase: Phrase,
+        counters: Counters,
+    ) {
+        val text = recognize(recognizer, phrase)
+        val timed = WordTimingEstimator.estimate(text, phrase.startMs, phrase.voicedStartMs, phrase.voicedEndMs)
+        if (timed.isEmpty()) return
+
+        val segmentIndex = counters.segments++
+        val words = timed.map { (word, startMs) ->
+            TranscriptWord(index = counters.words++, text = word, startMs = startMs, segmentIndex = segmentIndex)
+        }
+        emit(
+            TranscriptionUpdate.Segment(
+                TranscriptSegment(segmentIndex, words.first().startMs, phrase.endMs, words),
+                processedMs = phrase.endMs,
+            )
+        )
+    }
+
+    /** Recognizes one phrase of raw 16 kHz mono PCM in ONE_SHOT mode and returns its text. */
+    private suspend fun recognize(recognizer: SpeechRecognizer, phrase: Phrase): String = coroutineScope {
+        val (readFd, writeFd) = ParcelFileDescriptor.createPipe()
+        val source = AudioSource.fromPfd(readFd, AudioSource.Mode.ONE_SHOT)
+
+        // ONE_SHOT input may be written as fast as possible; closing the write end marks end of audio.
+        val writer = launch(Dispatchers.IO) {
+            runCatching {
+                ParcelFileDescriptor.AutoCloseOutputStream(writeFd).use { it.write(phrase.samples.toLittleEndianBytes()) }
+            }
+        }
+
+        try {
+            val text = StringBuilder()
+            recognizer.startRecognition(speechRecognizerRequest { audioSource = source })
+                .transformWhile { r ->
+                    emit(r)
+                    r !is SpeechRecognizerResponse.CompletedResponse && r !is SpeechRecognizerResponse.ErrorResponse
+                }
+                .collect { r ->
+                    when (r) {
+                        is SpeechRecognizerResponse.FinalTextResponse -> text.append(r.text).append(' ')
+                        is SpeechRecognizerResponse.ErrorResponse ->
+                            Log.w(TAG, "Recognition failed for phrase at ${phrase.startMs} ms: $r")
+                        else -> Unit
+                    }
+                }
+            text.toString().trim()
+        } finally {
+            writer.cancel()
+            source.close()
+        }
+    }
+
+    private fun ShortArray.toLittleEndianBytes(): ByteArray {
+        val bytes = ByteBuffer.allocate(size * 2).order(ByteOrder.LITTLE_ENDIAN)
+        bytes.asShortBuffer().put(this)
+        return bytes.array()
+    }
+
+    private companion object {
+        const val TAG = "MlKitTranscriber"
+    }
+}
