@@ -86,3 +86,11 @@ dependencies {
     // Real org.json for JVM unit tests (android.jar only has stubs)
     testImplementation(libs.org.json)
 }
+
+// List each test's outcome in the build output (CI logs are the only place to see them).
+tasks.withType<Test>().configureEach {
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
