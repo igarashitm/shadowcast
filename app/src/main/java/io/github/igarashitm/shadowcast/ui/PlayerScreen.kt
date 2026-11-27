@@ -148,7 +148,9 @@ private fun DebugPanel() {
         Column(Modifier.padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Debug", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = { copyToClipboard(context, DebugLog.deviceInfo(context) + "\n" + DebugLog.text()) }) {
+                TextButton(onClick = {
+                    copyToClipboard(context, DebugLog.deviceInfo(context) + "\n" + DebugLog.text())
+                }) {
                     Text("Copy log")
                 }
             }
@@ -175,7 +177,9 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
         }
         when (val status = state.status) {
             TranscriptStatus.Idle, TranscriptStatus.Done -> Unit
+
             TranscriptStatus.Preparing -> Text("Preparing transcription…", style = style)
+
             TranscriptStatus.NeedsPermission -> {
                 Text(
                     "To transcribe, Android's speech recognizer needs the microphone permission, " +
@@ -186,10 +190,12 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
                     Text("Allow and transcribe")
                 }
             }
+
             TranscriptStatus.DownloadingModel -> {
                 Text("Downloading speech model (first time only)…", style = style)
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
             }
+
             is TranscriptStatus.Transcribing -> {
                 val total = if (status.totalMs > 0) " / ${formatTime(status.totalMs)}" else ""
                 val engine = if (status.engine.isNotEmpty()) " · ${status.engine}" else ""
@@ -203,7 +209,11 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
                     )
                 }
                 st.lastError?.let {
-                    Text("Last error: $it", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    Text(
+                        "Last error: $it",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
                 if (status.totalMs > 0) {
                     LinearProgressIndicator(
@@ -212,6 +222,7 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
                     )
                 }
             }
+
             is TranscriptStatus.Failed -> {
                 Text(
                     "Transcription failed: ${status.message}",
@@ -265,7 +276,10 @@ private fun Transcript(
                 activeWordIndex = if (segment.index == activeSegment) activeWordIndex else -1,
                 isActive = segment.index == activeSegment,
                 isLooping = segment.index == loopSegment,
-                selection = selection?.takeIf { segment.words.isNotEmpty() && it.last >= segment.words.first().index && it.first <= segment.words.last().index },
+                selection = selection?.takeIf {
+                    segment.words.isNotEmpty() && it.last >= segment.words.first().index &&
+                        it.first <= segment.words.last().index
+                },
                 onWordTap = onWordTap,
                 onWordLongPress = onWordLongPress,
             )

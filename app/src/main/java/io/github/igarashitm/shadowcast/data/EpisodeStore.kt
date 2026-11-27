@@ -5,14 +5,14 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.security.MessageDigest
 
 /**
  * Keeps the episode list and transcripts in app-private storage:
@@ -60,7 +60,8 @@ class EpisodeStore(private val context: Context) {
             episodes.find { it.id == id }?.let { episode ->
                 runCatching {
                     context.contentResolver.releasePersistableUriPermission(
-                        episode.uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        episode.uri,
+                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
                     )
                 }
             }
@@ -85,9 +86,8 @@ class EpisodeStore(private val context: Context) {
 
     private fun transcriptFile(id: String) = File(transcriptDir, "$id.jsonl")
 
-    private fun idFor(uri: Uri): String =
-        MessageDigest.getInstance("SHA-1").digest(uri.toString().toByteArray())
-            .take(8).joinToString("") { "%02x".format(it) }
+    private fun idFor(uri: Uri): String = MessageDigest.getInstance("SHA-1").digest(uri.toString().toByteArray())
+        .take(8).joinToString("") { "%02x".format(it) }
 
     private fun displayName(uri: Uri): String {
         val name = runCatching {
@@ -130,7 +130,7 @@ class EpisodeStore(private val context: Context) {
                     .put("positionMs", e.positionMs)
                     .put("lastOpenedAt", e.lastOpenedAt)
                     .put("transcribedMs", e.transcribedMs)
-                    .put("transcriptComplete", e.transcriptComplete)
+                    .put("transcriptComplete", e.transcriptComplete),
             )
         }
         // Write to a temp file and rename, so a crash mid-write can't corrupt the library.

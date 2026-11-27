@@ -1,9 +1,9 @@
 package io.github.igarashitm.shadowcast.audio
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
 class WavTest {
     @Test

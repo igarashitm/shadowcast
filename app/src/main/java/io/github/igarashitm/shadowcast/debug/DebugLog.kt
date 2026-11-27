@@ -3,13 +3,13 @@ package io.github.igarashitm.shadowcast.debug
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * In-app log so problems on a device can be copied and shared without adb/logcat.
@@ -26,6 +26,7 @@ object DebugLog {
     val lines: StateFlow<List<String>> = _lines.asStateFlow()
 
     private val _enabled = MutableStateFlow(false)
+
     /** Debug mode: shows live diagnostics on the player screen. Logging itself is always on. */
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 

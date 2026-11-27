@@ -19,8 +19,8 @@ import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.Transcriber
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
-import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
+import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import kotlinx.coroutines.CancellationException
@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 sealed interface TranscriptStatus {
     data object Idle : TranscriptStatus
     data object Preparing : TranscriptStatus
+
     /** Android's speech recognizer requires RECORD_AUDIO even for file input. */
     data object NeedsPermission : TranscriptStatus
     data object DownloadingModel : TranscriptStatus
@@ -221,8 +222,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     status = TranscriptStatus.Failed(
                         "Android's speech recognizer needs the microphone permission, even for audio files " +
                             "(Shadowcast never records you). " +
-                            "Allow it in Settings › Apps › Shadowcast › Permissions."
-                    )
+                            "Allow it in Settings › Apps › Shadowcast › Permissions.",
+                    ),
                 )
             }
         }
@@ -248,7 +249,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         is TranscriptionUpdate.Started -> {
                             if (update.totalMs > 0) totalMs = update.totalMs
                             engine = update.engine
-                            _state.update { it.copy(status = TranscriptStatus.Transcribing(resume.fromMs, totalMs, engine)) }
+                            _state.update {
+                                it.copy(status = TranscriptStatus.Transcribing(resume.fromMs, totalMs, engine))
+                            }
                         }
 
                         is TranscriptionUpdate.Segment -> {
@@ -263,7 +266,14 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         }
 
                         is TranscriptionUpdate.Progress -> _state.update {
-                            it.copy(status = TranscriptStatus.Transcribing(update.processedMs, totalMs, engine, update.stats))
+                            it.copy(
+                                status = TranscriptStatus.Transcribing(
+                                    update.processedMs,
+                                    totalMs,
+                                    engine,
+                                    update.stats,
+                                ),
+                            )
                         }
 
                         TranscriptionUpdate.Finished -> {
@@ -417,14 +427,20 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(lookup = it.lookup?.copy(status = status)) }
                 }
                 if (lastText.isNotEmpty()) {
-                    _state.update { it.copy(lookup = it.lookup?.copy(status = LookupStatus.Answer(lastText, done = true))) }
+                    _state.update {
+                        it.copy(lookup = it.lookup?.copy(status = LookupStatus.Answer(lastText, done = true)))
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.e("Lookup", "Failed", e)
                 _state.update {
-                    it.copy(lookup = it.lookup?.copy(status = LookupStatus.Unavailable("Lookup failed: ${e.message ?: e.javaClass.simpleName}")))
+                    it.copy(
+                        lookup = it.lookup?.copy(
+                            status = LookupStatus.Unavailable("Lookup failed: ${e.message ?: e.javaClass.simpleName}"),
+                        ),
+                    )
                 }
             }
         }
