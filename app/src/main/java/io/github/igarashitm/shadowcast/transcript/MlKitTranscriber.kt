@@ -42,14 +42,10 @@ class MlKitTranscriber(
 ) : Transcriber {
 
     override fun transcribe(audio: Uri, resume: ResumePoint): Flow<TranscriptionUpdate> = flow {
-        val options = speechRecognizerOptions {
-            locale = this@MlKitTranscriber.locale
-            preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
-        }
-        val recognizer = SpeechRecognition.getClient(options)
+        val (recognizer, mode) = openRecognizer()
         try {
-            ensureModel(recognizer)
-            emit(TranscriptionUpdate.Started(AudioDecoder.durationMs(context, audio)))
+            ensureModel(recognizer, mode)
+            emit(TranscriptionUpdate.Started(AudioDecoder.durationMs(context, audio), engine = "ML Kit ${mode.label}"))
 
             val segmenter = PhraseSegmenter(startMs = resume.fromMs)
             val state = Counters(resume.nextSegmentIndex, resume.nextWordIndex)
@@ -63,9 +59,51 @@ class MlKitTranscriber(
         }
     }.flowOn(Dispatchers.Default)
 
+    private enum class Mode(val value: Int, val label: String) {
+        ADVANCED(SpeechRecognizerOptions.Mode.MODE_ADVANCED, "Advanced (Gemini Nano)"),
+        BASIC(SpeechRecognizerOptions.Mode.MODE_BASIC, "Basic"),
+    }
+
+    private fun client(mode: Mode): SpeechRecognizer = SpeechRecognition.getClient(
+        speechRecognizerOptions {
+            locale = this@MlKitTranscriber.locale
+            preferredMode = mode.value
+        }
+    )
+
+    /**
+     * Prefers Gemini Nano, but falls back to Basic mode explicitly: on devices without Gemini Nano
+     * an Advanced client reports UNAVAILABLE rather than switching modes by itself.
+     */
+    private suspend fun openRecognizer(): Pair<SpeechRecognizer, Mode> {
+        val statuses = mutableListOf<String>()
+        for (mode in Mode.entries) {
+            val recognizer = client(mode)
+            val status = runCatching { recognizer.checkStatus() }
+                .onFailure { Log.w(TAG, "checkStatus failed for $mode", it) }
+                .getOrDefault(FeatureStatus.UNAVAILABLE)
+            Log.i(TAG, "Speech recognition $mode status: ${statusName(status)}")
+            if (status != FeatureStatus.UNAVAILABLE) return recognizer to mode
+            statuses += "${mode.label}: ${statusName(status)}"
+            recognizer.close()
+        }
+        throw UnsupportedOperationException(
+            "On-device speech recognition isn't available on this device (${statuses.joinToString("; ")}). " +
+                "Make sure Android System Intelligence / AICore and Google Play services are up to date."
+        )
+    }
+
+    private fun statusName(status: Int) = when (status) {
+        FeatureStatus.AVAILABLE -> "available"
+        FeatureStatus.DOWNLOADABLE -> "downloadable"
+        FeatureStatus.DOWNLOADING -> "downloading"
+        FeatureStatus.UNAVAILABLE -> "unavailable"
+        else -> "status $status"
+    }
+
     private class Counters(var segments: Int, var words: Int)
 
-    private suspend fun FlowCollector<TranscriptionUpdate>.ensureModel(recognizer: SpeechRecognizer) {
+    private suspend fun FlowCollector<TranscriptionUpdate>.ensureModel(recognizer: SpeechRecognizer, mode: Mode) {
         when (val status = recognizer.checkStatus()) {
             FeatureStatus.AVAILABLE -> Unit
             FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> {
@@ -77,12 +115,12 @@ class MlKitTranscriber(
                     }
                     .collect { s ->
                         if (s is DownloadStatus.DownloadFailed) {
-                            throw IllegalStateException("Speech model download failed: $s")
+                            throw IllegalStateException("${mode.label} speech model download failed: $s")
                         }
                     }
             }
             else -> throw UnsupportedOperationException(
-                "On-device speech recognition isn't available on this device (status $status)"
+                "${mode.label} speech recognition became unavailable (${statusName(status)})"
             )
         }
     }
