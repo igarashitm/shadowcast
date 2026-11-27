@@ -6,20 +6,10 @@ package io.github.igarashitm.shadowcast.transcript
  * [index] is the word's position in the whole transcript; [segmentIndex] points at the
  * [TranscriptSegment] (phrase) it belongs to.
  */
-data class TranscriptWord(
-    val index: Int,
-    val text: String,
-    val startMs: Long,
-    val segmentIndex: Int,
-)
+data class TranscriptWord(val index: Int, val text: String, val startMs: Long, val segmentIndex: Int)
 
 /** A phrase between pauses. [startMs] comes from the audio itself, so it is exact. */
-data class TranscriptSegment(
-    val index: Int,
-    val startMs: Long,
-    val endMs: Long,
-    val words: List<TranscriptWord>,
-)
+data class TranscriptSegment(val index: Int, val startMs: Long, val endMs: Long, val words: List<TranscriptWord>)
 
 /**
  * Returns the index of the word being spoken at [positionMs]: the last word whose

@@ -1,17 +1,18 @@
 package io.github.igarashitm.shadowcast.audio
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class PhraseSegmenterTest {
     private val rate = 16_000
 
-    private fun tone(ms: Int, amplitude: Double = 0.3): ShortArray =
-        ShortArray(rate * ms / 1000) { i -> (sin(2 * PI * 220 * i / rate) * amplitude * Short.MAX_VALUE).toInt().toShort() }
+    private fun tone(ms: Int, amplitude: Double = 0.3): ShortArray = ShortArray(rate * ms / 1000) { i ->
+        (sin(2 * PI * 220 * i / rate) * amplitude * Short.MAX_VALUE).toInt().toShort()
+    }
 
     private fun silence(ms: Int): ShortArray = ShortArray(rate * ms / 1000)
 

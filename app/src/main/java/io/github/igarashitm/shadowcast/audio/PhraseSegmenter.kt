@@ -93,7 +93,9 @@ class PhraseSegmenter(
 
         when {
             frameCount >= minFrames && pauseFrames >= minPauseFrames ->
-                cut(frameCount - pauseFrames / 2) // middle of the pause
+                cut(frameCount - pauseFrames / 2)
+
+            // middle of the pause
             frameCount >= maxFrames -> cut(quietestRecentFrame())
         }
     }

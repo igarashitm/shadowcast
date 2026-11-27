@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.transformWhile
 
 sealed interface ExplainUpdate {
     data object DownloadingModel : ExplainUpdate
+
     /** The explanation so far; grows as the model streams tokens. */
     data class Text(val text: String) : ExplainUpdate
     data class Unavailable(val reason: String) : ExplainUpdate
@@ -26,6 +27,7 @@ class Explainer {
         DebugLog.i("Explainer", "Gemini Nano status $status for \"$expression\"")
         when (status) {
             FeatureStatus.AVAILABLE -> Unit
+
             FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> {
                 emit(ExplainUpdate.DownloadingModel)
                 var failed: String? = null
@@ -40,11 +42,12 @@ class Explainer {
                     return@flow
                 }
             }
+
             else -> {
                 emit(
                     ExplainUpdate.Unavailable(
-                        "Word lookup uses Gemini Nano, which isn't available on this device (status $status)."
-                    )
+                        "Word lookup uses Gemini Nano, which isn't available on this device (status $status).",
+                    ),
                 )
                 return@flow
             }

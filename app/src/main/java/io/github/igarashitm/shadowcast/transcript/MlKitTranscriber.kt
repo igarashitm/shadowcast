@@ -2,7 +2,6 @@ package io.github.igarashitm.shadowcast.transcript
 
 import android.content.Context
 import android.net.Uri
-import io.github.igarashitm.shadowcast.debug.DebugLog
 import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.audio.AudioSource
@@ -13,11 +12,14 @@ import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
 import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
-import io.github.igarashitm.shadowcast.audio.Wav
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
-import kotlinx.coroutines.Dispatchers
+import io.github.igarashitm.shadowcast.audio.Wav
+import io.github.igarashitm.shadowcast.debug.DebugLog
+import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -25,8 +27,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
-import java.util.Locale
 
 /**
  * Transcribes with ML Kit GenAI Speech Recognition: Gemini Nano ("Advanced") where the device
@@ -36,10 +36,7 @@ import java.util.Locale
  * into phrases at pauses and each phrase is recognized in fast ONE_SHOT mode. Phrase start times
  * are measured from the audio; word times inside a phrase are estimated by [WordTimingEstimator].
  */
-class MlKitTranscriber(
-    private val context: Context,
-    private val locale: Locale = Locale.US,
-) : Transcriber {
+class MlKitTranscriber(private val context: Context, private val locale: Locale = Locale.US) : Transcriber {
 
     override fun transcribe(audio: Uri, resume: ResumePoint): Flow<TranscriptionUpdate> = flow {
         DebugLog.i(TAG, "Transcribe $audio from ${resume.fromMs} ms (segment ${resume.nextSegmentIndex})")
@@ -72,7 +69,7 @@ class MlKitTranscriber(
         speechRecognizerOptions {
             locale = this@MlKitTranscriber.locale
             preferredMode = mode.value
-        }
+        },
     )
 
     /**
@@ -93,7 +90,7 @@ class MlKitTranscriber(
         }
         throw UnsupportedOperationException(
             "On-device speech recognition isn't available on this device (${statuses.joinToString("; ")}). " +
-                "Make sure Android System Intelligence / AICore and Google Play services are up to date."
+                "Make sure Android System Intelligence / AICore and Google Play services are up to date.",
         )
     }
 
@@ -116,6 +113,7 @@ class MlKitTranscriber(
     private suspend fun FlowCollector<TranscriptionUpdate>.ensureModel(recognizer: SpeechRecognizer, mode: Mode) {
         when (val status = recognizer.checkStatus()) {
             FeatureStatus.AVAILABLE -> Unit
+
             FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> {
                 DebugLog.i(TAG, "Downloading ${mode.label} model (${statusName(status)})")
                 emit(TranscriptionUpdate.DownloadingModel)
@@ -131,8 +129,9 @@ class MlKitTranscriber(
                         }
                     }
             }
+
             else -> throw UnsupportedOperationException(
-                "${mode.label} speech recognition became unavailable (${statusName(status)})"
+                "${mode.label} speech recognition became unavailable (${statusName(status)})",
             )
         }
     }
@@ -179,7 +178,7 @@ class MlKitTranscriber(
                 TranscriptionUpdate.Segment(
                     TranscriptSegment(segmentIndex, words.first().startMs, phrase.endMs, words),
                     processedMs = phrase.endMs,
-                )
+                ),
             )
         }
         // Report progress for every phrase, including empty or failed ones, so problems are visible.
@@ -187,7 +186,7 @@ class MlKitTranscriber(
             TranscriptionUpdate.Progress(
                 processedMs = phrase.endMs,
                 stats = TranscriptionStats(counters.phrases, counters.empty, counters.errors, counters.lastError),
-            )
+            ),
         )
     }
 

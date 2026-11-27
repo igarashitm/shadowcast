@@ -35,14 +35,17 @@ fun LookupSheet(lookup: Lookup, onDismiss: () -> Unit) {
                     Text("Asking Gemini Nano…", style = MaterialTheme.typography.bodyMedium)
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
+
                 LookupStatus.DownloadingModel -> {
                     Text("Downloading Gemini Nano (first time only)…", style = MaterialTheme.typography.bodyMedium)
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
+
                 is LookupStatus.Answer -> {
                     SelectionContainer { Text(status.text, style = MaterialTheme.typography.bodyLarge) }
                     if (!status.done) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
+
                 is LookupStatus.Unavailable -> SelectionContainer {
                     Text(
                         status.message,

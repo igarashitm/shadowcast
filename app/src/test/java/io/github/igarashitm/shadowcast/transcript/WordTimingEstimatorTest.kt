@@ -12,13 +12,23 @@ class WordTimingEstimatorTest {
 
     @Test
     fun firstWordStartsSlightlyBeforeVoicedStart() {
-        val words = WordTimingEstimator.estimate("hello world", phraseStartMs = 1_000, voicedStartMs = 1_300, voicedEndMs = 2_300)
+        val words = WordTimingEstimator.estimate(
+            "hello world",
+            phraseStartMs = 1_000,
+            voicedStartMs = 1_300,
+            voicedEndMs = 2_300,
+        )
         assertEquals(1_220L, words[0].second)
     }
 
     @Test
     fun onsetPadNeverGoesBeforePhraseStart() {
-        val words = WordTimingEstimator.estimate("hi", phraseStartMs = 1_000, voicedStartMs = 1_020, voicedEndMs = 1_500)
+        val words = WordTimingEstimator.estimate(
+            "hi",
+            phraseStartMs = 1_000,
+            voicedStartMs = 1_020,
+            voicedEndMs = 1_500,
+        )
         assertEquals(1_000L, words[0].second)
     }
 
