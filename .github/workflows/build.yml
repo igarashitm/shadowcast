@@ -75,7 +75,7 @@ jobs:
           cat spotless.patch
           echo "----- END spotless.patch -----"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure() && steps.format.outcome == 'failure'
         with:
           name: spotless-patch
@@ -95,7 +95,7 @@ jobs:
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: reports
@@ -104,7 +104,7 @@ jobs:
             app/build/test-results/
           retention-days: 7
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: shadowcast-debug-apk
           path: app/build/outputs/apk/debug/*.apk
