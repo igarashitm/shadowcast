@@ -32,5 +32,16 @@ sealed interface TranscriptionUpdate {
     /** A new phrase is ready. [processedMs] is how far into the audio transcription has reached. */
     data class Segment(val segment: TranscriptSegment, val processedMs: Long) : TranscriptionUpdate
 
+    /** Sent after every phrase, even ones that produced no text. */
+    data class Progress(val processedMs: Long, val stats: TranscriptionStats) : TranscriptionUpdate
+
     data object Finished : TranscriptionUpdate
 }
+
+/** Running counts for this transcription session, shown to help diagnose recognition problems. */
+data class TranscriptionStats(
+    val phrases: Int = 0,
+    val empty: Int = 0,
+    val errors: Int = 0,
+    val lastError: String? = null,
+)
