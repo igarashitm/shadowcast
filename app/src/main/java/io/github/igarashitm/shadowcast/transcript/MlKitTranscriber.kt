@@ -2,7 +2,6 @@ package io.github.igarashitm.shadowcast.transcript
 
 import android.content.Context
 import android.net.Uri
-import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.audio.AudioSource
 import com.google.mlkit.genai.speechrecognition.SpeechRecognition
@@ -12,6 +11,7 @@ import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
 import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
 import io.github.igarashitm.shadowcast.ai.ModelGate
+import io.github.igarashitm.shadowcast.ai.awaitModelDownload
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.audio.LinearResampler
 import io.github.igarashitm.shadowcast.audio.Phrase
@@ -136,19 +136,9 @@ class MlKitTranscriber(
             FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> {
                 DebugLog.i(TAG, "Downloading ${mode.label} model (${statusName(status)})")
                 emit(TranscriptionUpdate.DownloadingModel)
-                recognizer.download()
-                    .transformWhile { s ->
-                        if (s !is DownloadStatus.DownloadProgress) DebugLog.i(TAG, "Download: $s")
-                        emit(s)
-                        s !is DownloadStatus.DownloadCompleted && s !is DownloadStatus.DownloadFailed
-                    }
-                    .collect { s ->
-                        if (s is DownloadStatus.DownloadFailed) {
-                            throw IllegalStateException("${mode.label} speech model download failed: $s")
-                        }
-                    }
+                val failure = awaitModelDownload(TAG, recognizer.download(), { recognizer.checkStatus() })
+                if (failure != null) throw IllegalStateException("${mode.label} speech model download failed: $failure")
             }
-
             else -> throw UnsupportedOperationException(
                 "${mode.label} speech recognition became unavailable (${statusName(status)})",
             )
