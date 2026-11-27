@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.ui
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -36,6 +38,8 @@ import kotlinx.coroutines.launch
 sealed interface TranscriptStatus {
     data object Idle : TranscriptStatus
     data object Preparing : TranscriptStatus
+    /** Android's speech recognizer requires RECORD_AUDIO even for file input. */
+    data object NeedsPermission : TranscriptStatus
     data object DownloadingModel : TranscriptStatus
     data class Transcribing(
         val processedMs: Long,
@@ -156,7 +160,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 episode = episode,
                 segments = segments,
                 words = segments.flatMap { s -> s.words },
-                status = if (episode.transcriptComplete) TranscriptStatus.Done else TranscriptStatus.Preparing,
+                status = if (episode.transcriptComplete && segments.isNotEmpty()) {
+                    TranscriptStatus.Done
+                } else {
+                    TranscriptStatus.Preparing
+                },
                 positionMs = episode.positionMs,
                 speed = it.speed,
             )
@@ -167,18 +175,60 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         player.prepare()
         if (autoPlay) player.play()
 
-        if (!episode.transcriptComplete) {
-            // Drop any half-written last line before appending again.
-            store.replaceTranscript(episode.id, segments)
-            startTranscription(
-                episode,
-                ResumePoint(
-                    fromMs = segments.lastOrNull()?.endMs ?: 0L,
-                    nextSegmentIndex = segments.size,
-                    nextWordIndex = segments.sumOf { it.words.size },
-                ),
-            )
+        resumeTranscriptionIfNeeded()
+    }
+
+    /** Continues transcription from the last saved phrase, unless it's done or permission is missing. */
+    private suspend fun resumeTranscriptionIfNeeded() {
+        val s = _state.value
+        val episode = s.episode ?: return
+        if (s.status == TranscriptStatus.Done) return
+        if (transcription?.isActive == true) return
+
+        val granted = getApplication<Application>()
+            .checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            DebugLog.i("Transcription", "Waiting for RECORD_AUDIO permission")
+            _state.update { it.copy(status = TranscriptStatus.NeedsPermission) }
+            return
         }
+
+        val segments = s.segments
+        // Drop any half-written last line, and clear a "complete" flag left by a failed run.
+        store.replaceTranscript(episode.id, segments)
+        store.update(episode.id) { it.copy(transcriptComplete = false) }
+        _state.update { it.copy(status = TranscriptStatus.Preparing) }
+        startTranscription(
+            episode,
+            ResumePoint(
+                fromMs = segments.lastOrNull()?.endMs ?: 0L,
+                nextSegmentIndex = segments.size,
+                nextWordIndex = segments.sumOf { it.words.size },
+            ),
+        )
+    }
+
+    fun onMicPermissionResult(granted: Boolean) {
+        DebugLog.i("Transcription", "RECORD_AUDIO permission granted=$granted")
+        if (granted) {
+            viewModelScope.launch { resumeTranscriptionIfNeeded() }
+        } else {
+            _state.update {
+                it.copy(
+                    status = TranscriptStatus.Failed(
+                        "Android's speech recognizer needs the microphone permission, even for audio files " +
+                            "(Shadowcast never records you). Allow it in Settings › Apps › Shadowcast › Permissions."
+                    )
+                )
+            }
+        }
+    }
+
+    fun retryTranscription() {
+        if (_state.value.status is TranscriptStatus.Failed) {
+            _state.update { it.copy(status = TranscriptStatus.Preparing) }
+        }
+        viewModelScope.launch { resumeTranscriptionIfNeeded() }
     }
 
     private fun startTranscription(episode: Episode, resume: ResumePoint) {

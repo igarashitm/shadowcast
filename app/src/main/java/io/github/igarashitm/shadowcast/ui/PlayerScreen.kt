@@ -1,5 +1,8 @@
 package io.github.igarashitm.shadowcast.ui
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -105,7 +108,16 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowDebug: () ->
                 .padding(horizontal = 16.dp),
         ) {
             // Selectable so errors can be long-pressed and copied.
-            SelectionContainer { StatusLine(state) }
+            val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                vm.onMicPermissionResult(it)
+            }
+            SelectionContainer {
+                StatusLine(
+                    state,
+                    onRequestPermission = { micPermission.launch(Manifest.permission.RECORD_AUDIO) },
+                    onRetry = vm::retryTranscription,
+                )
+            }
             if (debug) DebugPanel()
             Transcript(
                 segments = state.segments,
@@ -155,7 +167,7 @@ private fun DebugPanel() {
 }
 
 @Composable
-private fun StatusLine(state: PlayerState) {
+private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRetry: () -> Unit) {
     val style = MaterialTheme.typography.bodySmall
     Column(Modifier.padding(vertical = 6.dp)) {
         state.playbackError?.let {
@@ -164,6 +176,16 @@ private fun StatusLine(state: PlayerState) {
         when (val status = state.status) {
             TranscriptStatus.Idle, TranscriptStatus.Done -> Unit
             TranscriptStatus.Preparing -> Text("Preparing transcription…", style = style)
+            TranscriptStatus.NeedsPermission -> {
+                Text(
+                    "To transcribe, Android's speech recognizer needs the microphone permission, " +
+                        "even for audio files. Shadowcast only reads the file; it never records you.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Button(onClick = onRequestPermission, modifier = Modifier.padding(top = 6.dp)) {
+                    Text("Allow and transcribe")
+                }
+            }
             TranscriptStatus.DownloadingModel -> {
                 Text("Downloading speech model (first time only)…", style = style)
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
@@ -190,11 +212,14 @@ private fun StatusLine(state: PlayerState) {
                     )
                 }
             }
-            is TranscriptStatus.Failed -> Text(
-                "Transcription failed: ${status.message}",
-                color = MaterialTheme.colorScheme.error,
-                style = style,
-            )
+            is TranscriptStatus.Failed -> {
+                Text(
+                    "Transcription failed: ${status.message}",
+                    color = MaterialTheme.colorScheme.error,
+                    style = style,
+                )
+                OutlinedButton(onClick = onRetry, modifier = Modifier.padding(top = 4.dp)) { Text("Retry") }
+            }
         }
         if (state.segments.isEmpty() && state.status !is TranscriptStatus.Failed) {
             Spacer(Modifier.height(8.dp))
