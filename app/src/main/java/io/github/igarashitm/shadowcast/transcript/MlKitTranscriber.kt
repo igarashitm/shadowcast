@@ -193,7 +193,9 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         )
         when {
             result.error == null -> counters.consecutiveErrors = 0
+
             result.noSpeech -> counters.lastError = result.error
+
             else -> {
                 counters.errors++
                 counters.consecutiveErrors++
@@ -305,12 +307,15 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
                                 val count = finalizedWords + WordTimingEstimator.tokenize(r.text).size
                                 progress += RecognitionProgress(now - firstResponseAt, count)
                             }
+
                             is SpeechRecognizerResponse.FinalTextResponse -> {
                                 text.append(r.text).append(' ')
                                 finalizedWords += WordTimingEstimator.tokenize(r.text).size
                                 progress += RecognitionProgress(now - firstResponseAt, finalizedWords)
                             }
+
                             is SpeechRecognizerResponse.ErrorResponse -> error = r.toString()
+
                             else -> Unit
                         }
                     }
