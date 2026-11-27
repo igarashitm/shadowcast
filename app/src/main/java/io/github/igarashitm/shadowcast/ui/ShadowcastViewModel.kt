@@ -88,6 +88,7 @@ data class PlayerState(
 /** Owns the library, the player and background work, so all of it survives rotation. */
 class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val store = EpisodeStore(app)
+
     // Transcription and lookups share Gemini Nano, which runs one request at a time.
     private val modelGate = ModelGate()
     private val transcriber: Transcriber = MlKitTranscriber(app, modelGate)
