@@ -5,6 +5,7 @@ import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
+import io.github.igarashitm.shadowcast.debug.DebugLog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformWhile
@@ -21,7 +22,9 @@ class Explainer {
     private val model by lazy { Generation.getClient() }
 
     fun explain(expression: String, context: String): Flow<ExplainUpdate> = flow {
-        when (val status = model.checkStatus()) {
+        val status = model.checkStatus()
+        DebugLog.i("Explainer", "Gemini Nano status $status for \"$expression\"")
+        when (status) {
             FeatureStatus.AVAILABLE -> Unit
             FeatureStatus.DOWNLOADABLE, FeatureStatus.DOWNLOADING -> {
                 emit(ExplainUpdate.DownloadingModel)
@@ -53,9 +56,11 @@ class Explainer {
             maxOutputTokens = 256
         }
         val text = StringBuilder()
+        val started = System.currentTimeMillis()
         model.generateContentStream(request).collect { chunk ->
             text.append(chunk.candidates[0].text)
             emit(ExplainUpdate.Text(text.toString()))
         }
+        DebugLog.i("Explainer", "Answered in ${System.currentTimeMillis() - started} ms, ${text.length} chars")
     }
 }

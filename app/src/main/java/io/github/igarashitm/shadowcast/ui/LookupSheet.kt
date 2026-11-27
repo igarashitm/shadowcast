@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
@@ -39,14 +40,16 @@ fun LookupSheet(lookup: Lookup, onDismiss: () -> Unit) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
                 is LookupStatus.Answer -> {
-                    Text(status.text, style = MaterialTheme.typography.bodyLarge)
+                    SelectionContainer { Text(status.text, style = MaterialTheme.typography.bodyLarge) }
                     if (!status.done) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
-                is LookupStatus.Unavailable -> Text(
-                    status.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
+                is LookupStatus.Unavailable -> SelectionContainer {
+                    Text(
+                        status.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }
