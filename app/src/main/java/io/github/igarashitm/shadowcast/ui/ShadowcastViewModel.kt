@@ -11,6 +11,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
 import io.github.igarashitm.shadowcast.benchmark.TimingReport
 import io.github.igarashitm.shadowcast.data.Episode
@@ -87,8 +88,10 @@ data class PlayerState(
 /** Owns the library, the player and background work, so all of it survives rotation. */
 class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val store = EpisodeStore(app)
-    private val transcriber: Transcriber = MlKitTranscriber(app)
-    private val explainer = Explainer()
+    // Transcription and lookups share Gemini Nano, which runs one request at a time.
+    private val modelGate = ModelGate()
+    private val transcriber: Transcriber = MlKitTranscriber(app, modelGate)
+    private val explainer = Explainer(modelGate)
 
     val player: ExoPlayer = ExoPlayer.Builder(app).build()
 

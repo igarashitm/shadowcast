@@ -11,6 +11,7 @@ import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
 import com.google.mlkit.genai.speechrecognition.speechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
+import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.audio.LinearResampler
 import io.github.igarashitm.shadowcast.audio.Phrase
@@ -22,6 +23,7 @@ import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -38,11 +40,16 @@ import kotlinx.coroutines.withTimeoutOrNull
  * into phrases at pauses and each phrase is recognized in fast ONE_SHOT mode. Phrase start times
  * are measured from the audio; word times inside a phrase are estimated by [WordTimingEstimator].
  */
-class MlKitTranscriber(private val context: Context, private val locale: Locale = Locale.US) : Transcriber {
+class MlKitTranscriber(
+    private val context: Context,
+    private val gate: ModelGate,
+    private val locale: Locale = Locale.US,
+) : Transcriber {
 
     override fun transcribe(audio: Uri, resume: ResumePoint): Flow<TranscriptionUpdate> = flow {
         DebugLog.i(TAG, "Transcribe $audio from ${resume.fromMs} ms (segment ${resume.nextSegmentIndex})")
         val (recognizer, mode) = openRecognizer()
+        val session = Session(recognizer, mode)
         try {
             ensureModel(recognizer, mode)
             val durationMs = AudioDecoder.durationMs(context, audio)
@@ -52,15 +59,24 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
             val segmenter = PhraseSegmenter(startMs = resume.fromMs)
             val state = Counters(resume.nextSegmentIndex, resume.nextWordIndex)
             AudioDecoder.decode(context, audio, resume.fromMs).collect { pcm ->
-                for (phrase in segmenter.feed(pcm)) emitPhrase(recognizer, phrase, state)
+                for (phrase in segmenter.feed(pcm)) emitPhrase(session, phrase, state)
             }
-            for (phrase in segmenter.flush()) emitPhrase(recognizer, phrase, state)
+            for (phrase in segmenter.flush()) emitPhrase(session, phrase, state)
             DebugLog.i(TAG, "Finished: ${state.phrases} phrases, ${state.empty} empty, ${state.errors} errors")
             emit(TranscriptionUpdate.Finished)
         } finally {
-            recognizer.close()
+            session.recognizer.close()
         }
     }.flowOn(Dispatchers.Default)
+
+    /** The current recognizer, replaced when one is left broken by a busy model. */
+    private inner class Session(var recognizer: SpeechRecognizer, val mode: Mode) {
+        suspend fun reset() {
+            runCatching { recognizer.close() }
+            recognizer = client(mode)
+            DebugLog.i(TAG, "Recreated ${mode.label} recognizer: ${statusName(recognizer.checkStatus())}")
+        }
+    }
 
     private enum class Mode(val value: Int, val label: String) {
         ADVANCED(SpeechRecognizerOptions.Mode.MODE_ADVANCED, "Advanced (Gemini Nano)"),
@@ -140,11 +156,11 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
     }
 
     private suspend fun FlowCollector<TranscriptionUpdate>.emitPhrase(
-        recognizer: SpeechRecognizer,
+        session: Session,
         phrase: Phrase,
         counters: Counters,
     ) {
-        for ((part, result) in recognizeWithRetry(recognizer, phrase, counters)) {
+        for ((part, result) in recognizeWithRetry(session, phrase, counters)) {
             emitSegment(part, result, counters)
         }
         // Report progress for every phrase, including empty or failed ones, so problems are visible.
@@ -162,32 +178,41 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
      * listening), then as two padded halves.
      */
     private suspend fun recognizeWithRetry(
-        recognizer: SpeechRecognizer,
+        session: Session,
         phrase: Phrase,
         counters: Counters,
     ): List<Pair<Phrase, RecognitionResult>> {
-        val result = recognizeLogged(recognizer, phrase, counters, label = "", padMs = 0)
+        val result = recognizeLogged(session, phrase, counters, label = "", padMs = 0)
         if (result.text.isNotEmpty()) return listOf(phrase to result)
 
-        val padded = recognizeLogged(recognizer, phrase, counters, label = " (retry, padded)", padMs = RETRY_PAD_MS)
+        val padded = recognizeLogged(session, phrase, counters, label = " (retry, padded)", padMs = RETRY_PAD_MS)
         if (padded.text.isNotEmpty()) return listOf(phrase to padded)
 
         val halves = phrase.splitAtQuietest() ?: return listOf(phrase to padded)
         return listOf(
-            halves.first to recognizeLogged(recognizer, halves.first, counters, " (retry 1/2)", RETRY_PAD_MS),
-            halves.second to recognizeLogged(recognizer, halves.second, counters, " (retry 2/2)", RETRY_PAD_MS),
+            halves.first to recognizeLogged(session, halves.first, counters, " (retry 1/2)", RETRY_PAD_MS),
+            halves.second to recognizeLogged(session, halves.second, counters, " (retry 2/2)", RETRY_PAD_MS),
         )
     }
 
     private suspend fun recognizeLogged(
-        recognizer: SpeechRecognizer,
+        session: Session,
         phrase: Phrase,
         counters: Counters,
         label: String,
         padMs: Long,
     ): RecognitionResult {
         val started = System.currentTimeMillis()
-        val result = recognize(recognizer, phrase, padMs)
+        var result = gate.withModel { recognize(session, phrase, padMs) }
+        // A busy model (e.g. a lookup running) is temporary: wait, recreate the recognizer, try again.
+        var attempt = 0
+        while (result.transient && attempt < MAX_TRANSIENT_RETRIES) {
+            attempt++
+            DebugLog.w(TAG, "Model busy (${result.error}); retry $attempt in ${attempt}s with a new recognizer")
+            delay(1_000L * attempt)
+            session.reset()
+            result = gate.withModel { recognize(session, phrase, padMs) }
+        }
         val elapsed = System.currentTimeMillis() - started
         counters.phrases++
         DebugLog.i(
@@ -277,13 +302,16 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         val salvaged: Boolean = false,
     ) {
         val noSpeech: Boolean get() = error?.contains("NO_SPEECH") == true
+
+        /** The model was busy or the recognizer broken by that; retrying with a new one helps. */
+        val transient: Boolean get() = error?.let { it.contains("BUSY") || it.contains("INVALID_REQUEST") } == true
     }
 
     /**
      * Recognizes one phrase in ONE_SHOT mode. The phrase is written as a small WAV file because
      * files are the documented ONE_SHOT input (decoded by ML Kit itself).
      */
-    private suspend fun recognize(recognizer: SpeechRecognizer, phrase: Phrase, padMs: Long): RecognitionResult {
+    private suspend fun recognize(session: Session, phrase: Phrase, padMs: Long): RecognitionResult {
         val pad = ShortArray((padMs * LinearResampler.TARGET_SAMPLE_RATE / 1000).toInt())
         val file = withContext(Dispatchers.IO) {
             File(context.cacheDir, "phrase.wav").apply { writeBytes(Wav.encode(pad + phrase.samples + pad)) }
@@ -299,7 +327,7 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         var currentPartial = ""
         try {
             val finished = withTimeoutOrNull(PHRASE_TIMEOUT_MS) {
-                recognizer.startRecognition(speechRecognizerRequest { audioSource = source })
+                session.recognizer.startRecognition(speechRecognizerRequest { audioSource = source })
                     .transformWhile { r ->
                         emit(r)
                         r !is SpeechRecognizerResponse.CompletedResponse &&
@@ -359,6 +387,7 @@ class MlKitTranscriber(private val context: Context, private val locale: Locale 
         const val PHRASE_TIMEOUT_MS = 60_000L
         const val MAX_CONSECUTIVE_ERRORS = 3
         const val RETRY_PAD_MS = 400L
+        const val MAX_TRANSIENT_RETRIES = 5
 
         /** A detected lead-in never pushes the first word closer than this to the end of the speech. */
         const val MIN_SPEECH_MS = 800L
