@@ -38,7 +38,12 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DebugScreen(onBack: () -> Unit) {
+fun DebugScreen(
+    onBack: () -> Unit,
+    hasTestPodcast: Boolean,
+    onOpenTestPodcast: () -> Unit,
+    onTimingReport: () -> Unit,
+) {
     val context = LocalContext.current
     val lines by DebugLog.lines.collectAsStateWithLifecycle()
     val enabled by DebugLog.enabled.collectAsStateWithLifecycle()
@@ -68,6 +73,21 @@ fun DebugScreen(onBack: () -> Unit) {
                 Button(onClick = { copyToClipboard(context, fullReport(context)) }) { Text("Copy all") }
                 OutlinedButton(onClick = { share(context, fullReport(context)) }) { Text("Share") }
                 TextButton(onClick = DebugLog::clear) { Text("Clear") }
+            }
+            if (hasTestPodcast) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                ) {
+                    OutlinedButton(onClick = onOpenTestPodcast) { Text("Open test podcast") }
+                    OutlinedButton(onClick = onTimingReport) { Text("Timing report") }
+                }
+            } else {
+                Text(
+                    "Test podcast not bundled in this build (generate it with scripts/test-podcast).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Text(
                 "${lines.size} lines · long-press to select text",

@@ -1,0 +1,27 @@
+{
+  "title": "Shadow Practice — Shadowcast test episode",
+  "speakers": {
+    "host": { "voice": "en_US-ljspeech-high" },
+    "guest": { "voice": "en_US-libritts_r-medium", "speaker_id": 20 }
+  },
+  "timeline": [
+    { "music": "intro", "ms": 6000 },
+    { "say": "host", "text": "Welcome back to Shadow Practice, the show where we take everyday English one sentence at a time." },
+    { "pause": 500 },
+    { "say": "host", "text": "I'm Linda, and today my friend Sam is here to help us wrap our heads around some common idioms." },
+    { "pause": 400 },
+    { "say": "guest", "text": "Thanks for having me. I have to admit, I almost called it a day before we even started recording." },
+    { "pause": 600 },
+    { "say": "host", "text": "Well, I'm glad you didn't. Let's get the ball rolling with something simple." },
+    { "pause": 250 },
+    { "say": "guest", "bed": true, "text": "Sure. When someone says a task is a piece of cake, they mean it's really easy, not that there's dessert involved." },
+    { "pause": 500, "bed": true },
+    { "say": "host", "bed": true, "text": "And if you're feeling under the weather, you're a little sick, but probably not sick enough to stay in bed all day." },
+    { "pause": 700 },
+    { "music": "sting", "ms": 3000 },
+    { "say": "guest", "text": "Here's a longer one to practice your breathing: when you're learning a language, it's easy to bite off more than you can chew, so try to break things down into small pieces, repeat them out loud, and don't beat yourself up when you make mistakes, because everybody does." },
+    { "pause": 400 },
+    { "say": "host", "text": "That's great advice. Let's call it a day here, and we'll see you next week." },
+    { "music": "outro", "ms": 5000 }
+  ]
+}
