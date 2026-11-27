@@ -8,15 +8,15 @@ Open an episode, read along as the transcript highlights the word being spoken, 
 
 Early development. Opening an episode starts playback immediately and transcribes it on-device in the background, phrase by phrase from the start, so the transcript fills in ahead of where you're listening.
 
-## Roadmap
+## Features (prototype)
 
-1. **Player**: open local MP3/M4A files, play/pause, -3s rewind, 0.75x / 0.85x / 1.0x speed. *(done, basic)*
-2. **Transcription** with [ML Kit GenAI Speech Recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android). *(done, untested on device)*
-   - Advanced mode (Gemini Nano) where AICore supports it; Basic mode on other Android 12+ devices.
-   - Next: cache transcripts locally so an episode is only transcribed once.
-3. **Read-along**: highlight the active word, auto-scroll, tap to seek. *(done)*
-4. **Lookup**: select a word or idiom and get a meaning/translation in context via the ML Kit GenAI Prompt API.
-5. **Shadowing aids**: A-B loop on a sentence, sentence-level navigation.
+- **Library**: recently opened episodes with playback position and transcript progress; reopening resumes where you left off.
+- **Background transcription** with [ML Kit GenAI Speech Recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android): Gemini Nano ("Advanced") where AICore supports it, the classic on-device model ("Basic") on other Android 12+ devices. Saved as it goes, and resumed if interrupted.
+- **Read-along**: the word being spoken is highlighted and the transcript follows playback. Tap any word to jump there.
+- **Shadowing controls**: previous/next phrase, loop the current phrase, -3s, 0.75x / 0.85x / 1.0x.
+- **Lookup**: long-press a word (tap more words to extend to an idiom), then *Explain* for a meaning, Japanese translation, nuance and example from Gemini Nano via the ML Kit Prompt API. Needs a Gemini Nano device.
+
+Nothing is tested on a real device yet.
 
 Later ideas: an exact-timing transcriber (ML Kit streaming mode) to compare against the estimates, record-and-compare for pronunciation, pitch/intonation overlay.
 
@@ -47,6 +47,8 @@ Every push to `main` is built by GitHub Actions. The debug APK is attached to ea
 ```
 app/src/main/java/io/github/igarashitm/shadowcast/
 ├── MainActivity.kt
+├── data/                        # episode library + transcript files (JSON / JSON Lines)
+├── lookup/                      # Gemini Nano explanations
 ├── audio/
 │   ├── AudioDecoder.kt          # MediaCodec decode -> 16 kHz mono PCM
 │   ├── LinearResampler.kt
@@ -57,6 +59,8 @@ app/src/main/java/io/github/igarashitm/shadowcast/
 │   ├── MlKitTranscriber.kt
 │   └── WordTimingEstimator.kt
 └── ui/
-    ├── ShadowingViewModel.kt    # player + background transcription
-    └── ShadowingScreen.kt       # controls + read-along transcript
+    ├── ShadowcastViewModel.kt   # library, player, transcription, lookup
+    ├── LibraryScreen.kt
+    ├── PlayerScreen.kt
+    └── LookupSheet.kt
 ```

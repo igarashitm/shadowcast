@@ -63,6 +63,10 @@ dependencies {
 
     // On-device speech recognition (Gemini Nano "Advanced" where supported, "Basic" on Android 12+)
     implementation(libs.mlkit.genai.speech.recognition)
+    // On-device LLM (Gemini Nano) for word/idiom explanations
+    implementation(libs.mlkit.genai.prompt)
 
     testImplementation(libs.junit)
+    // Real org.json for JVM unit tests (android.jar only has stubs)
+    testImplementation(libs.org.json)
 }

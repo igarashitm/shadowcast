@@ -41,7 +41,7 @@ class MlKitTranscriber(
     private val locale: Locale = Locale.US,
 ) : Transcriber {
 
-    override fun transcribe(audio: Uri): Flow<TranscriptionUpdate> = flow {
+    override fun transcribe(audio: Uri, resume: ResumePoint): Flow<TranscriptionUpdate> = flow {
         val options = speechRecognizerOptions {
             locale = this@MlKitTranscriber.locale
             preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
@@ -51,9 +51,9 @@ class MlKitTranscriber(
             ensureModel(recognizer)
             emit(TranscriptionUpdate.Started(AudioDecoder.durationMs(context, audio)))
 
-            val segmenter = PhraseSegmenter()
-            val state = Counters()
-            AudioDecoder.decode(context, audio).collect { pcm ->
+            val segmenter = PhraseSegmenter(startMs = resume.fromMs)
+            val state = Counters(resume.nextSegmentIndex, resume.nextWordIndex)
+            AudioDecoder.decode(context, audio, resume.fromMs).collect { pcm ->
                 for (phrase in segmenter.feed(pcm)) emitPhrase(recognizer, phrase, state)
             }
             for (phrase in segmenter.flush()) emitPhrase(recognizer, phrase, state)
@@ -63,10 +63,7 @@ class MlKitTranscriber(
         }
     }.flowOn(Dispatchers.Default)
 
-    private class Counters {
-        var segments = 0
-        var words = 0
-    }
+    private class Counters(var segments: Int, var words: Int)
 
     private suspend fun FlowCollector<TranscriptionUpdate>.ensureModel(recognizer: SpeechRecognizer) {
         when (val status = recognizer.checkStatus()) {

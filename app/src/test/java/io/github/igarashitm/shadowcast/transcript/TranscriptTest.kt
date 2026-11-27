@@ -32,4 +32,15 @@ class TranscriptTest {
     fun pastLastWordSelectsLastWord() {
         assertEquals(3, activeWordIndex(words, 99_000L))
     }
+
+    @Test
+    fun activeSegmentFollowsSegmentStarts() {
+        val segments = listOf(0L, 3_000L, 7_000L).mapIndexed { i, start ->
+            TranscriptSegment(i, start, start + 2_500, emptyList())
+        }
+        assertEquals(-1, activeSegmentIndex(emptyList(), 100))
+        assertEquals(0, activeSegmentIndex(segments, 2_999))
+        assertEquals(1, activeSegmentIndex(segments, 3_000))
+        assertEquals(2, activeSegmentIndex(segments, 60_000))
+    }
 }

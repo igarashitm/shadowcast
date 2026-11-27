@@ -1,0 +1,319 @@
+package io.github.igarashitm.shadowcast.ui
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import io.github.igarashitm.shadowcast.transcript.TranscriptWord
+import io.github.igarashitm.shadowcast.transcript.activeWordIndex
+
+private const val REWIND_MS = 3_000L
+private val SPEEDS = listOf(0.75f, 0.85f, 1.0f)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel) {
+    val activeIndex = activeWordIndex(state.words, state.positionMs)
+    val activeSegment = state.words.getOrNull(activeIndex)?.segmentIndex ?: -1
+
+    // ML Kit GenAI only runs in the foreground, so keep the screen on while transcribing or playing.
+    val view = LocalView.current
+    val keepOn = state.isPlaying || state.status is TranscriptStatus.Transcribing ||
+        state.status is TranscriptStatus.DownloadingModel || state.status is TranscriptStatus.Preparing
+    DisposableEffect(keepOn) {
+        view.keepScreenOn = keepOn
+        onDispose { view.keepScreenOn = false }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                navigationIcon = { TextButton(onClick = vm::closePlayer) { Text("‹ Library") } },
+                title = {
+                    Text(
+                        state.episode?.title.orEmpty(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                },
+            )
+        },
+        bottomBar = {
+            Column {
+                state.selection?.let { range ->
+                    SelectionBar(
+                        text = state.words.subList(range.first, range.last + 1).joinToString(" ") { it.text },
+                        onExplain = vm::explainSelection,
+                        onCancel = vm::clearSelection,
+                    )
+                }
+                Transport(state, vm)
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp),
+        ) {
+            StatusLine(state)
+            Transcript(
+                segments = state.segments,
+                activeWordIndex = activeIndex,
+                activeSegment = activeSegment,
+                loopSegment = state.loopSegment,
+                selection = state.selection,
+                autoScroll = state.isPlaying,
+                onWordTap = vm::onWordTap,
+                onWordLongPress = vm::startSelection,
+            )
+        }
+    }
+
+    state.lookup?.let { LookupSheet(it, onDismiss = vm::dismissLookup) }
+}
+
+@Composable
+private fun StatusLine(state: PlayerState) {
+    val style = MaterialTheme.typography.bodySmall
+    Column(Modifier.padding(vertical = 6.dp)) {
+        state.playbackError?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, style = style)
+        }
+        when (val status = state.status) {
+            TranscriptStatus.Idle, TranscriptStatus.Done -> Unit
+            TranscriptStatus.Preparing -> Text("Preparing transcription…", style = style)
+            TranscriptStatus.DownloadingModel -> {
+                Text("Downloading speech model (first time only)…", style = style)
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+            }
+            is TranscriptStatus.Transcribing -> {
+                val total = if (status.totalMs > 0) " / ${formatTime(status.totalMs)}" else ""
+                Text("Transcribing… ${formatTime(status.processedMs)}$total", style = style)
+                if (status.totalMs > 0) {
+                    LinearProgressIndicator(
+                        progress = { (status.processedMs.toFloat() / status.totalMs).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    )
+                }
+            }
+            is TranscriptStatus.Failed -> Text(
+                "Transcription failed: ${status.message}",
+                color = MaterialTheme.colorScheme.error,
+                style = style,
+            )
+        }
+        if (state.segments.isEmpty() && state.status !is TranscriptStatus.Failed) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "The transcript appears here as it's generated. Tap a word to jump there; long-press to look it up.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Transcript(
+    segments: List<TranscriptSegment>,
+    activeWordIndex: Int,
+    activeSegment: Int,
+    loopSegment: Int?,
+    selection: IntRange?,
+    autoScroll: Boolean,
+    onWordTap: (TranscriptWord) -> Unit,
+    onWordLongPress: (TranscriptWord) -> Unit,
+) {
+    val listState = rememberLazyListState()
+
+    // Keep the phrase being spoken on screen, unless the user is scrolling around.
+    LaunchedEffect(activeSegment, autoScroll) {
+        if (!autoScroll || activeSegment < 0 || listState.isScrollInProgress) return@LaunchedEffect
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val comfortablyVisible = visible.drop(1).dropLast(1).any { it.index == activeSegment }
+        if (!comfortablyVisible) listState.animateScrollToItem((activeSegment - 1).coerceAtLeast(0))
+    }
+
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(segments, key = { it.index }) { segment ->
+            SegmentRow(
+                segment = segment,
+                activeWordIndex = if (segment.index == activeSegment) activeWordIndex else -1,
+                isActive = segment.index == activeSegment,
+                isLooping = segment.index == loopSegment,
+                selection = selection?.takeIf { segment.words.isNotEmpty() && it.last >= segment.words.first().index && it.first <= segment.words.last().index },
+                onWordTap = onWordTap,
+                onWordLongPress = onWordLongPress,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun SegmentRow(
+    segment: TranscriptSegment,
+    activeWordIndex: Int,
+    isActive: Boolean,
+    isLooping: Boolean,
+    selection: IntRange?,
+    onWordTap: (TranscriptWord) -> Unit,
+    onWordLongPress: (TranscriptWord) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (isActive || isLooping) colors.surfaceVariant else Color.Transparent)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Text(
+            formatTime(segment.startMs) + if (isLooping) "  ↻ looping" else "",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isLooping) colors.primary else colors.onSurfaceVariant,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            segment.words.forEach { word ->
+                val isWordActive = word.index == activeWordIndex
+                val isSelected = selection != null && word.index in selection
+                val background = when {
+                    isSelected -> colors.tertiaryContainer
+                    isWordActive -> colors.primaryContainer
+                    else -> Color.Transparent
+                }
+                val foreground = when {
+                    isSelected -> colors.onTertiaryContainer
+                    isWordActive -> colors.onPrimaryContainer
+                    else -> colors.onSurface
+                }
+                Text(
+                    text = word.text,
+                    fontSize = 20.sp,
+                    fontWeight = if (isWordActive) FontWeight.Bold else FontWeight.Normal,
+                    color = foreground,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(background)
+                        .combinedClickable(
+                            onClick = { onWordTap(word) },
+                            onLongClick = { onWordLongPress(word) },
+                        )
+                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionBar(text: String, onExplain: () -> Unit, onCancel: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(
+                "Tap another word to extend the selection",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "“$text”",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onCancel) { Text("Cancel") }
+                Button(onClick = onExplain) { Text("Explain") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
+    Surface(tonalElevation = 3.dp) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = vm::previousPhrase) { Text("⏮") }
+                OutlinedButton(onClick = { vm.rewind(REWIND_MS) }) { Text("-3s") }
+                Button(onClick = vm::togglePlay) { Text(if (state.isPlaying) "Pause" else "Play") }
+                OutlinedButton(onClick = vm::nextPhrase) { Text("⏭") }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.loopSegment != null) {
+                    FilledTonalButton(onClick = vm::toggleLoop) { Text("↻ Loop on") }
+                } else {
+                    OutlinedButton(onClick = vm::toggleLoop) { Text("↻ Loop phrase") }
+                }
+                OutlinedButton(onClick = {
+                    val next = SPEEDS[(SPEEDS.indexOf(state.speed) + 1).mod(SPEEDS.size)]
+                    vm.setSpeed(next)
+                }) { Text("${state.speed}x") }
+                Text(
+                    formatTime(state.positionMs),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}

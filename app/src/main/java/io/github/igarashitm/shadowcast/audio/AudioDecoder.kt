@@ -32,8 +32,11 @@ object AudioDecoder {
         }
     }
 
-    /** Emits PCM chunks in playback order. Cancellation stops decoding promptly. */
-    fun decode(context: Context, uri: Uri): Flow<ShortArray> = flow {
+    /**
+     * Emits PCM chunks in playback order, starting exactly at [fromMs].
+     * Cancellation stops decoding promptly.
+     */
+    fun decode(context: Context, uri: Uri, fromMs: Long = 0L): Flow<ShortArray> = flow {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -41,6 +44,7 @@ object AudioDecoder {
             val (track, format) = audioTrack(extractor)
                 ?: throw IllegalArgumentException("No audio track found in this file")
             extractor.selectTrack(track)
+            if (fromMs > 0) extractor.seekTo(fromMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
 
             val decoder = MediaCodec.createDecoderByType(mime)
@@ -54,6 +58,8 @@ object AudioDecoder {
             var resampler = LinearResampler(sampleRate)
 
             val info = MediaCodec.BufferInfo()
+            // Seeking lands on a sync frame at or before fromMs; drop output until fromMs.
+            var samplesToSkip = -1L
             var inputDone = false
             var outputDone = false
 
@@ -96,8 +102,17 @@ object AudioDecoder {
                             buf.position(info.offset)
                             buf.limit(info.offset + info.size)
                             val mono = toMonoFloat(buf.slice().order(ByteOrder.nativeOrder()), channels, encoding)
-                            val pcm = resampler.process(mono)
+                            if (samplesToSkip < 0) {
+                                val leadMs = (fromMs - info.presentationTimeUs / 1000).coerceAtLeast(0)
+                                samplesToSkip = leadMs * LinearResampler.TARGET_SAMPLE_RATE / 1000
+                            }
+                            var pcm = resampler.process(mono)
                             decoder.releaseOutputBuffer(outIndex, false)
+                            if (samplesToSkip > 0) {
+                                val skip = minOf(samplesToSkip, pcm.size.toLong()).toInt()
+                                samplesToSkip -= skip
+                                pcm = pcm.copyOfRange(skip, pcm.size)
+                            }
                             if (pcm.isNotEmpty()) emit(pcm)
                         } else {
                             decoder.releaseOutputBuffer(outIndex, false)

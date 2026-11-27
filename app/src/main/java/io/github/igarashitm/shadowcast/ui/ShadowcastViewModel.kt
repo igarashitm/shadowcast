@@ -1,0 +1,372 @@
+package io.github.igarashitm.shadowcast.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.EpisodeStore
+import io.github.igarashitm.shadowcast.lookup.ExplainUpdate
+import io.github.igarashitm.shadowcast.lookup.Explainer
+import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
+import io.github.igarashitm.shadowcast.transcript.ResumePoint
+import io.github.igarashitm.shadowcast.transcript.Transcriber
+import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import io.github.igarashitm.shadowcast.transcript.TranscriptWord
+import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
+import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface TranscriptStatus {
+    data object Idle : TranscriptStatus
+    data object Preparing : TranscriptStatus
+    data object DownloadingModel : TranscriptStatus
+    data class Transcribing(val processedMs: Long, val totalMs: Long) : TranscriptStatus
+    data object Done : TranscriptStatus
+    data class Failed(val message: String) : TranscriptStatus
+}
+
+sealed interface LookupStatus {
+    data object Loading : LookupStatus
+    data object DownloadingModel : LookupStatus
+    data class Answer(val text: String, val done: Boolean) : LookupStatus
+    data class Unavailable(val message: String) : LookupStatus
+}
+
+data class Lookup(val expression: String, val status: LookupStatus)
+
+data class PlayerState(
+    val episode: Episode? = null,
+    val segments: List<TranscriptSegment> = emptyList(),
+    val words: List<TranscriptWord> = emptyList(),
+    val status: TranscriptStatus = TranscriptStatus.Idle,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val speed: Float = 1.0f,
+    /** Segment being repeated, if phrase loop is on. */
+    val loopSegment: Int? = null,
+    /** Word indices selected for lookup. */
+    val selection: IntRange? = null,
+    val lookup: Lookup? = null,
+    val playbackError: String? = null,
+)
+
+/** Owns the library, the player and background work, so all of it survives rotation. */
+class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
+    private val store = EpisodeStore(app)
+    private val transcriber: Transcriber = MlKitTranscriber(app)
+    private val explainer = Explainer()
+
+    val player: ExoPlayer = ExoPlayer.Builder(app).build()
+
+    private val _library = MutableStateFlow<List<Episode>>(emptyList())
+    val library: StateFlow<List<Episode>> = _library.asStateFlow()
+
+    private val _state = MutableStateFlow(PlayerState())
+    val state: StateFlow<PlayerState> = _state.asStateFlow()
+
+    private var transcription: Job? = null
+    private var lookupJob: Job? = null
+    private var selectionAnchor = -1
+
+    init {
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                _state.update { it.copy(isPlaying = isPlaying, positionMs = player.currentPosition) }
+                if (!isPlaying) savePosition()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                _state.update {
+                    it.copy(playbackError = "Can't play this file (${error.errorCodeName}). It may have been moved or deleted.")
+                }
+            }
+        })
+        viewModelScope.launch { refreshLibrary() }
+        viewModelScope.launch { trackPlayback() }
+    }
+
+    // ---- Library ----
+
+    /** Opens a newly picked file (or one already in the library) and starts playing. */
+    fun openFile(uri: Uri) {
+        viewModelScope.launch { open(store.openOrCreate(uri), autoPlay = true) }
+    }
+
+    fun openEpisode(episode: Episode) {
+        viewModelScope.launch { open(store.openOrCreate(episode.uri), autoPlay = false) }
+    }
+
+    fun deleteEpisode(episode: Episode) {
+        viewModelScope.launch {
+            store.delete(episode.id)
+            refreshLibrary()
+        }
+    }
+
+    fun closePlayer() {
+        savePosition()
+        player.stop()
+        transcription?.cancel()
+        lookupJob?.cancel()
+        _state.value = PlayerState(speed = _state.value.speed)
+        viewModelScope.launch { refreshLibrary() }
+    }
+
+    private suspend fun refreshLibrary() {
+        _library.value = store.list()
+    }
+
+    private suspend fun open(episode: Episode, autoPlay: Boolean) {
+        transcription?.cancel()
+        lookupJob?.cancel()
+        selectionAnchor = -1
+
+        val segments = store.loadTranscript(episode.id)
+        _state.update {
+            PlayerState(
+                episode = episode,
+                segments = segments,
+                words = segments.flatMap { s -> s.words },
+                status = if (episode.transcriptComplete) TranscriptStatus.Done else TranscriptStatus.Preparing,
+                positionMs = episode.positionMs,
+                speed = it.speed,
+            )
+        }
+
+        player.setMediaItem(MediaItem.fromUri(episode.uri), episode.positionMs)
+        player.setPlaybackSpeed(_state.value.speed)
+        player.prepare()
+        if (autoPlay) player.play()
+
+        if (!episode.transcriptComplete) {
+            // Drop any half-written last line before appending again.
+            store.replaceTranscript(episode.id, segments)
+            startTranscription(
+                episode,
+                ResumePoint(
+                    fromMs = segments.lastOrNull()?.endMs ?: 0L,
+                    nextSegmentIndex = segments.size,
+                    nextWordIndex = segments.sumOf { it.words.size },
+                ),
+            )
+        }
+    }
+
+    private fun startTranscription(episode: Episode, resume: ResumePoint) {
+        transcription = viewModelScope.launch {
+            var totalMs = episode.durationMs
+            try {
+                transcriber.transcribe(episode.uri, resume).collect { update ->
+                    when (update) {
+                        TranscriptionUpdate.DownloadingModel ->
+                            _state.update { it.copy(status = TranscriptStatus.DownloadingModel) }
+
+                        is TranscriptionUpdate.Started -> {
+                            if (update.totalMs > 0) totalMs = update.totalMs
+                            _state.update { it.copy(status = TranscriptStatus.Transcribing(resume.fromMs, totalMs)) }
+                        }
+
+                        is TranscriptionUpdate.Segment -> {
+                            store.appendSegment(episode.id, update.segment)
+                            store.update(episode.id) { it.copy(transcribedMs = update.processedMs) }
+                            _state.update {
+                                it.copy(
+                                    segments = it.segments + update.segment,
+                                    words = it.words + update.segment.words,
+                                    status = TranscriptStatus.Transcribing(update.processedMs, totalMs),
+                                )
+                            }
+                        }
+
+                        TranscriptionUpdate.Finished -> {
+                            store.update(episode.id) { it.copy(transcriptComplete = true) }
+                            _state.update { it.copy(status = TranscriptStatus.Done) }
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(status = TranscriptStatus.Failed(e.message ?: e.javaClass.simpleName)) }
+            }
+        }
+    }
+
+    // ---- Playback ----
+
+    /** While playing: publish position every 50 ms, enforce phrase loop, save position every 5 s. */
+    private suspend fun trackPlayback() {
+        _state.map { it.isPlaying }.distinctUntilChanged().collectLatest { playing ->
+            var ticks = 0
+            while (playing) {
+                val pos = player.currentPosition
+                val s = _state.value
+                val loop = s.loopSegment?.let { s.segments.getOrNull(it) }
+                if (loop != null && (pos >= loop.endMs || pos < loop.startMs - 500)) {
+                    player.seekTo(loop.startMs)
+                    _state.update { it.copy(positionMs = loop.startMs) }
+                } else {
+                    _state.update { it.copy(positionMs = pos) }
+                }
+                if (++ticks % 100 == 0) savePosition()
+                delay(50)
+            }
+        }
+    }
+
+    private fun savePosition() {
+        val episode = _state.value.episode ?: return
+        val pos = player.currentPosition
+        viewModelScope.launch {
+            store.update(episode.id) { it.copy(positionMs = pos) }
+        }
+    }
+
+    fun togglePlay() {
+        if (player.isPlaying) player.pause() else player.play()
+    }
+
+    fun rewind(ms: Long) = seekTo((player.currentPosition - ms).coerceAtLeast(0L))
+
+    fun setSpeed(speed: Float) {
+        player.setPlaybackSpeed(speed)
+        _state.update { it.copy(speed = speed) }
+    }
+
+    private fun seekTo(ms: Long) {
+        player.seekTo(ms)
+        _state.update { it.copy(positionMs = ms) }
+    }
+
+    /** Tap on a word: extend the selection if one is in progress, otherwise jump there and play. */
+    fun onWordTap(word: TranscriptWord) {
+        if (_state.value.selection != null) {
+            extendSelection(word.index)
+            return
+        }
+        _state.update { s -> s.copy(loopSegment = s.loopSegment?.let { word.segmentIndex }) }
+        seekTo(word.startMs)
+        player.play()
+    }
+
+    /** Back to the start of the current phrase, or to the previous one if already near its start. */
+    fun previousPhrase() {
+        val s = _state.value
+        val pos = player.currentPosition
+        val i = activeSegmentIndex(s.segments, pos)
+        if (i < 0) return seekTo(0L)
+        val target = if (pos - s.segments[i].startMs > 1_000 || i == 0) i else i - 1
+        goToSegment(target)
+    }
+
+    fun nextPhrase() {
+        val s = _state.value
+        val i = activeSegmentIndex(s.segments, player.currentPosition)
+        if (i + 1 < s.segments.size) goToSegment(i + 1)
+    }
+
+    private fun goToSegment(i: Int) {
+        val segment = _state.value.segments[i]
+        _state.update { s -> s.copy(loopSegment = s.loopSegment?.let { i }) }
+        seekTo(segment.startMs)
+    }
+
+    fun toggleLoop() {
+        _state.update { s ->
+            if (s.loopSegment != null) {
+                s.copy(loopSegment = null)
+            } else {
+                val i = activeSegmentIndex(s.segments, player.currentPosition)
+                if (i < 0) s else s.copy(loopSegment = i)
+            }
+        }
+    }
+
+    // ---- Lookup ----
+
+    fun startSelection(word: TranscriptWord) {
+        selectionAnchor = word.index
+        _state.update { it.copy(selection = word.index..word.index) }
+    }
+
+    private fun extendSelection(index: Int) {
+        val anchor = selectionAnchor.takeIf { it >= 0 } ?: index
+        val first = minOf(anchor, index)
+        val last = maxOf(anchor, index).coerceAtMost(first + MAX_SELECTION_WORDS - 1)
+        _state.update { it.copy(selection = first..last) }
+    }
+
+    fun clearSelection() {
+        selectionAnchor = -1
+        _state.update { it.copy(selection = null) }
+    }
+
+    fun explainSelection() {
+        val s = _state.value
+        val range = s.selection ?: return
+        val selected = s.words.subList(range.first, range.last + 1)
+        val expression = selected.joinToString(" ") { it.text }.trim(*TRIM_CHARS)
+        val firstSegment = (selected.first().segmentIndex - 1).coerceAtLeast(0)
+        val lastSegment = (selected.last().segmentIndex + 1).coerceAtMost(s.segments.lastIndex)
+        val context = (firstSegment..lastSegment).joinToString(" ") { i ->
+            s.segments[i].words.joinToString(" ") { it.text }
+        }
+
+        player.pause()
+        clearSelection()
+        lookupJob?.cancel()
+        _state.update { it.copy(lookup = Lookup(expression, LookupStatus.Loading)) }
+        lookupJob = viewModelScope.launch {
+            var lastText = ""
+            try {
+                explainer.explain(expression, context).collect { update ->
+                    val status = when (update) {
+                        ExplainUpdate.DownloadingModel -> LookupStatus.DownloadingModel
+                        is ExplainUpdate.Text -> LookupStatus.Answer(update.text.also { lastText = it }, done = false)
+                        is ExplainUpdate.Unavailable -> LookupStatus.Unavailable(update.reason)
+                    }
+                    _state.update { it.copy(lookup = it.lookup?.copy(status = status)) }
+                }
+                if (lastText.isNotEmpty()) {
+                    _state.update { it.copy(lookup = it.lookup?.copy(status = LookupStatus.Answer(lastText, done = true))) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(lookup = it.lookup?.copy(status = LookupStatus.Unavailable("Lookup failed: ${e.message ?: e.javaClass.simpleName}")))
+                }
+            }
+        }
+    }
+
+    fun dismissLookup() {
+        lookupJob?.cancel()
+        _state.update { it.copy(lookup = null) }
+    }
+
+    override fun onCleared() {
+        transcription?.cancel()
+        player.release()
+    }
+
+    private companion object {
+        const val MAX_SELECTION_WORDS = 12
+        val TRIM_CHARS = charArrayOf('.', ',', '!', '?', ';', ':', '"', '“', '”', '(', ')')
+    }
+}

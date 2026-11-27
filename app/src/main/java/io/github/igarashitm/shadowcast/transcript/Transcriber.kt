@@ -12,7 +12,14 @@ import kotlinx.coroutines.flow.Flow
  * Failures are thrown from the flow.
  */
 interface Transcriber {
-    fun transcribe(audio: Uri): Flow<TranscriptionUpdate>
+    fun transcribe(audio: Uri, resume: ResumePoint = ResumePoint.START): Flow<TranscriptionUpdate>
+}
+
+/** Where to continue an interrupted transcription, so indices keep counting up. */
+data class ResumePoint(val fromMs: Long, val nextSegmentIndex: Int, val nextWordIndex: Int) {
+    companion object {
+        val START = ResumePoint(0L, 0, 0)
+    }
 }
 
 sealed interface TranscriptionUpdate {
