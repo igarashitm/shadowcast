@@ -3,13 +3,22 @@ package io.github.igarashitm.shadowcast.transcript
 /**
  * One recognized word and where it starts in the audio.
  *
- * ML Kit's word timing only reports a start timestamp per word, so the end of a word
- * is implicitly the start of the next one.
+ * [index] is the word's position in the whole transcript; [segmentIndex] points at the
+ * [TranscriptSegment] (phrase) it belongs to.
  */
 data class TranscriptWord(
     val index: Int,
     val text: String,
     val startMs: Long,
+    val segmentIndex: Int,
+)
+
+/** A phrase between pauses. [startMs] comes from the audio itself, so it is exact. */
+data class TranscriptSegment(
+    val index: Int,
+    val startMs: Long,
+    val endMs: Long,
+    val words: List<TranscriptWord>,
 )
 
 /**

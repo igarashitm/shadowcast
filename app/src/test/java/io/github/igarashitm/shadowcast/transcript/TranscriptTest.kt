@@ -5,7 +5,7 @@ import org.junit.Test
 
 class TranscriptTest {
     private val words = listOf(0L, 600L, 1000L, 1450L)
-        .mapIndexed { i, start -> TranscriptWord(i, "w$i", start) }
+        .mapIndexed { i, start -> TranscriptWord(i, "w$i", start, segmentIndex = 0) }
 
     @Test
     fun emptyTranscriptHasNoActiveWord() {
