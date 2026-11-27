@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.data.Episode
 
 /**
- * Downloaded podcast files are often not labelled audio/*: M4A/MP4 frequently shows up as
+ * Downloaded podcast files are often not labelled as audio: M4A/MP4 frequently shows up as
  * video/mp4 and some downloads are plain application/octet-stream. Accept those too; the
  * decoder simply uses the file's first audio track.
  */
