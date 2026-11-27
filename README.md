@@ -35,12 +35,19 @@ Requirements: JDK 17 and the Android SDK (Android Studio installs both). Minimum
 
 ```bash
 ./gradlew assembleDebug   # APK lands in app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest
+./gradlew spotlessApply   # format code (ktlint)
+./gradlew verify          # formatting, Android Lint, unit tests
 ```
 
 Or open the folder in [Android Studio](https://developer.android.com/studio) and press Run.
 
 Every push to `main` is built by GitHub Actions. The debug APK is attached to each run under **Actions → Build → Artifacts**, so you can sideload it without building locally.
+
+## Contributing
+
+Development rules (commit convention, code style, architecture) are in [AGENTS.md](AGENTS.md).
+Commits follow [Conventional Commits](https://www.conventionalcommits.org); enable the local check with
+`git config core.hooksPath .githooks`.
 
 ## Project layout
 

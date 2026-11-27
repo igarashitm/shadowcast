@@ -104,7 +104,12 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Remove episode?") },
-            text = { Text("\"${episode.title}\" and its transcript will be removed from Shadowcast. The audio file itself is not deleted.") },
+            text = {
+                Text(
+                    "\"${episode.title}\" and its transcript will be removed from Shadowcast. " +
+                        "The audio file itself is not deleted.",
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(episode)

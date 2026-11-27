@@ -37,6 +37,17 @@ android {
     buildFeatures {
         compose = true
     }
+
+    lint {
+        // Start strict: every lint warning fails the build. Suppress individual checks with a reason.
+        warningsAsErrors = true
+        abortOnError = true
+        checkDependencies = false
+        // Version-bump nags are handled by Dependabot, not lint.
+        disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+        textReport = true
+        textOutput = file("build/reports/lint-results.txt")
+    }
 }
 
 kotlin {

@@ -10,6 +10,7 @@ junit = "4.13.2"
 mlkitGenaiSpeech = "1.0.0-alpha2"
 mlkitGenaiPrompt = "1.0.0-beta4"
 orgJson = "20240303"
+spotless = "8.10.4"
 
 [libraries]
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
@@ -32,3 +33,4 @@ junit = { group = "junit", name = "junit", version.ref = "junit" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
