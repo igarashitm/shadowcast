@@ -74,4 +74,19 @@ class PhraseSegmenterTest {
         assertEquals(1, phrases.size)
         assertTrue("voiced start ${phrases[0].voicedStartMs}", abs(phrases[0].voicedStartMs - 60_500) <= 40)
     }
+
+    @Test
+    fun splitsPhraseAtQuietestMiddleFrame() {
+        val samples = tone(3_000) + silence(200) + tone(3_000)
+        val phrase = Phrase(0, 6_200, 0, 6_200, samples)
+        val (first, second) = phrase.splitAtQuietest()!!
+        assertTrue("cut at ${first.endMs}", first.endMs in 3_000L..3_200L)
+        assertEquals(first.endMs, second.startMs)
+        assertEquals(samples.size, first.samples.size + second.samples.size)
+    }
+
+    @Test
+    fun shortPhraseIsNotSplit() {
+        assertEquals(null, Phrase(0, 2_000, 0, 2_000, tone(2_000)).splitAtQuietest())
+    }
 }

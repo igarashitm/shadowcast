@@ -25,6 +25,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -443,6 +444,35 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
+        }
+    }
+
+    /** Jump to [positionMs] and play, e.g. from a "no speech" gap row. */
+    fun playFrom(positionMs: Long) {
+        clearSelection()
+        seekTo(positionMs)
+        player.play()
+    }
+
+    /** Throws the saved transcript away and transcribes the episode again from the start. */
+    fun retranscribe() {
+        val episode = _state.value.episode ?: return
+        DebugLog.i("Transcription", "Re-transcribe \"${episode.title}\" requested")
+        viewModelScope.launch {
+            // Wait for the running job to stop so it can't append to the file we're clearing.
+            transcription?.cancelAndJoin()
+            store.replaceTranscript(episode.id, emptyList())
+            store.update(episode.id) { it.copy(transcribedMs = 0, transcriptComplete = false) }
+            _state.update {
+                it.copy(
+                    segments = emptyList(),
+                    words = emptyList(),
+                    loopSegment = null,
+                    selection = null,
+                    status = TranscriptStatus.Preparing,
+                )
+            }
+            resumeTranscriptionIfNeeded()
         }
     }
 
