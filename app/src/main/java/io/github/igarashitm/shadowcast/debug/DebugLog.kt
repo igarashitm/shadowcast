@@ -3,6 +3,7 @@ package io.github.igarashitm.shadowcast.debug
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import androidx.core.content.edit
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -37,7 +38,7 @@ object DebugLog {
 
     fun setEnabled(context: Context, enabled: Boolean) {
         _enabled.value = enabled
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ENABLED, enabled).apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean(KEY_ENABLED, enabled) }
     }
 
     fun i(tag: String, message: String) = add("I", tag, message, null)
