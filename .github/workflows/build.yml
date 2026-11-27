@@ -71,7 +71,12 @@ jobs:
           path: spotless.patch
 
       - name: Android Lint
+        id: lint
         run: ./gradlew :app:lintDebug
+
+      - name: Print lint report
+        if: failure() && steps.lint.outcome == 'failure'
+        run: cat app/build/reports/lint-results.txt
 
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest
