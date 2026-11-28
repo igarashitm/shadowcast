@@ -34,15 +34,15 @@ class LookupEngineTest {
     private class FakeTranslator(var ready: Boolean = true, val failDownload: Boolean = false) : Translator {
         val downloads = mutableListOf<String>()
 
-        override suspend fun isReady(language: String) = ready
+        override suspend fun isReady(source: String, target: String) = ready
 
-        override suspend fun download(language: String) {
-            downloads += language
+        override suspend fun download(source: String, target: String) {
+            downloads += target
             if (failDownload) throw IOException("offline")
             ready = true
         }
 
-        override suspend fun translate(text: String, language: String) = "[$language] $text"
+        override suspend fun translate(text: String, source: String, target: String) = "[$target] $text"
     }
 
     private val log = RecordingLogger()

@@ -14,43 +14,48 @@ import kotlinx.coroutines.tasks.await
 
 /**
  * [Translator] backed by ML Kit Translation. Models (about 30 MB per language) are downloaded from
- * Google on first use, then translation works offline. One client per target language is kept.
+ * Google on first use, then translation works offline. One client per language pair is kept; ML Kit
+ * pivots through English between two other languages, so that pair needs the English model too.
  */
 class MlKitTranslator : Translator {
-    private val clients = HashMap<String, com.google.mlkit.nl.translate.Translator>()
+    private val clients = HashMap<Pair<String, String>, com.google.mlkit.nl.translate.Translator>()
     private val lock = Mutex()
     private val models = RemoteModelManager.getInstance()
 
-    override suspend fun isReady(language: String): Boolean = models.isModelDownloaded(model(language)).await() &&
-        models.isModelDownloaded(model(TranslateLanguage.ENGLISH)).await()
+    override suspend fun isReady(source: String, target: String): Boolean =
+        source == target || listOf(source, target, TranslateLanguage.ENGLISH).distinct().all { language ->
+            models.isModelDownloaded(model(language)).await()
+        }
 
-    override suspend fun download(language: String) {
-        DebugLog.i(TAG, "Downloading the $language translation model")
+    override suspend fun download(source: String, target: String) {
+        if (source == target) return
+        DebugLog.i(TAG, "Downloading the $source → $target translation models")
         try {
-            client(language).downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
+            client(source, target).downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
         } catch (e: Exception) {
             throw IOException("Translation model download failed: ${e.message}", e)
         }
-        DebugLog.i(TAG, "Translation model $language ready")
+        DebugLog.i(TAG, "Translation models $source → $target ready")
     }
 
-    override suspend fun translate(text: String, language: String): String =
-        if (text.isBlank()) text else client(language).translate(text).await()
+    override suspend fun translate(text: String, source: String, target: String): String =
+        if (text.isBlank() || source == target) text else client(source, target).translate(text).await()
 
     private fun model(language: String) = TranslateRemoteModel.Builder(language).build()
 
-    private suspend fun client(language: String) = lock.withLock {
-        clients.getOrPut(language) {
-            val target = TranslateLanguage.fromLanguageTag(language)
-                ?: throw IOException("Translation into $language isn't supported")
+    private suspend fun client(source: String, target: String) = lock.withLock {
+        clients.getOrPut(source to target) {
             Translation.getClient(
                 TranslatorOptions.Builder()
-                    .setSourceLanguage(TranslateLanguage.ENGLISH)
-                    .setTargetLanguage(target)
+                    .setSourceLanguage(mlKitLanguage(source))
+                    .setTargetLanguage(mlKitLanguage(target))
                     .build(),
             )
         }
     }
+
+    private fun mlKitLanguage(code: String): String =
+        TranslateLanguage.fromLanguageTag(code) ?: throw IOException("Translation of $code isn't supported")
 
     private companion object {
         const val TAG = "Translator"

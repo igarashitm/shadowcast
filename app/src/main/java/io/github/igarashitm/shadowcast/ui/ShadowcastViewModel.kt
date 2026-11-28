@@ -353,9 +353,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val saved = store.loadTranslations(id, language.code)
         setTranslation(language) { TranscriptTranslation(language, saved, TranslationStatus.Translating) }
         try {
-            if (!translator.isReady(language.code)) {
+            if (!translator.isReady(TRANSCRIPT_LANGUAGE.code, language.code)) {
                 setTranslation(language) { it?.copy(status = TranslationStatus.Downloading) }
-                translator.download(language.code)
+                translator.download(TRANSCRIPT_LANGUAGE.code, language.code)
             }
             while (true) {
                 val s = _state.value
@@ -378,7 +378,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     continue
                 }
-                val text = translator.translate(TranslationPlan.text(segment), language.code)
+                val text = translator.translate(TranslationPlan.text(segment), TRANSCRIPT_LANGUAGE.code, language.code)
                 store.appendTranslation(id, language.code, segment.index, text)
                 setTranslation(language) {
                     it?.copy(texts = it.texts + (segment.index to text), status = TranslationStatus.Translating)
@@ -1052,6 +1052,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val ABOUT_CHARS = 300
+
+        /** Transcripts are English: [MlKitTranscriber] recognizes with an English locale. */
+        val TRANSCRIPT_LANGUAGE = LookupLanguage.ENGLISH
         val TRIM_CHARS = charArrayOf('.', ',', '!', '?', ';', ':', '"', '“', '”', '(', ')')
     }
 }

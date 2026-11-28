@@ -68,10 +68,10 @@ class LookupEngine(
     }
 
     private suspend fun FlowCollector<LookupUpdate>.prepareTranslation(language: LookupLanguage): Boolean {
-        if (translator.isReady(language.code)) return true
+        if (translator.isReady(ENGLISH, language.code)) return true
         emit(LookupUpdate.DownloadingTranslation(language))
         return try {
-            translator.download(language.code)
+            translator.download(ENGLISH, language.code)
             true
         } catch (e: CancellationException) {
             throw e
@@ -89,11 +89,13 @@ class LookupEngine(
 
     /** The answer with each field translated, and the expression in both languages. */
     private suspend fun translated(expression: String, english: String, language: LookupLanguage): String {
-        val lines = mutableListOf("「${translator.translate(expression, language.code)}」 ($expression)")
+        val lines = mutableListOf("「${translator.translate(expression, ENGLISH, language.code)}」 ($expression)")
         for (field in LookupAnswer.parse(english)) {
             if (field.label == "Japanese") continue
-            val label = field.label?.let { language.labels?.get(it) ?: translator.translate(it, language.code) }
-            val value = translator.translate(field.value, language.code)
+            val label = field.label?.let {
+                language.labels?.get(it) ?: translator.translate(it, ENGLISH, language.code)
+            }
+            val value = translator.translate(field.value, ENGLISH, language.code)
             val text = if (field.label == "Example") "${field.value}\n$value" else value
             lines += if (label != null) "$label: $text" else text
         }
@@ -109,12 +111,16 @@ class LookupEngine(
         log.i("Gemini Nano unavailable ($reason); showing a translation instead")
         return LookupUpdate.Text(
             listOf(
-                "「${translator.translate(expression, language.code)}」 ($expression)",
-                translator.translate(context.trim(), language.code),
+                "「${translator.translate(expression, ENGLISH, language.code)}」 ($expression)",
+                translator.translate(context.trim(), ENGLISH, language.code),
                 "",
                 "Machine translation only: $reason",
             ).joinToString("\n"),
             done = true,
         )
+    }
+
+    private companion object {
+        val ENGLISH = LookupLanguage.ENGLISH.code
     }
 }
