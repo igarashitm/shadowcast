@@ -33,6 +33,8 @@ data class PodcastEntity(
     @ColumnInfo(defaultValue = "NULL") val categories: String? = null,
     /** Where this podcast's new downloads join Up Next. */
     @ColumnInfo(defaultValue = "End") val queueMode: QueueMode = QueueMode.End,
+    /** The feed's `<language>`, e.g. "en-us", for library filters and the transcription language (#44). */
+    @ColumnInfo(defaultValue = "NULL") val language: String? = null,
 )
 
 /**

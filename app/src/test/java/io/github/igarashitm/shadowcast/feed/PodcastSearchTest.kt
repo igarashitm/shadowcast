@@ -14,9 +14,12 @@ class PodcastSearchTest {
     private val json = """
         {"resultCount":4,"results":[
           {"collectionName":"Around the House","artistName":"Linda","feedUrl":"https://example.com/house.xml",
-           "artworkUrl100":"https://example.com/100.jpg","artworkUrl600":"https://example.com/600.jpg","trackCount":120},
+           "artworkUrl100":"https://example.com/100.jpg","artworkUrl600":"https://example.com/600.jpg","trackCount":120,
+           "primaryGenreName":"Home & Garden","genres":["Home & Garden","Podcasts","Leisure"],
+           "releaseDate":"2026-11-20T08:00:00Z","collectionExplicitness":"notExplicit"},
           {"collectionName":"No feed","artistName":"Apple only"},
-          {"trackName":"Track named","feedUrl":"https://example.com/track.xml","trackCount":0},
+          {"trackName":"Track named","feedUrl":"https://example.com/track.xml","trackCount":0,
+           "contentAdvisoryRating":"Explicit"},
           {"collectionName":"Around the House again","feedUrl":"https://example.com/house.xml"}
         ]}
     """.trimIndent()
@@ -31,8 +34,11 @@ class PodcastSearchTest {
                     "https://example.com/house.xml",
                     "https://example.com/600.jpg",
                     120,
+                    genres = listOf("Home & Garden", "Leisure"),
+                    releasedAt = java.time.Instant.parse("2026-11-20T08:00:00Z").toEpochMilli(),
+                    explicit = false,
                 ),
-                SearchResult("Track named", null, "https://example.com/track.xml", null, null),
+                SearchResult("Track named", null, "https://example.com/track.xml", null, null, explicit = true),
             ),
             PodcastSearch.parse(json),
         )

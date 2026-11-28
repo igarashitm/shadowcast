@@ -235,6 +235,7 @@ fun ShadowcastApp(
                     onOpenPodcast = podcastsVm::openPodcast,
                     onSubscribe = podcastsVm::subscribe,
                     onSearch = podcastsVm::search,
+                    onSearchFilters = podcastsVm::setSearchFilters,
                     onCancelAdd = podcastsVm::cancelAdd,
                     onRefreshPodcasts = podcastsVm::refreshAll,
                     onShowSettings = { showSettings = true },

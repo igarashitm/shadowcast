@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +59,8 @@ import io.github.igarashitm.shadowcast.data.progress
 import io.github.igarashitm.shadowcast.feed.FeedText
 import io.github.igarashitm.shadowcast.feed.FeedUrls
 import io.github.igarashitm.shadowcast.feed.PodcastSearch
+import io.github.igarashitm.shadowcast.feed.SearchFilters
+import io.github.igarashitm.shadowcast.feed.SearchPage
 import io.github.igarashitm.shadowcast.feed.ShowNotes
 import java.time.Instant
 import java.time.ZoneId
@@ -129,6 +135,7 @@ fun AddPodcastDialog(
     subscribedFeeds: Set<String>,
     onSubscribe: (String) -> Unit,
     onSearch: (String) -> Unit,
+    onSearchFilters: (SearchFilters) -> Unit,
     onImportOpml: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -163,7 +170,8 @@ fun AddPodcastDialog(
                         modifier = Modifier.padding(top = 12.dp),
                     )
 
-                    is AddPodcastState.Results -> SearchResults(state, subscribedFeeds, onSubscribe)
+                    is AddPodcastState.Results ->
+                        SearchResults(state.page, subscribedFeeds, onSubscribe, onSearchFilters)
 
                     AddPodcastState.Idle -> Unit
                 }
@@ -184,17 +192,32 @@ fun AddPodcastDialog(
 }
 
 @Composable
-private fun SearchResults(state: AddPodcastState.Results, subscribedFeeds: Set<String>, onSubscribe: (String) -> Unit) {
-    if (state.results.isEmpty()) {
+private fun SearchResults(
+    page: SearchPage,
+    subscribedFeeds: Set<String>,
+    onSubscribe: (String) -> Unit,
+    onFilters: (SearchFilters) -> Unit,
+) {
+    if (page.results.isEmpty()) {
         Text(
-            "No podcasts found for “${state.query}”. Try other words, or paste the feed address.",
+            "No podcasts found for “${page.query}”. Try other words, or paste the feed address.",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 12.dp),
         )
         return
     }
+    SearchFilterChips(page, onFilters)
+    if (page.hiddenByFilters) {
+        Text(
+            "None of the ${page.results.size} results match: ${page.filters.describe(SearchPage::languageName)}.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        TextButton(onClick = { onFilters(SearchFilters()) }) { Text("Clear filters") }
+        return
+    }
     LazyColumn(Modifier.padding(top = 8.dp).heightIn(max = 360.dp)) {
-        items(state.results, key = { it.feedUrl }) { result ->
+        items(page.shown, key = { it.feedUrl }) { result ->
             val subscribed = FeedUrls.normalize(result.feedUrl) in subscribedFeeds
             Row(
                 Modifier
@@ -213,7 +236,9 @@ private fun SearchResults(state: AddPodcastState.Results, subscribedFeeds: Set<S
                     )
                     val details = listOfNotNull(
                         result.author,
+                        result.genres.firstOrNull(),
                         result.episodeCount?.let { "$it episodes" },
+                        "Explicit".takeIf { result.explicit },
                         if (subscribed) "Subscribed" else null,
                     )
                     Text(
@@ -225,6 +250,48 @@ private fun SearchResults(state: AddPodcastState.Results, subscribedFeeds: Set<S
                     )
                 }
             }
+        }
+    }
+}
+
+/** Language, category, Active and Hide explicit chips; each change replaces [SearchPage.filters]. */
+@Composable
+private fun SearchFilterChips(page: SearchPage, onFilters: (SearchFilters) -> Unit) {
+    val filters = page.filters
+    Row(
+        Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for (language in page.languageChoices) {
+            FilterChip(
+                selected = filters.language == language,
+                onClick = { onFilters(filters.copy(language = language)) },
+                label = { Text(SearchPage.languageName(language)) },
+            )
+        }
+        FilterChip(
+            selected = filters.language == null,
+            onClick = { onFilters(filters.copy(language = null)) },
+            label = { Text(if (page.detecting) "All (detecting…)" else "All") },
+        )
+    }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(
+            selected = filters.activeOnly,
+            onClick = { onFilters(filters.copy(activeOnly = !filters.activeOnly)) },
+            label = { Text("Active") },
+        )
+        FilterChip(
+            selected = filters.hideExplicit,
+            onClick = { onFilters(filters.copy(hideExplicit = !filters.hideExplicit)) },
+            label = { Text("Hide explicit") },
+        )
+        for (category in page.categories) {
+            FilterChip(
+                selected = filters.category == category,
+                onClick = { onFilters(filters.copy(category = category.takeIf { filters.category != it })) },
+                label = { Text(category) },
+            )
         }
     }
 }
@@ -376,6 +443,18 @@ fun PodcastScreen(
                                     it,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            if (detail.hasTranscripts) {
+                                Text(
+                                    "Has transcripts",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier
+                                        .padding(vertical = 2.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(MaterialTheme.colorScheme.tertiaryContainer)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                 )
                             }
                             podcast?.categories?.let {

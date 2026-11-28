@@ -8,13 +8,19 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
-/** A podcast found by name: enough to show it and subscribe to its feed. */
+/**
+ * A podcast found by name: enough to show it, filter it ([SearchFilters]) and subscribe to its
+ * feed. [genres] are Apple's, the primary one first; [releasedAt] is its latest episode.
+ */
 data class SearchResult(
     val title: String,
     val author: String?,
     val feedUrl: String,
     val artworkUrl: String?,
     val episodeCount: Int?,
+    val genres: List<String> = emptyList(),
+    val releasedAt: Long? = null,
+    val explicit: Boolean = false,
 )
 
 /**
@@ -63,8 +69,23 @@ class PodcastSearch(private val client: OkHttpClient, private val endpoint: Stri
                     artworkUrl = listOf("artworkUrl600", "artworkUrl100", "artworkUrl60")
                         .firstNotNullOfOrNull { key -> r.optString(key).ifBlank { null } },
                     episodeCount = r.optInt("trackCount", 0).takeIf { it > 0 },
+                    genres = genresOf(r),
+                    releasedAt = r.optString("releaseDate").ifBlank { null }?.let(FeedValues::parseDate),
+                    explicit = r.optString("collectionExplicitness") == "explicit" ||
+                        r.optString("trackExplicitness") == "explicit" ||
+                        r.optString("contentAdvisoryRating").equals("Explicit", ignoreCase = true),
                 )
             }.distinctBy { it.feedUrl }
+        }
+
+        /** "Podcasts" is on every result, so it isn't a category to filter by. */
+        private const val ALL_PODCASTS = "Podcasts"
+
+        private fun genresOf(r: JSONObject): List<String> {
+            val genres = r.optJSONArray("genres")?.let { array -> (0 until array.length()).map { array.optString(it) } }
+            return (listOf(r.optString("primaryGenreName")) + genres.orEmpty())
+                .filter { it.isNotBlank() && it != ALL_PODCASTS }
+                .distinct()
         }
 
         /** True when [input] reads as a feed address rather than search words. */

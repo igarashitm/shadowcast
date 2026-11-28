@@ -25,6 +25,7 @@ class FeedParserTest {
         assertEquals("https://example.com/art.jpg", feed.artworkUrl)
         assertEquals(3, feed.episodes.size)
         assertEquals(listOf("Education", "Language Learning"), feed.categories)
+        assertEquals("en-US", feed.language)
     }
 
     @Test

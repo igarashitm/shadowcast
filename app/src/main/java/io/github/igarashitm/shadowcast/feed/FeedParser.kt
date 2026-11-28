@@ -56,9 +56,11 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
         var image: String? = null
         val episodes = mutableListOf<ParsedEpisode>()
         val categories = mutableListOf<String>()
+        var language: String? = null
         forEachChild(p) {
             when (namespaceOf(p) to p.name) {
                 "" to "title" -> title = text(p)
+                "" to "language" -> language = text(p)?.trim()?.ifEmpty { null }
                 "" to "link" -> link = text(p)
                 "" to "description" -> description = text(p)
                 "" to "image" -> image = parseRssImage(p)
@@ -78,6 +80,7 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
             artworkUrl = itunesImage ?: image,
             episodes = episodes,
             categories = categories.distinct(),
+            language = language,
         )
     }
 

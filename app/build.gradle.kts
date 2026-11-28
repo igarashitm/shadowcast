@@ -172,6 +172,7 @@ dependencies {
     // On-device LLM (Gemini Nano) for word/idiom explanations
     implementation(libs.mlkit.genai.prompt)
     implementation(libs.mlkit.translate)
+    implementation(libs.mlkit.language.id)
     implementation(libs.kotlinx.coroutines.play.services)
 
     implementation(libs.androidx.room.runtime)

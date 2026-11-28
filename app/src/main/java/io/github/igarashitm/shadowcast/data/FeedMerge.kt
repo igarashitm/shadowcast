@@ -47,6 +47,7 @@ object FeedMerge {
             lastRefreshedAt = now,
             lastRefreshError = null,
             categories = feed.categories.joinToString(", ").ifEmpty { null },
+            language = feed.language?.lowercase(),
         )
     }
 

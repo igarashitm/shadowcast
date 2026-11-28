@@ -36,6 +36,11 @@ data class Settings(
     /** Label speakers in on-device transcripts (#36); needs a speaker model on the device. */
     val speakerLabels: Boolean = false,
     val speakerModel: ModelChoice = ModelChoice.Default,
+    /**
+     * The language being studied (BCP-47), e.g. the default language filter in podcast search.
+     * English for now; #44 can let the user choose it.
+     */
+    val studyLanguage: String = "en",
     /** The notification permission was asked for once (on the first download); never ask again. */
     val askedNotificationPermission: Boolean = false,
 ) {
@@ -71,6 +76,7 @@ class AppSettings(context: Context) {
             putBoolean(KEY_SPEAKER_LABELS, next.speakerLabels)
             putString(KEY_SPEAKER_MODEL, next.speakerModel.name)
             putBoolean(KEY_ASKED_NOTIFICATIONS, next.askedNotificationPermission)
+            putString(KEY_STUDY_LANGUAGE, next.studyLanguage)
         }
         _settings.value = next
     }
@@ -97,6 +103,7 @@ class AppSettings(context: Context) {
                 KEY_ASKED_NOTIFICATIONS,
                 defaults.askedNotificationPermission,
             ),
+            studyLanguage = prefs.getString(KEY_STUDY_LANGUAGE, null) ?: defaults.studyLanguage,
         )
     }
 
@@ -116,5 +123,6 @@ class AppSettings(context: Context) {
         const val KEY_SPEAKER_LABELS = "speakerLabels"
         const val KEY_SPEAKER_MODEL = "speakerModel"
         const val KEY_ASKED_NOTIFICATIONS = "askedNotificationPermission"
+        const val KEY_STUDY_LANGUAGE = "studyLanguage"
     }
 }

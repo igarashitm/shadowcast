@@ -16,9 +16,12 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.download.NotificationPermission
 import io.github.igarashitm.shadowcast.feed.Chapter
 import io.github.igarashitm.shadowcast.feed.FeedException
+import io.github.igarashitm.shadowcast.feed.LanguageGuess
 import io.github.igarashitm.shadowcast.feed.OpmlFeed
 import io.github.igarashitm.shadowcast.feed.OpmlParser
 import io.github.igarashitm.shadowcast.feed.OpmlWriter
+import io.github.igarashitm.shadowcast.feed.SearchFilters
+import io.github.igarashitm.shadowcast.feed.SearchPage
 import io.github.igarashitm.shadowcast.feed.SearchResult
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -46,7 +49,7 @@ sealed interface AddPodcastState {
     data object Idle : AddPodcastState
     data object Working : AddPodcastState
     data object Searching : AddPodcastState
-    data class Results(val query: String, val results: List<SearchResult>) : AddPodcastState
+    data class Results(val page: SearchPage) : AddPodcastState
     data class Failed(val message: String) : AddPodcastState
 }
 
@@ -68,6 +71,8 @@ data class PodcastDetail(
     val offerMarkOlderPlayed: Boolean = false,
     /** Downloaded episodes whose on-device transcript can be made again ([Retranscribe]). */
     val retranscribable: List<String> = emptyList(),
+    /** The feed links publisher transcripts (`<podcast:transcript>`) on some episodes (#21). */
+    val hasTranscripts: Boolean = false,
 )
 
 sealed interface ChaptersState {
@@ -84,6 +89,10 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val sync = app.container.sync
     private val chapters = app.container.chapters
     private val podcastSearch = app.container.podcastSearch
+    private val languageIdentifier = app.container.languageIdentifier
+
+    /** Language guesses by feed URL, kept while the app runs so repeated searches don't identify again. */
+    private val languageGuesses = HashMap<String, String?>()
 
     /** The Up Next queue, in play order. */
     val queue: StateFlow<List<Episode>> =
@@ -151,14 +160,54 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         addJob?.cancel()
         _add.value = AddPodcastState.Searching
         addJob = viewModelScope.launch {
-            _add.value = try {
-                AddPodcastState.Results(query.trim(), podcastSearch.search(query))
+            val results = try {
+                podcastSearch.search(query)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.w("Podcasts", "Search failed", e)
-                AddPodcastState.Failed(e.message ?: "Search failed. Try again.")
+                _add.value = AddPodcastState.Failed(e.message ?: "Search failed. Try again.")
+                return@launch
             }
+            val study = getApplication<Application>().container.settings.current.studyLanguage
+            val previous = (_add.value as? AddPodcastState.Results)?.page?.filters
+            val page = SearchPage(
+                query = query.trim(),
+                results = results,
+                languages = languageGuesses.filterKeys { key -> results.any { it.feedUrl == key } },
+                filters = SearchFilters(language = previous?.language ?: study),
+                studyLanguage = study,
+                nowMs = System.currentTimeMillis(),
+                detecting = results.any { it.feedUrl !in languageGuesses },
+            )
+            _add.value = AddPodcastState.Results(page)
+            identifyLanguages(results)
+        }
+    }
+
+    /** Guesses each new result's language on the device and shows the guesses as they come. */
+    private suspend fun identifyLanguages(results: List<SearchResult>) {
+        for (result in results.filter { it.feedUrl !in languageGuesses }) {
+            val guess = try {
+                LanguageGuess.of(languageIdentifier.candidates(LanguageGuess.textOf(result)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w("Podcasts", "Language identification failed for \"${result.title}\"", e)
+                null
+            }
+            languageGuesses[result.feedUrl] = guess
+            updatePage { it.copy(languages = it.languages + (result.feedUrl to guess)) }
+        }
+        updatePage { it.copy(detecting = false) }
+    }
+
+    /** Changes the search filters; the results stay as they are. */
+    fun setSearchFilters(filters: SearchFilters) = updatePage { it.copy(filters = filters) }
+
+    private fun updatePage(change: (SearchPage) -> SearchPage) {
+        _add.update { state ->
+            if (state is AddPodcastState.Results) AddPodcastState.Results(change(state.page)) else state
         }
     }
 
@@ -212,6 +261,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
             message = msgs[podcastId],
             offerMarkOlderPlayed = podcastId in offers && episodes.count { it.playedAt == null } > KEEP_NEWEST,
             retranscribable = Retranscribe.eligible(episodes.map { it.retranscribeCandidate() }),
+            hasTranscripts = episodes.any { it.transcriptUrl != null },
         )
     }
 

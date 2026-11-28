@@ -13,6 +13,7 @@
       <url>https://example.com/small.jpg</url>
       <title>Shadow Practice</title>
     </image>
+    <language>en-US</language>
     <itunes:category text="Education"><itunes:category text="Language Learning"/></itunes:category>
     <item>
       <title>Idioms at work</title>

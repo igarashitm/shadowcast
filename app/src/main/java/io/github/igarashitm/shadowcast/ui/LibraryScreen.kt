@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
+import io.github.igarashitm.shadowcast.feed.SearchFilters
 
 /**
  * Downloaded podcast files are often not labelled as audio: M4A/MP4 frequently shows up as
@@ -81,6 +82,7 @@ fun LibraryScreen(
     onOpenPodcast: (Long) -> Unit,
     onSubscribe: (String) -> Unit,
     onSearch: (String) -> Unit,
+    onSearchFilters: (SearchFilters) -> Unit,
     onCancelAdd: () -> Unit,
     onRefreshPodcasts: () -> Unit,
     onShowSettings: () -> Unit,
@@ -167,6 +169,7 @@ fun LibraryScreen(
             subscribedFeeds = podcasts.map { it.podcast.feedUrl }.toSet(),
             onSubscribe = onSubscribe,
             onSearch = onSearch,
+            onSearchFilters = onSearchFilters,
             onImportOpml = { opmlPicker.launch(OPML_TYPES) },
             onDismiss = {
                 adding = false

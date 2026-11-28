@@ -10,6 +10,8 @@ data class ParsedFeed(
     val episodes: List<ParsedEpisode>,
     /** iTunes categories, subcategories after their parent, e.g. ["Education", "Language Learning"]. */
     val categories: List<String> = emptyList(),
+    /** The channel's `<language>` as written, e.g. "en-us", or null when the feed doesn't say. */
+    val language: String? = null,
 )
 
 data class ParsedEpisode(
