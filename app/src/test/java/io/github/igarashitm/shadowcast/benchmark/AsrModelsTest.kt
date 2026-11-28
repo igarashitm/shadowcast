@@ -1,0 +1,51 @@
+package io.github.igarashitm.shadowcast.benchmark
+
+import io.github.igarashitm.shadowcast.benchmark.AsrModel.Family
+import io.github.igarashitm.shadowcast.benchmark.AsrModel.Role
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AsrModelsTest {
+    private val required = mapOf(
+        Family.WHISPER to setOf(Role.ENCODER, Role.DECODER, Role.TOKENS),
+        Family.MOONSHINE to
+            setOf(Role.PREPROCESSOR, Role.ENCODER, Role.UNCACHED_DECODER, Role.CACHED_DECODER, Role.TOKENS),
+        Family.TRANSDUCER to setOf(Role.ENCODER, Role.DECODER, Role.JOINER, Role.TOKENS),
+        Family.NEMO_TRANSDUCER to setOf(Role.ENCODER, Role.DECODER, Role.JOINER, Role.TOKENS),
+        Family.SENSE_VOICE to setOf(Role.MODEL, Role.TOKENS),
+    )
+
+    @Test
+    fun everyModelHasTheFilesItsFamilyNeeds() {
+        assertEquals(AsrModels.ALL.size, AsrModels.ALL.map { it.id }.toSet().size)
+        for (model in AsrModels.ALL) {
+            assertEquals(model.id, required.getValue(model.family), model.files.map { it.role }.toSet())
+            assertTrue(model.id, Regex("[0-9a-f]{40}").matches(model.revision))
+            for (file in model.files) {
+                assertTrue(file.name, file.bytes > 0)
+                file.sha256?.let { assertTrue(file.name, Regex("[0-9a-f]{64}").matches(it)) }
+                if (file.role != Role.TOKENS) assertTrue("${model.id} ${file.name} has no SHA-256", file.sha256 != null)
+            }
+        }
+    }
+
+    @Test
+    fun noModelUnderANonCommercialLicence() {
+        val allowed = setOf("Apache-2.0", "MIT", "CC-BY-4.0 (NVIDIA)", "FunASR Model License 1.1")
+        assertTrue(AsrModels.ALL.all { it.licence in allowed })
+    }
+
+    @Test
+    fun urlsPointAtThePinnedRevision() {
+        val model = AsrModels.of("whisper-tiny-en")!!
+        assertEquals(
+            "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/" +
+                "d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-encoder.int8.onnx",
+            model.url(model.file(Role.ENCODER)),
+        )
+        assertEquals("103 MB, MIT", model.summary)
+        assertNull(AsrModels.of("nope"))
+    }
+}

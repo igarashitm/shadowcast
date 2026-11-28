@@ -27,6 +27,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,7 +48,14 @@ fun DebugScreen(
     onTimingReport: () -> Unit,
     lookupAnswerDirectly: Boolean,
     onLookupAnswerDirectly: (Boolean) -> Unit,
+    benchmark: BenchmarkState?,
+    benchmarkActions: BenchmarkActions,
+    onOpenBenchmark: () -> Unit,
 ) {
+    var showBenchmark by remember { mutableStateOf(false) }
+    if (showBenchmark && benchmark != null) {
+        AsrBenchmarkDialog(benchmark, benchmarkActions, onDismiss = { showBenchmark = false })
+    }
     val context = LocalContext.current
     val lines by DebugLog.lines.collectAsStateWithLifecycle()
     val enabled by DebugLog.enabled.collectAsStateWithLifecycle()
@@ -94,6 +104,15 @@ fun DebugScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (benchmark != null) {
+                OutlinedButton(
+                    onClick = {
+                        onOpenBenchmark()
+                        showBenchmark = true
+                    },
+                    modifier = Modifier.padding(bottom = 4.dp),
+                ) { Text("ASR benchmark…") }
             }
             Text(
                 "${lines.size} lines · long-press to select text",

@@ -15,7 +15,6 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
-import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
 import io.github.igarashitm.shadowcast.benchmark.TimingReport
 import io.github.igarashitm.shadowcast.container
@@ -154,7 +153,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val nowPlaying = app.container.nowPlaying
 
     // Transcription and lookups share Gemini Nano, which runs one request at a time.
-    private val modelGate = ModelGate()
+    private val modelGate = app.container.modelGate
     private val transcriber: Transcriber =
         MlKitTranscriber(app, modelGate, useGeminiNano = { app.container.settings.current.useGeminiNano })
     private val settings = app.container.settings

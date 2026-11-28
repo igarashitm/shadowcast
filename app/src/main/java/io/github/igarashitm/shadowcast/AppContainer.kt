@@ -7,6 +7,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.data.LibrarySync
 import io.github.igarashitm.shadowcast.data.PodcastRepository
@@ -46,6 +47,9 @@ class AppContainer(app: Application) {
     val http: OkHttpClient by lazy { Http.client() }
     val downloads: EpisodeDownloads by lazy { EpisodeDownloads(app, database) }
     val activeDownloads = ActiveDownloads()
+
+    /** One on-device model at a time, for everything that uses it (transcription, lookups, benchmarks). */
+    val modelGate = ModelGate()
     val downloader: AudioDownloader by lazy {
         val storage = app.getSystemService(StorageManager::class.java)
         AudioDownloader(http) { folder ->

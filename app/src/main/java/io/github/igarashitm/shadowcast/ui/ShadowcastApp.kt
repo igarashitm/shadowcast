@@ -44,6 +44,7 @@ fun ShadowcastApp(
     vm: ShadowcastViewModel = viewModel(),
     podcastsVm: PodcastsViewModel = viewModel(),
     settingsVm: SettingsViewModel = viewModel(),
+    benchmarkVm: BenchmarkViewModel = viewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
@@ -60,6 +61,7 @@ fun ShadowcastApp(
     var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.Podcasts) }
     val transcribingAhead by vm.transcribingAhead.collectAsStateWithLifecycle()
     val retranscriptionStatus by vm.retranscription.collectAsStateWithLifecycle()
+    val benchmarkState by benchmarkVm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         DebugLog.i("Downloads", "Notification permission ${if (it) "granted" else "denied"}")
@@ -98,6 +100,18 @@ fun ShadowcastApp(
                         onTimingReport = vm::timingReport,
                         lookupAnswerDirectly = settings.lookupAnswerDirectly,
                         onLookupAnswerDirectly = { on -> settingsVm.update { it.copy(lookupAnswerDirectly = on) } },
+                        benchmark = benchmarkState.takeIf { benchmarkVm.available },
+                        benchmarkActions = BenchmarkActions(
+                            onModel = benchmarkVm::selectModel,
+                            onSource = benchmarkVm::selectSource,
+                            onMinutes = benchmarkVm::setMinutes,
+                            onMlKit = benchmarkVm::setMlKit,
+                            onDownload = benchmarkVm::download,
+                            onDelete = benchmarkVm::deleteModel,
+                            onRun = benchmarkVm::run,
+                            onCancel = benchmarkVm::cancel,
+                        ),
+                        onOpenBenchmark = benchmarkVm::refresh,
                     )
                 }
 
