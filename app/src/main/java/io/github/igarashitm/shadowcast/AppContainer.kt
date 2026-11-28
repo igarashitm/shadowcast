@@ -11,6 +11,7 @@ import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.data.LibrarySync
 import io.github.igarashitm.shadowcast.data.PodcastRepository
 import io.github.igarashitm.shadowcast.data.RefreshWorker
+import io.github.igarashitm.shadowcast.data.RetranscribeStore
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.download.ActiveDownloads
 import io.github.igarashitm.shadowcast.download.AudioDownloader
@@ -53,6 +54,7 @@ class AppContainer(app: Application) {
     }
     val podcasts: PodcastRepository by lazy { PodcastRepository(database, FeedFetcher(http), episodes, downloads) }
     val settings: AppSettings by lazy { AppSettings(app) }
+    val retranscribe: RetranscribeStore by lazy { RetranscribeStore(app) }
     val publisherTranscripts: PublisherTranscripts by lazy { PublisherTranscripts(http) }
     val chapters: Chapters by lazy { Chapters(http) }
     val podcastSearch: PodcastSearch by lazy { PodcastSearch(http) }

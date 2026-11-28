@@ -6,11 +6,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.RefreshWorker
+import io.github.igarashitm.shadowcast.data.Retranscribe
+import io.github.igarashitm.shadowcast.data.retranscribeCandidate
+import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.settings.Settings
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import io.github.igarashitm.shadowcast.speaker.ModelState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -20,6 +26,27 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<Settings> = store.settings
 
     private val speakerModels = app.container.speakerModels
+
+    private val transcribed = app.container.episodes.observeTranscribed()
+        .map { list -> list.map { it.retranscribeCandidate() } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Engines that made the on-device transcripts of downloaded episodes, with how many each. */
+    val transcriptEngines: StateFlow<List<Pair<String?, Int>>> = transcribed
+        .map(Retranscribe::engines)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Queues every eligible episode made with [engine] to be transcribed again. */
+    fun retranscribeMadeWith(engine: String?) {
+        val ids = Retranscribe.madeWith(transcribed.value, engine)
+        app.container.retranscribe.update { it.add(ids) }
+        DebugLog.i("Transcription", "Queued ${ids.size} episodes made with ${engine ?: "an unrecorded engine"}")
+    }
+
+    fun cancelRetranscription() {
+        app.container.retranscribe.update { it.cancel() }
+        DebugLog.i("Transcription", "Cancelled the re-transcription queue")
+    }
     val defaultSpeakerModel: StateFlow<ModelState> = speakerModels.default
     val customSpeakerModel: StateFlow<ModelState> = speakerModels.custom
 

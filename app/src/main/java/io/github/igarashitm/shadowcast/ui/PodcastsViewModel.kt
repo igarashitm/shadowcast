@@ -8,8 +8,10 @@ import androidx.lifecycle.viewModelScope
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.QueueMode
+import io.github.igarashitm.shadowcast.data.Retranscribe
 import io.github.igarashitm.shadowcast.data.db.PodcastEntity
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
+import io.github.igarashitm.shadowcast.data.retranscribeCandidate
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.download.NotificationPermission
 import io.github.igarashitm.shadowcast.feed.Chapter
@@ -64,6 +66,8 @@ data class PodcastDetail(
     val message: String?,
     /** Just subscribed: offer to mark the back catalog as played. */
     val offerMarkOlderPlayed: Boolean = false,
+    /** Downloaded episodes whose on-device transcript can be made again ([Retranscribe]). */
+    val retranscribable: List<String> = emptyList(),
 )
 
 sealed interface ChaptersState {
@@ -207,6 +211,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
             refreshing = podcastId in busy,
             message = msgs[podcastId],
             offerMarkOlderPlayed = podcastId in offers && episodes.count { it.playedAt == null } > KEEP_NEWEST,
+            retranscribable = Retranscribe.eligible(episodes.map { it.retranscribeCandidate() }),
         )
     }
 
@@ -340,6 +345,17 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 _refreshingAll.value = false
             }
         }
+    }
+
+    /** Queues [ids] to be transcribed again in the background, newest first as listed. */
+    fun retranscribe(ids: List<String>) {
+        getApplication<Application>().container.retranscribe.update { it.add(ids) }
+        DebugLog.i("Transcription", "Queued ${ids.size} episodes to re-transcribe")
+    }
+
+    fun cancelRetranscription() {
+        getApplication<Application>().container.retranscribe.update { it.cancel() }
+        DebugLog.i("Transcription", "Cancelled the re-transcription queue")
     }
 
     fun download(episode: Episode) {

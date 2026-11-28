@@ -21,6 +21,8 @@ import io.github.igarashitm.shadowcast.benchmark.TimingReport
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.PlayedRules
+import io.github.igarashitm.shadowcast.data.RetranscribeQueue
+import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.data.TranscribeAhead
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.feed.FeedText
@@ -64,6 +66,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -71,6 +74,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -193,8 +197,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val aheadFailed = MutableStateFlow<Set<String>>(emptySet())
     private val _transcribingAhead = MutableStateFlow<String?>(null)
 
-    /** The Up Next episode being transcribed ahead of playback, if any. */
+    /** The episode being transcribed in the background (Up Next ahead, or re-transcription), if any. */
     val transcribingAhead: StateFlow<String?> = _transcribingAhead.asStateFlow()
+
+    private val retranscribeQueue = app.container.retranscribe
+
+    /** What re-transcription is doing, or null when nothing is queued. */
+    val retranscription: StateFlow<RetranscriptionStatus?> =
+        combine(retranscribeQueue.queue, _transcribingAhead, store.observeTranscribed()) { queue, running, episodes ->
+            RetranscriptionStatus.of(queue, running?.let { id -> episodes.firstOrNull { it.id == id } })
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         DebugLog.init(app)
@@ -211,6 +223,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { refreshLibrary() }
         viewModelScope.launch { trackPlayback() }
         viewModelScope.launch { transcribeAhead() }
+        viewModelScope.launch { retranscribeCurrentFirst() }
         viewModelScope.launch {
             _state.map {
                 it.segments
@@ -456,7 +469,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
         val url = episode.transcriptUrl
         val type = episode.transcriptType
-        if (s.segments.isEmpty() && url != null && type != null && episode.id !in onDeviceOnly) {
+        val onDevice = episode.id in onDeviceOnly || retranscribeQueue.current.isStarted(episode.id)
+        if (s.segments.isEmpty() && url != null && type != null && !onDevice) {
             transcription = viewModelScope.launch {
                 if (!usePublisherTranscript(episode, url, type)) transcribeOnDevice()
             }
@@ -533,7 +547,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 store.update(id) { it.copy(transcribedMs = update.processedMs) }
             }
 
-            TranscriptionUpdate.Finished -> store.update(id) { it.copy(transcriptComplete = true) }
+            TranscriptionUpdate.Finished -> {
+                store.update(id) { it.copy(transcriptComplete = true) }
+                retranscribeQueue.update { it.finish(id) }
+            }
 
             is TranscriptionUpdate.SpeakerState -> store.saveSpeakerState(id, update.snapshot)
 
@@ -610,9 +627,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * While the app is in the foreground and the player isn't transcribing, transcribes the next
-     * downloaded Up Next episodes (see [TranscribeAhead]). It stops as soon as the player needs the
-     * model, the app leaves the foreground, or the episode is opened; progress is saved per phrase,
-     * so the player continues where it stopped.
+     * downloaded Up Next episodes (see [TranscribeAhead]), then the episodes queued for
+     * re-transcription ([RetranscribeQueue]), which run even with transcribing ahead turned off
+     * since the user asked for them. It stops as soon as the player needs the model, the app leaves
+     * the foreground, or the episode is opened; progress is saved per phrase, so the player
+     * continues where it stopped.
      */
     private suspend fun transcribeAhead() {
         val queue = store.observeQueue().map { list ->
@@ -627,16 +646,22 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val player = _state.map { it.episode?.id to it.status.isWorking }.distinctUntilChanged()
         val enabled = getApplication<Application>().container.settings.settings
             .map { it.transcribeAhead }.distinctUntilChanged()
-        val allowed = combine(foreground, enabled, claimed) { isForeground, on, opening ->
-            isForeground && on && opening == null
-        }
-        val target = combine(queue, aheadFailed, player) { candidates, failed, (currentId, busy) ->
-            if (busy) null else TranscribeAhead.pick(candidates.filter { it.id !in failed }, currentId)
+        val allowed = combine(foreground, claimed) { isForeground, opening -> isForeground && opening == null }
+        val target = combine(queue, aheadFailed, player, enabled, retranscribeQueue.queue) {
+                candidates,
+                failed,
+                (currentId, busy),
+                on,
+                redo,
+            ->
+            val ahead = if (on) TranscribeAhead.pick(candidates.filter { it.id !in failed }, currentId) else null
+            if (busy) null else ahead ?: redo.next(currentId, failed)
         }
         combine(allowed, target) { ok, id -> id.takeIf { ok } }
             .distinctUntilChanged().collectLatest { id ->
-                val episode = id?.let { store.get(it) } ?: return@collectLatest
-                if (!hasMicPermission) return@collectLatest
+                if (id == null || !hasMicPermission) return@collectLatest
+                if (retranscribeQueue.current.isPending(id)) resetTranscript(id)
+                val episode = store.get(id) ?: return@collectLatest retranscribeQueue.update { it.finish(id) }
                 _transcribingAhead.value = episode.id
                 try {
                     transcribeInBackground(episode)
@@ -644,6 +669,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     _transcribingAhead.value = null
                 }
             }
+    }
+
+    /** The episode in the player goes first when it is queued for re-transcription. */
+    private suspend fun retranscribeCurrentFirst() {
+        combine(_state.map { it.episode?.id }.distinctUntilChanged(), retranscribeQueue.queue) { id, queue ->
+            id?.takeIf { queue.isPending(it) }
+        }.distinctUntilChanged().collect { id -> if (id != null) retranscribe() }
     }
 
     private suspend fun transcribeInBackground(episode: Episode) {
@@ -666,6 +698,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Exception) {
             DebugLog.w("Transcription", "Transcribing \"${episode.title}\" ahead failed", e)
             aheadFailed.update { it + episode.id }
+            if (!retranscribeQueue.current.isEmpty) retranscribeQueue.update { it.finish(episode.id) }
         }
     }
 
@@ -999,18 +1032,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     fun retranscribe() {
         val episode = _state.value.episode ?: return
         DebugLog.i("Transcription", "Re-transcribe \"${episode.title}\" requested")
-        onDeviceOnly += episode.id
         viewModelScope.launch {
             // Wait for the running job to stop so it can't append to the file we're clearing.
             transcription?.cancelAndJoin()
             wordSelection = null
             translationJob?.cancelAndJoin()
-            store.replaceTranscript(episode.id, emptyList())
-            store.deleteTranslations(episode.id)
-            store.deleteSpeakerState(episode.id)
-            store.update(episode.id) {
-                it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null)
-            }
+            resetTranscript(episode.id)
             _state.update {
                 it.copy(
                     segments = emptyList(),
@@ -1023,6 +1050,21 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             startTranslation()
             resumeTranscriptionIfNeeded()
         }
+    }
+
+    /**
+     * Throws an episode's transcript away, with its translations and speaker labels, so it is
+     * transcribed again on the device. The player's Re-transcribe and the re-transcription queue
+     * share this, so both reset exactly the same things.
+     */
+    private suspend fun resetTranscript(id: String) {
+        onDeviceOnly += id
+        retranscribeQueue.update { it.start(id) }
+        store.replaceTranscript(id, emptyList())
+        store.deleteTranslations(id)
+        store.deleteSpeakerState(id)
+        store.update(id) { it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null) }
+        DebugLog.i("Transcription", "Reset the transcript of $id to transcribe it again")
     }
 
     // ---- Benchmark (debug builds bundle the synthetic test podcast) ----

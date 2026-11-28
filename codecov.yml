@@ -49,6 +49,7 @@ component_management:
         - app/src/main/java/io/github/igarashitm/shadowcast/data/PodcastRepository.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/data/LibrarySync.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/data/RefreshWorker.kt
+        - app/src/main/java/io/github/igarashitm/shadowcast/data/RetranscribeStore.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/settings/**
         - app/src/main/java/io/github/igarashitm/shadowcast/playback/**
         - app/src/main/java/io/github/igarashitm/shadowcast/data/db/ShadowcastDatabase.kt

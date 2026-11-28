@@ -59,6 +59,7 @@ fun ShadowcastApp(
     var showDebug by rememberSaveable { mutableStateOf(false) }
     var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.Podcasts) }
     val transcribingAhead by vm.transcribingAhead.collectAsStateWithLifecycle()
+    val retranscriptionStatus by vm.retranscription.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         DebugLog.i("Downloads", "Notification permission ${if (it) "granted" else "denied"}")
@@ -105,6 +106,7 @@ fun ShadowcastApp(
                     val exportMessage by podcastsVm.exportMessage.collectAsStateWithLifecycle()
                     val defaultSpeakerModel by settingsVm.defaultSpeakerModel.collectAsStateWithLifecycle()
                     val customSpeakerModel by settingsVm.customSpeakerModel.collectAsStateWithLifecycle()
+                    val transcriptEngines by settingsVm.transcriptEngines.collectAsStateWithLifecycle()
                     SettingsScreen(
                         settings = settings,
                         onChange = settingsVm::update,
@@ -116,6 +118,12 @@ fun ShadowcastApp(
                             onDownload = settingsVm::downloadSpeakerModel,
                             onImport = settingsVm::importSpeakerModel,
                             onRemoveCustom = settingsVm::removeCustomSpeakerModel,
+                        ),
+                        retranscription = EngineRetranscription(
+                            engines = transcriptEngines,
+                            status = retranscriptionStatus,
+                            onStart = settingsVm::retranscribeMadeWith,
+                            onCancel = settingsVm::cancelRetranscription,
                         ),
                         onBack = { showSettings = false },
                     )
@@ -189,6 +197,11 @@ fun ShadowcastApp(
                         onMarkOlderPlayed = { podcastsVm.markOlderPlayed(podcastId) },
                         onDismissMarkOlderPlayed = { podcastsVm.dismissMarkOlderPlayed(podcastId) },
                         onDismissMessage = { podcastsVm.dismissMessage(podcastId) },
+                        retranscription = Retranscription(
+                            status = retranscriptionStatus,
+                            onStart = podcastsVm::retranscribe,
+                            onCancel = podcastsVm::cancelRetranscription,
+                        ),
                     )
                 }
 

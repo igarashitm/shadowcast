@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.settings.Settings
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
@@ -45,8 +46,10 @@ fun SettingsScreen(
     exportMessage: String?,
     onExportOpml: (Uri) -> Unit,
     speakerModels: SpeakerModelsState,
+    retranscription: EngineRetranscription,
     onBack: () -> Unit,
 ) {
+    var confirmEngine by remember { mutableStateOf<Pair<String?, Int>?>(null) }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(speakerModels.onImport)
     }
@@ -156,6 +159,29 @@ fun SettingsScreen(
                 checked = settings.continueWithQueue,
                 onChange = { on -> onChange { it.copy(continueWithQueue = on) } },
             )
+            if (retranscription.engines.isNotEmpty() || retranscription.status != null) {
+                HorizontalDivider()
+                SectionTitle("Re-transcribe")
+                for (entry in retranscription.engines) {
+                    val (engine, count) = entry
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { confirmEngine = entry }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Text("Made with ${engineName(engine)}…", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            "$count downloaded ${if (count == 1) "episode" else "episodes"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                retranscription.status?.let {
+                    RetranscriptionBanner(it, retranscription.onCancel, Modifier.padding(horizontal = 16.dp))
+                }
+            }
             HorizontalDivider()
             SectionTitle("Downloads")
             SwitchRow(
@@ -208,7 +234,28 @@ fun SettingsScreen(
             }
         }
     }
+    confirmEngine?.let { (engine, count) ->
+        RetranscribeDialog(
+            count = count,
+            what = "downloaded episodes transcribed with ${engineName(engine)}",
+            onConfirm = {
+                confirmEngine = null
+                retranscription.onStart(engine)
+            },
+            onDismiss = { confirmEngine = null },
+        )
+    }
 }
+
+/** Re-transcribing by engine: the engines with their episode counts, and the queue, from the view models. */
+class EngineRetranscription(
+    val engines: List<Pair<String?, Int>>,
+    val status: RetranscriptionStatus?,
+    val onStart: (String?) -> Unit,
+    val onCancel: () -> Unit,
+)
+
+private fun engineName(engine: String?): String = engine ?: "an earlier version (engine not recorded)"
 
 /** Speaker model status and actions, from `SettingsViewModel`. */
 class SpeakerModelsState(

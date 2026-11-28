@@ -319,9 +319,11 @@ fun PodcastScreen(
     onMarkOlderPlayed: () -> Unit,
     onDismissMarkOlderPlayed: () -> Unit,
     onDismissMessage: () -> Unit,
+    retranscription: Retranscription,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmUnsubscribe by remember { mutableStateOf(false) }
+    var confirmRetranscribe by remember { mutableStateOf(false) }
     var editAutoDownload by remember { mutableStateOf(false) }
     var notesExpanded by rememberSaveable { mutableStateOf(false) }
     val podcast = detail.podcast
@@ -341,6 +343,12 @@ fun PodcastScreen(
                             menuOpen = false
                             editAutoDownload = true
                         })
+                        if (detail.retranscribable.isNotEmpty()) {
+                            DropdownMenuItem(text = { Text("Re-transcribe downloaded episodes…") }, onClick = {
+                                menuOpen = false
+                                confirmRetranscribe = true
+                            })
+                        }
                         DropdownMenuItem(text = { Text("Mark all as played") }, onClick = {
                             menuOpen = false
                             onMarkAllPlayed()
@@ -399,6 +407,7 @@ fun PodcastScreen(
                     podcast?.let {
                         RefreshStatus(it.lastRefreshedAt, it.lastRefreshError, it.autoDownload, it.keepLatest)
                     }
+                    retranscription.status?.let { RetranscriptionBanner(it, retranscription.onCancel) }
                     detail.message?.let { message ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                             Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -464,6 +473,18 @@ fun PodcastScreen(
             },
             confirmButton = { TextButton(onClick = onMarkOlderPlayed) { Text("Mark older as played") } },
             dismissButton = { TextButton(onClick = onDismissMarkOlderPlayed) { Text("Keep all unplayed") } },
+        )
+    }
+
+    if (confirmRetranscribe) {
+        RetranscribeDialog(
+            count = detail.retranscribable.size,
+            what = "downloaded episodes of \"${podcast?.title.orEmpty()}\"",
+            onConfirm = {
+                confirmRetranscribe = false
+                retranscription.onStart(detail.retranscribable)
+            },
+            onDismiss = { confirmRetranscribe = false },
         )
     }
 

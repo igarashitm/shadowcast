@@ -42,6 +42,9 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
 
     suspend fun get(id: String): Episode? = withLock { dao.get(id)?.toEpisode() }
 
+    /** Episodes with a transcript (or part of one), most recently opened first. */
+    fun observeTranscribed(): Flow<List<Episode>> = dao.observeTranscribed().map { list -> list.map { it.toEpisode() } }
+
     /** Returns the stored episode for a local file, creating it if it hasn't been opened before. */
     suspend fun openOrCreate(uri: Uri): Episode = withLock {
         val id = idFor(uri)
