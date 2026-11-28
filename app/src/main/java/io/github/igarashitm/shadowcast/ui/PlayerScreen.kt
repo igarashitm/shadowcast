@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -40,6 +42,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -80,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
@@ -104,6 +108,17 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
     val activeIndex = activeWordIndex(state.words, state.positionMs)
         .takeIf { it >= 0 && state.words[it].segmentIndex == activeSegment } ?: -1
     var menuOpen by remember { mutableStateOf(false) }
+    var choosingTranslation by remember { mutableStateOf(false) }
+    if (choosingTranslation) {
+        TranslationDialog(
+            current = state.translation?.language,
+            onChoose = { language ->
+                choosingTranslation = false
+                vm.setTranscriptTranslation(language)
+            },
+            onDismiss = { choosingTranslation = false },
+        )
+    }
 
     // ML Kit GenAI only runs in the foreground, so keep the screen on while transcribing or playing.
     val view = LocalView.current
@@ -137,6 +152,16 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                             onClick = {
                                 menuOpen = false
                                 onShowQueue()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                val current = state.translation?.language?.displayName
+                                Text(if (current != null) "Translate: $current…" else "Translate…")
+                            },
+                            onClick = {
+                                menuOpen = false
+                                choosingTranslation = true
                             },
                         )
                         DropdownMenuItem(
@@ -209,6 +234,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 onGapTap = vm::playFrom,
                 onWordLongPress = vm::startSelection,
                 onSelectionDrag = vm::dragSelection,
+                translations = state.translation?.texts.orEmpty(),
                 onRenameSpeaker = vm::renameSpeaker,
             )
         }
@@ -256,6 +282,26 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
     Column(Modifier.padding(vertical = 6.dp)) {
         state.playbackError?.let {
             Text(it, color = MaterialTheme.colorScheme.error, style = style)
+        }
+        state.translation?.let { translation ->
+            val name = translation.language.englishName
+            val withWords = state.segments.count { it.words.isNotEmpty() }
+            when (val status = translation.status) {
+                TranslationStatus.Downloading -> Text("Downloading the $name translation model…", style = style)
+
+                TranslationStatus.Translating -> Text(
+                    "Translating into $name… ${translation.texts.size} / $withWords phrases",
+                    style = style,
+                )
+
+                TranslationStatus.Done -> Unit
+
+                is TranslationStatus.Failed -> Text(
+                    status.message,
+                    color = MaterialTheme.colorScheme.error,
+                    style = style,
+                )
+            }
         }
         when (val status = state.status) {
             TranscriptStatus.Idle -> Unit
@@ -350,6 +396,7 @@ private fun Transcript(
     onGapTap: (Long) -> Unit,
     onWordLongPress: (TranscriptWord) -> Unit,
     onSelectionDrag: (Int) -> Unit,
+    translations: Map<Int, String>,
     onRenameSpeaker: (from: String, to: String) -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -402,6 +449,7 @@ private fun Transcript(
                     onWordLongPress(word)
                 },
                 layout = layout,
+                translation = translations[segment.index],
             )
         }
     }
@@ -421,6 +469,7 @@ private fun SegmentRow(
     onGapTap: (Long) -> Unit,
     onWordLongPress: (TranscriptWord) -> Unit,
     layout: WordLayout,
+    translation: String?,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -489,6 +538,18 @@ private fun SegmentRow(
                 DisposableEffect(word.index) { onDispose { layout.remove(word.index) } }
             }
         }
+        translation?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isActive) colors.onSurface else colors.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onGapTap(segment.startMs) }
+                    .padding(vertical = 2.dp),
+            )
+        }
     }
 }
 
@@ -530,6 +591,35 @@ private suspend fun PointerInputScope.selectionDrag(layout: WordLayout, onDrag: 
             }
         }
     }
+}
+
+@Composable
+private fun TranslationDialog(current: LookupLanguage?, onChoose: (LookupLanguage?) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Translate the transcript") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Each phrase gets its translation underneath, made on your device. The first use of a language " +
+                        "downloads its model (about 30 MB).",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                val choices = listOf<LookupLanguage?>(null) + LookupLanguage.ALL.filter { !it.isEnglish }
+                for (language in choices) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onChoose(language) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = language == current, onClick = { onChoose(language) })
+                        Text(language?.displayName ?: "Off", Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 @Composable

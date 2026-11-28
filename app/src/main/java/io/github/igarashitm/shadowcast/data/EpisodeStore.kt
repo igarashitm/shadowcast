@@ -31,6 +31,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     private val legacyIndex = File(root, "episodes.json")
     private val transcriptDir = File(root, "transcripts").apply { mkdirs() }
     private val artworkDir = File(root, "artwork").apply { mkdirs() }
+    private val translationDir = File(root, "translations").apply { mkdirs() }
     private val dao = db.episodes()
     private val lock = Mutex()
     private var imported = false
@@ -134,7 +135,28 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
 
     suspend fun deleteTranscript(id: String) = withContext(Dispatchers.IO) {
         transcriptFile(id).delete()
+        deleteTranslationFiles(id)
     }
+
+    /** Saved translations of [id]'s transcript into [language], by segment index. */
+    suspend fun loadTranslations(id: String, language: String): Map<Int, String> = withContext(Dispatchers.IO) {
+        val file = translationFile(id, language)
+        if (!file.exists()) emptyMap() else file.useLines { TranslationCodec.decode(it) }
+    }
+
+    suspend fun appendTranslation(id: String, language: String, segmentIndex: Int, text: String) =
+        withContext(Dispatchers.IO) {
+            translationFile(id, language).appendText(TranslationCodec.encode(segmentIndex, text) + "\n")
+        }
+
+    /** Drops every translation of [id], e.g. when its transcript is redone. */
+    suspend fun deleteTranslations(id: String) = withContext(Dispatchers.IO) { deleteTranslationFiles(id) }
+
+    private fun deleteTranslationFiles(id: String) {
+        translationDir.listFiles { f -> f.name.startsWith("$id.") }?.let { files -> for (f in files) f.delete() }
+    }
+
+    private fun translationFile(id: String, language: String) = File(translationDir, "$id.$language.jsonl")
 
     private fun transcriptFile(id: String) = File(transcriptDir, "$id.jsonl")
 

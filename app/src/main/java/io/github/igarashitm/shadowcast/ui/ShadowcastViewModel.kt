@@ -39,6 +39,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
+import io.github.igarashitm.shadowcast.transcript.TranslationPlan
 import io.github.igarashitm.shadowcast.transcript.WordSelection
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.renameSpeaker
@@ -96,6 +97,20 @@ sealed interface LookupStatus {
     data class Unavailable(val message: String) : LookupStatus
 }
 
+sealed interface TranslationStatus {
+    data object Downloading : TranslationStatus
+    data object Translating : TranslationStatus
+    data object Done : TranslationStatus
+    data class Failed(val message: String) : TranslationStatus
+}
+
+/** The transcript's translation into [language], shown under each phrase: [texts] by segment index. */
+data class TranscriptTranslation(
+    val language: LookupLanguage,
+    val texts: Map<Int, String>,
+    val status: TranslationStatus,
+)
+
 data class Lookup(
     val expression: String,
     val status: LookupStatus,
@@ -120,6 +135,7 @@ data class PlayerState(
     val expanded: Boolean = true,
     /** Duration reported by the player once the audio is loaded; 0 until then. */
     val durationMs: Long = 0L,
+    val translation: TranscriptTranslation? = null,
 )
 
 /**
@@ -141,6 +157,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         Explainer(GeminiNano(), modelGate, enabled = { settings.current.useGeminiNano }),
         app.container.translator,
     )
+
+    private val translator = app.container.translator
+    private var translationJob: Job? = null
 
     /** What the open lookup asked, to ask again in another language. */
     private var lastLookup: Triple<String, String, String?>? = null
@@ -293,7 +312,89 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         } finally {
             claimed.value = null
         }
+        startTranslation()
         resumeTranscriptionIfNeeded()
+    }
+
+    // ---- Transcript translation ----
+
+    /** Shows (or with null, hides) a translation under each phrase, for this and later episodes. */
+    fun setTranscriptTranslation(language: LookupLanguage?) {
+        settings.update { it.copy(transcriptTranslation = language?.code.orEmpty()) }
+        startTranslation()
+    }
+
+    private fun startTranslation() {
+        translationJob?.cancel()
+        val episode = _state.value.episode
+        val language = settings.current.transcriptTranslation.ifEmpty { null }?.let(LookupLanguage::of)
+        if (episode == null || language == null || language.isEnglish) {
+            _state.update { it.copy(translation = null) }
+            return
+        }
+        translationJob = viewModelScope.launch { translate(episode.id, language) }
+    }
+
+    /**
+     * Translates the transcript phrase by phrase, starting at the one being played (see
+     * [TranslationPlan]), saving each so reopening doesn't translate again. New phrases from a
+     * transcription in progress are picked up as they arrive.
+     */
+    private suspend fun translate(id: String, language: LookupLanguage) {
+        val saved = store.loadTranslations(id, language.code)
+        setTranslation(language) { TranscriptTranslation(language, saved, TranslationStatus.Translating) }
+        try {
+            if (!translator.isReady(language.code)) {
+                setTranslation(language) { it?.copy(status = TranslationStatus.Downloading) }
+                translator.download(language.code)
+            }
+            while (true) {
+                val s = _state.value
+                val texts = s.translation?.texts ?: return
+                if (s.episode?.id != id) return
+                val from = activeSegmentIndex(s.segments, s.positionMs).coerceAtLeast(0)
+                val next = TranslationPlan.next(s.segments, texts.keys, from)
+                val segment = next?.let { index -> s.segments.firstOrNull { it.index == index } }
+                if (segment == null) {
+                    val status = if (s.status ==
+                        TranscriptStatus.Done
+                    ) {
+                        TranslationStatus.Done
+                    } else {
+                        TranslationStatus.Translating
+                    }
+                    setTranslation(language) { it?.copy(status = status) }
+                    _state.first {
+                        it.segments.size != s.segments.size || it.status != s.status || it.episode?.id != id
+                    }
+                    continue
+                }
+                val text = translator.translate(TranslationPlan.text(segment), language.code)
+                store.appendTranslation(id, language.code, segment.index, text)
+                setTranslation(language) {
+                    it?.copy(texts = it.texts + (segment.index to text), status = TranslationStatus.Translating)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugLog.w("Translation", "Translating the transcript into ${language.code} failed", e)
+            setTranslation(language) {
+                it?.copy(
+                    status = TranslationStatus.Failed(
+                        "Couldn't translate into ${language.englishName}: ${e.message ?: e.javaClass.simpleName}. " +
+                            "Check your connection if the model hasn't been downloaded yet, then choose Translate again.",
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun setTranslation(language: LookupLanguage, change: (TranscriptTranslation?) -> TranscriptTranslation?) {
+        _state.update { s ->
+            val current = s.translation?.takeIf { it.language == language }
+            s.copy(translation = change(current))
+        }
     }
 
     private suspend fun load(episode: Episode, autoPlay: Boolean, expand: Boolean) {
@@ -775,7 +876,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             // Wait for the running job to stop so it can't append to the file we're clearing.
             transcription?.cancelAndJoin()
             wordSelection = null
+            translationJob?.cancelAndJoin()
             store.replaceTranscript(episode.id, emptyList())
+            store.deleteTranslations(episode.id)
             store.update(episode.id) {
                 it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null)
             }
@@ -788,6 +891,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     status = TranscriptStatus.Preparing,
                 )
             }
+            startTranslation()
             resumeTranscriptionIfNeeded()
         }
     }
