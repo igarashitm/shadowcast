@@ -37,6 +37,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
+import io.github.igarashitm.shadowcast.transcript.WordSelection
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.renameSpeaker
 import java.io.File
@@ -149,7 +150,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     /** Episodes whose publisher transcript failed or was rejected with Re-transcribe, for this session. */
     private val onDeviceOnly = mutableSetOf<String>()
     private var lookupJob: Job? = null
-    private var selectionAnchor = -1
+    private var wordSelection: WordSelection? = null
 
     private val foreground = MutableStateFlow(false)
 
@@ -290,7 +291,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         )
         transcription?.cancel()
         lookupJob?.cancel()
-        selectionAnchor = -1
+        wordSelection = null
 
         val startMs = PlayedRules.startPosition(
             episode.positionMs,
@@ -617,10 +618,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(positionMs = ms) }
     }
 
-    /** Tap on a word: extend the selection if one is in progress, otherwise jump there and play. */
+    /** Tap on a word: move the nearer end of a selection in progress, otherwise jump there and play. */
     fun onWordTap(word: TranscriptWord) {
         if (_state.value.selection != null) {
-            extendSelection(word.index)
+            setSelection(wordSelection?.adjust(word.index))
             return
         }
         _state.update { s -> s.copy(loopSegment = s.loopSegment?.let { word.segmentIndex }) }
@@ -657,21 +658,20 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Lookup ----
 
     fun startSelection(word: TranscriptWord) {
-        selectionAnchor = word.index
-        _state.update { it.copy(selection = word.index..word.index) }
+        setSelection(WordSelection.start(word.index))
     }
 
-    private fun extendSelection(index: Int) {
-        val anchor = selectionAnchor.takeIf { it >= 0 } ?: index
-        val first = minOf(anchor, index)
-        val last = maxOf(anchor, index).coerceAtMost(first + MAX_SELECTION_WORDS - 1)
-        _state.update { it.copy(selection = first..last) }
+    /** The finger moved over [index] while dragging after a long-press. */
+    fun dragSelection(index: Int) {
+        setSelection(wordSelection?.dragTo(index))
     }
 
-    fun clearSelection() {
-        selectionAnchor = -1
-        _state.update { it.copy(selection = null) }
+    private fun setSelection(selection: WordSelection?) {
+        wordSelection = selection
+        _state.update { it.copy(selection = selection?.range) }
     }
+
+    fun clearSelection() = setSelection(null)
 
     fun explainSelection() {
         val s = _state.value
@@ -748,6 +748,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // Wait for the running job to stop so it can't append to the file we're clearing.
             transcription?.cancelAndJoin()
+            wordSelection = null
             store.replaceTranscript(episode.id, emptyList())
             store.update(episode.id) {
                 it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null)
@@ -829,7 +830,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        const val MAX_SELECTION_WORDS = 12
         const val ABOUT_CHARS = 300
         val TRIM_CHARS = charArrayOf('.', ',', '!', '?', ';', ':', '"', '“', '”', '(', ')')
     }

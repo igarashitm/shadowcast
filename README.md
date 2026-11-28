@@ -21,7 +21,7 @@ Planned work is on the [Shadowcast board](https://github.com/users/igarashitm/pr
 - **Read-along**: the word being spoken is highlighted and the transcript follows playback. Tap any word to jump there.
 - **Shadowing controls**: a seek bar, previous/next phrase, loop the current phrase, -3s, 0.75x / 0.85x / 1.0x.
 - **Background playback**: keeps playing with the screen off, with the media notification, lock screen and headset controls; previous/next there also move phrase by phrase. Pauses when headphones disconnect.
-- **Lookup**: long-press a word (tap more words to extend to an idiom), then *Explain* for a meaning, Japanese translation, nuance and example from Gemini Nano via the ML Kit Prompt API, with the episode's title and show notes as background. Needs a Gemini Nano device.
+- **Lookup**: long-press a word and drag across an idiom or short clause (up to 20 words, across phrases; tap a word to move the nearer end), then *Explain* for a meaning, Japanese translation, nuance and example from Gemini Nano via the ML Kit Prompt API, with the episode's title and show notes as background. Needs a Gemini Nano device.
 
 Nothing is tested on a real device yet.
 

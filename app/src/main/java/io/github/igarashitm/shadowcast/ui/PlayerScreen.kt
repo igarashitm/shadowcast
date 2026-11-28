@@ -7,6 +7,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +56,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -74,9 +83,12 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
+import io.github.igarashitm.shadowcast.transcript.WordBox
+import io.github.igarashitm.shadowcast.transcript.WordSelection
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.activeWordIndex
 import io.github.igarashitm.shadowcast.transcript.startsSpeakerTurn
+import io.github.igarashitm.shadowcast.transcript.wordAt
 
 private const val REWIND_MS = 3_000L
 private val SPEEDS = listOf(0.75f, 0.85f, 1.0f)
@@ -192,10 +204,11 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 activeSegment = activeSegment,
                 loopSegment = state.loopSegment,
                 selection = state.selection,
-                autoScroll = state.isPlaying,
+                autoScroll = state.isPlaying && state.selection == null,
                 onWordTap = vm::onWordTap,
                 onGapTap = vm::playFrom,
                 onWordLongPress = vm::startSelection,
+                onSelectionDrag = vm::dragSelection,
                 onRenameSpeaker = vm::renameSpeaker,
             )
         }
@@ -336,9 +349,11 @@ private fun Transcript(
     onWordTap: (TranscriptWord) -> Unit,
     onGapTap: (Long) -> Unit,
     onWordLongPress: (TranscriptWord) -> Unit,
+    onSelectionDrag: (Int) -> Unit,
     onRenameSpeaker: (from: String, to: String) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val layout = remember { WordLayout() }
     var renaming by remember { mutableStateOf<String?>(null) }
     renaming?.let { speaker ->
         RenameSpeakerDialog(
@@ -363,7 +378,10 @@ private fun Transcript(
         state = listState,
         contentPadding = PaddingValues(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { layout.origin = it.positionInWindow() }
+            .pointerInput(layout) { selectionDrag(layout, onSelectionDrag) },
     ) {
         itemsIndexed(segments, key = { _, segment -> segment.index }) { i, segment ->
             SegmentRow(
@@ -379,7 +397,11 @@ private fun Transcript(
                 },
                 onWordTap = onWordTap,
                 onGapTap = onGapTap,
-                onWordLongPress = onWordLongPress,
+                onWordLongPress = { word ->
+                    layout.dragging = true
+                    onWordLongPress(word)
+                },
+                layout = layout,
             )
         }
     }
@@ -398,6 +420,7 @@ private fun SegmentRow(
     onWordTap: (TranscriptWord) -> Unit,
     onGapTap: (Long) -> Unit,
     onWordLongPress: (TranscriptWord) -> Unit,
+    layout: WordLayout,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -461,7 +484,49 @@ private fun SegmentRow(
                     foreground = foreground,
                     onClick = { onWordTap(word) },
                     onLongClick = { onWordLongPress(word) },
+                    modifier = Modifier.onGloballyPositioned { layout.place(word.index, it.boundsInWindow()) },
                 )
+                DisposableEffect(word.index) { onDispose { layout.remove(word.index) } }
+            }
+        }
+    }
+}
+
+/** Where each visible word is on screen (window coordinates), for selecting by dragging. */
+private class WordLayout {
+    var origin = Offset.Zero
+    var dragging = false
+    private val boxes = HashMap<Int, WordBox>()
+
+    fun place(index: Int, bounds: Rect) {
+        boxes[index] = WordBox(index, bounds.left, bounds.top, bounds.right, bounds.bottom)
+    }
+
+    fun remove(index: Int) {
+        boxes.remove(index)
+    }
+
+    fun wordAt(local: Offset): Int? = wordAt(boxes.values, local.x + origin.x, local.y + origin.y)
+}
+
+/**
+ * After a long-press started a selection (see [WordLayout.dragging]), follows the same finger and
+ * extends the selection to the word under it. Events are taken in the Initial pass, before the
+ * words and the list see them, so the drag neither scrolls the list nor seeks on release.
+ */
+private suspend fun PointerInputScope.selectionDrag(layout: WordLayout, onDrag: (Int) -> Unit) {
+    awaitEachGesture {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            if (layout.dragging) {
+                for (change in event.changes) {
+                    layout.wordAt(change.position)?.let(onDrag)
+                    change.consume()
+                }
+            }
+            if (event.changes.none { it.pressed }) {
+                layout.dragging = false
+                break
             }
         }
     }
@@ -501,10 +566,11 @@ private fun TranscriptWordText(
     foreground: Color,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(background)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -531,7 +597,7 @@ private fun SelectionBar(text: String, onExplain: () -> Unit, onCancel: () -> Un
     Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(
-                "Tap another word to extend the selection",
+                "Drag to select up to ${WordSelection.MAX_WORDS} words, or tap a word to move the nearer end",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
