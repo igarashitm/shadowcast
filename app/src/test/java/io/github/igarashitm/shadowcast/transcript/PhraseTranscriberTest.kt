@@ -1,0 +1,196 @@
+package io.github.igarashitm.shadowcast.transcript
+
+import io.github.igarashitm.shadowcast.ai.ModelGate
+import io.github.igarashitm.shadowcast.audio.Phrase
+import io.github.igarashitm.shadowcast.debug.RecordingLogger
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class PhraseTranscriberTest {
+    private class Call(val startMs: Long, val endMs: Long, val padMs: Long)
+
+    private class FakeRecognizer(private val answer: (Call) -> RecognitionResult) : PhraseRecognizer {
+        val calls = mutableListOf<Call>()
+        var resets = 0
+
+        override suspend fun recognize(phrase: Phrase, padMs: Long): RecognitionResult {
+            val call = Call(phrase.startMs, phrase.endMs, padMs)
+            calls += call
+            return answer(call)
+        }
+
+        override suspend fun reset() {
+            resets++
+        }
+    }
+
+    private val log = RecordingLogger()
+
+    private fun phrase(startMs: Long, endMs: Long): Phrase {
+        val samples = ShortArray(((endMs - startMs) * 16).toInt()) { i -> if (i % 2 == 0) 8_000 else -8_000 }
+        return Phrase(startMs, endMs, startMs, endMs, samples)
+    }
+
+    private fun text(text: String, padMs: Long = 0) = RecognitionResult(text, null, "Final×1", emptyList(), 0, padMs)
+
+    private fun error(error: String, padMs: Long = 0) = RecognitionResult("", error, "Error×1", emptyList(), 0, padMs)
+
+    private fun transcriber(recognizer: PhraseRecognizer, resume: ResumePoint = ResumePoint.START) =
+        PhraseTranscriber(recognizer, ModelGate(), resume, log, clock = { 0L })
+
+    @Test
+    fun recognizedPhraseBecomesOneSegment() = runTest {
+        val recognizer = FakeRecognizer { text("We go to the market every day") }
+        val segments = transcriber(recognizer, ResumePoint(0, 4, 20)).transcribe(phrase(1_000, 3_000))
+
+        val segment = segments.single()
+        assertEquals(4, segment.index)
+        assertEquals(listOf("We", "go", "to", "the", "market", "every", "day"), segment.words.map { it.text })
+        assertEquals((20..26).toList(), segment.words.map { it.index })
+        assertTrue(segment.words.all { it.startMs in 1_000L..3_000L && it.segmentIndex == 4 })
+        assertEquals(3_000, segment.endMs)
+        assertEquals(1, recognizer.calls.size)
+    }
+
+    @Test
+    fun noSpeechIsRetriedWithPadding() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            if (call.padMs == 0L) error("NO_SPEECH_DETECTED") else text("Thanks for listening today", call.padMs)
+        }
+        val phrases = transcriber(recognizer)
+        val segments = phrases.transcribe(phrase(0, 2_000))
+
+        assertEquals(listOf(0L, PhraseTranscriber.RETRY_PAD_MS), recognizer.calls.map { it.padMs })
+        assertEquals(4, segments.single().words.size)
+        assertEquals(
+            TranscriptionStats(phrases = 2, empty = 0, errors = 0, lastError = "NO_SPEECH_DETECTED"),
+            phrases.stats,
+        )
+        assertTrue(log.lines.any { it.contains("(retry, padded)") })
+    }
+
+    @Test
+    fun noSpeechTwiceIsRetriedAsPaddedHalves() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            when {
+                call.endMs - call.startMs == 4_000L -> error("NO_SPEECH_DETECTED", call.padMs)
+                call.startMs == 0L -> text("first half words", call.padMs)
+                else -> text("second half words", call.padMs)
+            }
+        }
+        val segments = transcriber(recognizer, ResumePoint(0, 7, 0)).transcribe(phrase(0, 4_000))
+
+        assertEquals(4, recognizer.calls.size)
+        assertEquals(listOf(0L, 400L, 400L, 400L), recognizer.calls.map { it.padMs })
+        assertEquals(listOf(7, 8), segments.map { it.index })
+        assertEquals(
+            listOf("first", "half", "words", "second", "half", "words"),
+            segments.flatMap {
+                it.words
+            }.map { it.text },
+        )
+        assertEquals((0..5).toList(), segments.flatMap { it.words }.map { it.index })
+        assertTrue(segments[1].startMs >= segments[0].endMs)
+    }
+
+    @Test
+    fun shortPhraseWithNoSpeechBecomesEmptySegment() = runTest {
+        val recognizer = FakeRecognizer { error("NO_SPEECH_DETECTED") }
+        val phrases = transcriber(recognizer)
+        val segment = phrases.transcribe(phrase(500, 2_500)).single()
+
+        assertEquals(2, recognizer.calls.size)
+        assertTrue(segment.words.isEmpty())
+        assertEquals(500, segment.startMs)
+        assertEquals(2_500, segment.endMs)
+        assertEquals(1, phrases.stats.empty)
+        assertEquals(0, phrases.stats.errors)
+    }
+
+    @Test
+    fun busyModelIsRetriedWithNewRecognizer() = runTest {
+        var busy = 2
+        val recognizer = FakeRecognizer { if (busy-- > 0) error("ErrorResponse BUSY") else text("Back again now") }
+        val phrases = transcriber(recognizer)
+        val segments = phrases.transcribe(phrase(0, 2_000))
+
+        assertEquals(2, recognizer.resets)
+        assertEquals(3, recognizer.calls.size)
+        assertEquals(3_000, currentTime)
+        assertEquals(3, segments.single().words.size)
+        assertEquals(0, phrases.stats.errors)
+        assertEquals(2, log.lines.count { it.startsWith("W Model busy") })
+    }
+
+    @Test
+    fun busyModelGivesUpAfterRetries() = runTest {
+        val recognizer = FakeRecognizer { error("ErrorResponse BUSY") }
+        val phrases = transcriber(recognizer)
+        phrases.transcribe(phrase(0, 2_000))
+
+        assertEquals(PhraseTranscriber.MAX_TRANSIENT_RETRIES * 2, recognizer.resets)
+        assertEquals(2, phrases.stats.errors)
+    }
+
+    @Test
+    fun repeatedErrorsStopTranscription() = runTest {
+        val recognizer = FakeRecognizer { error("ErrorResponse PERMISSION_DENIED") }
+        val phrases = transcriber(recognizer)
+        phrases.transcribe(phrase(0, 2_000))
+        try {
+            phrases.transcribe(phrase(2_000, 4_000))
+            fail("expected to stop")
+        } catch (e: IllegalStateException) {
+            assertEquals("Speech recognition keeps failing: ErrorResponse PERMISSION_DENIED", e.message)
+        }
+        assertEquals(3, phrases.stats.errors)
+    }
+
+    @Test
+    fun successResetsErrorCount() = runTest {
+        var fail = true
+        val recognizer = FakeRecognizer { if (fail) error("ErrorResponse ENGINE") else text("all good here") }
+        val phrases = transcriber(recognizer)
+        phrases.transcribe(phrase(0, 2_000))
+        fail = false
+        phrases.transcribe(phrase(2_000, 4_000))
+        fail = true
+        phrases.transcribe(phrase(4_000, 6_000))
+
+        assertEquals(4, phrases.stats.errors)
+        assertEquals("ErrorResponse ENGINE", phrases.stats.lastError)
+    }
+
+    @Test
+    fun sparseTextIsRecognizedAgainInHalves() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            when {
+                call.endMs - call.startMs == 8_000L -> text("I love it")
+                call.startMs == 0L -> text("So this is what we were talking about yesterday before we started")
+                else -> text("the show and honestly I have to say that I really love it")
+            }
+        }
+        val segments = transcriber(recognizer).transcribe(phrase(0, 8_000))
+
+        assertEquals(3, recognizer.calls.size)
+        assertEquals(2, segments.size)
+        assertEquals(25, segments.flatMap { it.words }.size)
+        assertTrue(log.lines.any { it.contains("sparse split 0-8000 ms") && it.endsWith("using halves") })
+    }
+
+    @Test
+    fun sparseTextIsKeptWhenHalvesFindNothingMore() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            if (call.endMs - call.startMs == 12_000L) text("la la") else error("NO_SPEECH_DETECTED", call.padMs)
+        }
+        val segments = transcriber(recognizer).transcribe(phrase(0, 12_000))
+
+        assertEquals(1, segments.size)
+        assertEquals(listOf("la", "la"), segments.single().words.map { it.text })
+        assertTrue(log.lines.any { it.endsWith("using whole") })
+    }
+}

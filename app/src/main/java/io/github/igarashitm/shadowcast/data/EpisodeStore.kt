@@ -13,7 +13,6 @@ import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import java.io.File
-import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -131,8 +130,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
 
     private fun transcriptFile(id: String) = File(transcriptDir, "$id.jsonl")
 
-    fun idFor(uri: Uri): String = MessageDigest.getInstance("SHA-1").digest(uri.toString().toByteArray())
-        .take(8).joinToString("") { "%02x".format(it) }
+    fun idFor(uri: Uri): String = LocalFiles.episodeId(uri.toString())
 
     private suspend fun <T> withLock(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -172,7 +170,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
                 if (c.moveToFirst()) c.getString(0) else null
             }
         }.getOrNull()
-        return (name ?: uri.lastPathSegment)?.substringBeforeLast('.')?.ifBlank { null } ?: "Untitled"
+        return LocalFiles.title(name, uri.lastPathSegment)
     }
 
     private fun EpisodeEntity.withChanges(episode: Episode) = copy(

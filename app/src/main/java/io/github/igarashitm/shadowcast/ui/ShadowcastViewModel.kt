@@ -24,6 +24,7 @@ import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.ExplainUpdate
 import io.github.igarashitm.shadowcast.lookup.Explainer
+import io.github.igarashitm.shadowcast.lookup.GeminiNano
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
@@ -110,7 +111,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     // Transcription and lookups share Gemini Nano, which runs one request at a time.
     private val modelGate = ModelGate()
     private val transcriber: Transcriber = MlKitTranscriber(app, modelGate)
-    private val explainer = Explainer(modelGate)
+    private val explainer = Explainer(GeminiNano(), modelGate)
 
     private val controllerFuture: ListenableFuture<MediaController> =
         MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync()

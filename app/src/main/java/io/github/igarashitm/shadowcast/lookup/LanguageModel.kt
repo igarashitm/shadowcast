@@ -1,0 +1,16 @@
+package io.github.igarashitm.shadowcast.lookup
+
+import kotlinx.coroutines.flow.Flow
+
+/** The on-device text model used for lookups, behind an interface so [Explainer] runs in JVM tests. */
+interface LanguageModel {
+    suspend fun availability(): Availability
+
+    /** Downloads the model; returns null when it is ready, or why the download failed. */
+    suspend fun download(): String?
+
+    /** Streams the answer to [prompt] as it grows; each item is the next chunk of text. */
+    fun generate(prompt: String): Flow<String>
+
+    enum class Availability { AVAILABLE, DOWNLOADABLE, UNAVAILABLE }
+}
