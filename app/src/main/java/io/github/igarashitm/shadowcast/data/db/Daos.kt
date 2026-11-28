@@ -62,4 +62,18 @@ interface EpisodeDao {
 
     @Query("DELETE FROM episodes WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("UPDATE episodes SET playedAt = :playedAt WHERE id = :id AND playedAt IS NULL")
+    suspend fun markPlayedIfNot(id: String, playedAt: Long)
+
+    @Query("UPDATE episodes SET playedAt = :playedAt, positionMs = 0 WHERE id = :id")
+    suspend fun setPlayed(id: String, playedAt: Long?)
+
+    /** Marks every unplayed episode of a podcast played except the [keep] newest. Returns how many. */
+    @Query(
+        "UPDATE episodes SET playedAt = :now WHERE podcastId = :podcastId AND playedAt IS NULL AND id NOT IN " +
+            "(SELECT id FROM episodes WHERE podcastId = :podcastId " +
+            "ORDER BY publishedAt IS NULL, publishedAt DESC, addedAt DESC LIMIT :keep)",
+    )
+    suspend fun markOlderPlayed(podcastId: Long, keep: Int, now: Long): Int
 }

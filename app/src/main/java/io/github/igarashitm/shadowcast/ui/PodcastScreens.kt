@@ -41,7 +41,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.EpisodeProgress
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
+import io.github.igarashitm.shadowcast.data.progress
 import io.github.igarashitm.shadowcast.feed.FeedText
 import java.time.Instant
 import java.time.ZoneId
@@ -138,6 +140,10 @@ fun PodcastScreen(
     onRefresh: () -> Unit,
     onUnsubscribe: () -> Unit,
     onOpenEpisode: (Episode) -> Unit,
+    onSetPlayed: (Episode, Boolean) -> Unit,
+    onMarkAllPlayed: () -> Unit,
+    onMarkOlderPlayed: () -> Unit,
+    onDismissMarkOlderPlayed: () -> Unit,
     onDismissMessage: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -153,6 +159,10 @@ fun PodcastScreen(
                     TextButton(onClick = onRefresh, enabled = !detail.refreshing) { Text("Refresh") }
                     TextButton(onClick = { menuOpen = true }) { Text("⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Mark all as played") }, onClick = {
+                            menuOpen = false
+                            onMarkAllPlayed()
+                        })
                         DropdownMenuItem(text = { Text("Unsubscribe") }, onClick = {
                             menuOpen = false
                             confirmUnsubscribe = true
@@ -198,10 +208,30 @@ fun PodcastScreen(
                 HorizontalDivider()
             }
             items(detail.episodes, key = { it.id }) { episode ->
-                EpisodeRow(episode, onClick = { onOpenEpisode(episode) })
+                EpisodeRow(
+                    episode,
+                    onClick = { onOpenEpisode(episode) },
+                    onSetPlayed = { played -> onSetPlayed(episode, played) },
+                )
                 HorizontalDivider()
             }
         }
+    }
+
+    if (detail.offerMarkOlderPlayed) {
+        val unplayed = detail.episodes.count { it.playedAt == null }
+        AlertDialog(
+            onDismissRequest = onDismissMarkOlderPlayed,
+            title = { Text("Start from the newest episode?") },
+            text = {
+                Text(
+                    "This podcast has $unplayed episodes. Mark all but the newest as played, so only new " +
+                        "episodes show as unplayed and get downloaded automatically. You can still play any of them.",
+                )
+            },
+            confirmButton = { TextButton(onClick = onMarkOlderPlayed) { Text("Mark older as played") } },
+            dismissButton = { TextButton(onClick = onDismissMarkOlderPlayed) { Text("Keep all unplayed") } },
+        )
     }
 
     if (confirmUnsubscribe) {
@@ -223,28 +253,63 @@ fun PodcastScreen(
 private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 @Composable
-private fun EpisodeRow(episode: Episode, onClick: () -> Unit) {
+private fun EpisodeRow(episode: Episode, onClick: () -> Unit, onSetPlayed: (Boolean) -> Unit) {
     val playable = episode.uri != null
-    Column(
+    val progress = episode.progress
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
         Modifier
             .fillMaxWidth()
             .clickable(enabled = playable, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(episode.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        val details = listOfNotNull(
-            episode.publishedAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(dateFormat) },
-            episode.durationMs.takeIf { it > 0 }?.let { formatTime(it) },
-            when {
-                playable -> null
-                episode.audioUrl == null -> "No audio"
-                else -> "Not downloaded"
-            },
-        )
-        Text(
-            details.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                episode.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = if (progress == EpisodeProgress.Played) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+            )
+            val details = listOfNotNull(
+                episode.publishedAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(dateFormat) },
+                when (progress) {
+                    EpisodeProgress.Played -> "Played"
+
+                    EpisodeProgress.InProgress if episode.durationMs > episode.positionMs ->
+                        "${formatTime(episode.durationMs - episode.positionMs)} left"
+
+                    else -> episode.durationMs.takeIf { it > 0 }?.let { formatTime(it) }
+                },
+                when {
+                    playable -> null
+                    episode.audioUrl == null -> "No audio"
+                    else -> "Not downloaded"
+                },
+            )
+            Text(
+                details.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box {
+            TextButton(onClick = { menuOpen = true }) { Text("⋮") }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                val played = progress == EpisodeProgress.Played
+                DropdownMenuItem(
+                    text = { Text(if (played) "Mark as unplayed" else "Mark as played") },
+                    onClick = {
+                        menuOpen = false
+                        onSetPlayed(!played)
+                    },
+                )
+            }
+        }
     }
 }

@@ -28,7 +28,8 @@ data class PodcastEntity(
  * subscribed feed, identified within its podcast by [feedKey] (see `ParsedEpisode.key`).
  *
  * [localUri] is where the audio can be read from on the device; feed episodes get one once
- * downloaded. [lastOpenedAt] is null until the user opens the episode.
+ * downloaded. [lastOpenedAt] is null until the user opens the episode. Played state survives feed
+ * refreshes and deleted downloads, so a played episode is never downloaded or queued again.
  */
 @Entity(
     tableName = "episodes",
@@ -60,6 +61,8 @@ data class EpisodeEntity(
     val transcribedMs: Long = 0L,
     val transcriptComplete: Boolean = false,
     val addedAt: Long,
+    /** When the episode was finished or marked played; null while new or in progress. */
+    @ColumnInfo(defaultValue = "NULL") val playedAt: Long? = null,
 )
 
 /** A podcast with the number of episodes its feed lists, for the subscriptions list. */

@@ -86,9 +86,17 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
             dao.delete(id)
         } else {
             dao.upsert(entity.copy(positionMs = 0, lastOpenedAt = null, transcribedMs = 0, transcriptComplete = false))
+            DebugLog.i("Library", "Removed \"${entity.title}\" from Recent; played state kept")
         }
         deleteTranscript(id)
     }
+
+    /** Marks the episode played if it isn't already, e.g. when playback reaches the end. */
+    suspend fun markPlayedIfNot(id: String) = withLock { dao.markPlayedIfNot(id, System.currentTimeMillis()) }
+
+    /** Marks played (or unplayed) by hand; both start the episode over next time. */
+    suspend fun setPlayed(id: String, played: Boolean) =
+        withLock { dao.setPlayed(id, if (played) System.currentTimeMillis() else null) }
 
     suspend fun loadTranscript(id: String): List<TranscriptSegment> = withContext(Dispatchers.IO) {
         val file = transcriptFile(id)
@@ -151,6 +159,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
         lastOpenedAt = episode.lastOpenedAt,
         transcribedMs = episode.transcribedMs,
         transcriptComplete = episode.transcriptComplete,
+        playedAt = episode.playedAt,
     )
 }
 
@@ -168,4 +177,5 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     publishedAt = publishedAt,
     audioUrl = audioUrl,
     description = description,
+    playedAt = playedAt,
 )

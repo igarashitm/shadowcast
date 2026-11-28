@@ -32,11 +32,14 @@ data class PodcastDetail(
     val episodes: List<Episode>,
     val refreshing: Boolean,
     val message: String?,
+    /** Just subscribed: offer to mark the back catalog as played. */
+    val offerMarkOlderPlayed: Boolean = false,
 )
 
 /** Subscriptions: the podcast list, adding a feed, and each podcast's episodes. */
 class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = app.container.podcasts
+    private val episodeStore = app.container.episodes
 
     val podcasts: StateFlow<List<PodcastWithCount>> =
         repository.observePodcasts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -51,6 +54,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
 
     private val refreshing = MutableStateFlow<Set<Long>>(emptySet())
     private val messages = MutableStateFlow<Map<Long, String>>(emptyMap())
+    private val catalogOffers = MutableStateFlow<Set<Long>>(emptySet())
     private var addJob: Job? = null
 
     fun subscribe(address: String) {
@@ -58,7 +62,9 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         _add.value = AddPodcastState.Working
         addJob = viewModelScope.launch {
             _add.value = try {
-                _openPodcast.value = repository.subscribe(address)
+                val podcastId = repository.subscribe(address)
+                catalogOffers.update { it + podcastId }
+                _openPodcast.value = podcastId
                 AddPodcastState.Idle
             } catch (e: CancellationException) {
                 throw e
@@ -92,8 +98,30 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         repository.observeEpisodes(podcastId),
         refreshing,
         messages,
-    ) { podcast, episodes, busy, msgs ->
-        PodcastDetail(podcast, episodes, podcastId in busy, msgs[podcastId])
+        catalogOffers,
+    ) { podcast, episodes, busy, msgs, offers ->
+        PodcastDetail(
+            podcast = podcast,
+            episodes = episodes,
+            refreshing = podcastId in busy,
+            message = msgs[podcastId],
+            offerMarkOlderPlayed = podcastId in offers && episodes.count { it.playedAt == null } > KEEP_NEWEST,
+        )
+    }
+
+    /** Marks all but the newest episode played, so only new episodes count as unplayed. */
+    fun markOlderPlayed(podcastId: Long, keep: Int = KEEP_NEWEST) {
+        catalogOffers.update { it - podcastId }
+        viewModelScope.launch {
+            val marked = repository.markOlderPlayed(podcastId, keep)
+            DebugLog.i("Podcasts", "Marked $marked older episodes of $podcastId played")
+        }
+    }
+
+    fun dismissMarkOlderPlayed(podcastId: Long) = catalogOffers.update { it - podcastId }
+
+    fun setPlayed(episode: Episode, played: Boolean) {
+        viewModelScope.launch { episodeStore.setPlayed(episode.id, played) }
     }
 
     fun refresh(podcastId: Long) {
@@ -123,5 +151,9 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     fun unsubscribe(podcastId: Long) {
         if (_openPodcast.value == podcastId) _openPodcast.value = null
         viewModelScope.launch { repository.unsubscribe(podcastId) }
+    }
+
+    private companion object {
+        const val KEEP_NEWEST = 1
     }
 }

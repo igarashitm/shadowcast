@@ -66,6 +66,12 @@ class PodcastRepository(
         return episodeDao.listForPodcast(podcastId).size - before
     }
 
+    /**
+     * Marks the back catalog as played, keeping the [keep] newest episodes new, so automatic
+     * downloads only take what comes next. Returns how many episodes were marked.
+     */
+    suspend fun markOlderPlayed(podcastId: Long, keep: Int): Int = episodeDao.markOlderPlayed(podcastId, keep, clock())
+
     /** Removes the podcast, its episodes and their transcripts. */
     suspend fun unsubscribe(podcastId: Long) {
         val ids = episodeDao.listForPodcast(podcastId).map { it.id }

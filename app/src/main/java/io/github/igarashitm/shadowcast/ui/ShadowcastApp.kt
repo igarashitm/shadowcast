@@ -58,6 +58,10 @@ fun ShadowcastApp(vm: ShadowcastViewModel = viewModel(), podcastsVm: PodcastsVie
                 onRefresh = { podcastsVm.refresh(podcastId) },
                 onUnsubscribe = { podcastsVm.unsubscribe(podcastId) },
                 onOpenEpisode = vm::openEpisode,
+                onSetPlayed = podcastsVm::setPlayed,
+                onMarkAllPlayed = { podcastsVm.markOlderPlayed(podcastId, keep = 0) },
+                onMarkOlderPlayed = { podcastsVm.markOlderPlayed(podcastId) },
+                onDismissMarkOlderPlayed = { podcastsVm.dismissMarkOlderPlayed(podcastId) },
                 onDismissMessage = { podcastsVm.dismissMessage(podcastId) },
             )
         }

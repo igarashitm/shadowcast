@@ -21,4 +21,6 @@ data class Episode(
     val publishedAt: Long? = null,
     val audioUrl: String? = null,
     val description: String? = null,
+    /** When it was finished or marked played; null while new or in progress (see [progress]). */
+    val playedAt: Long? = null,
 )

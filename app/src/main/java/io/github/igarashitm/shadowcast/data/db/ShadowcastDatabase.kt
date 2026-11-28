@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.data.db
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -12,7 +13,12 @@ import androidx.room.RoomDatabase
  * The schema is exported to `app/schemas/` and committed, so future versions can be checked
  * against it when writing migrations.
  */
-@Database(entities = [PodcastEntity::class, EpisodeEntity::class], version = 1, exportSchema = true)
+@Database(
+    entities = [PodcastEntity::class, EpisodeEntity::class],
+    version = 2,
+    exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
+)
 abstract class ShadowcastDatabase : RoomDatabase() {
     abstract fun podcasts(): PodcastDao
 

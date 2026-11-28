@@ -195,6 +195,7 @@ private fun EpisodeCard(episode: Episode, onClick: () -> Unit, onDelete: () -> U
                 } else {
                     formatTime(episode.positionMs)
                 }
+                val played = if (episode.playedAt != null) "Played · " else ""
                 val transcript = when {
                     episode.transcriptComplete -> "Transcript ready"
 
@@ -204,7 +205,7 @@ private fun EpisodeCard(episode: Episode, onClick: () -> Unit, onDelete: () -> U
                     else -> "Not transcribed yet"
                 }
                 Text(
-                    "$position · $transcript",
+                    "$played$position · $transcript",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),

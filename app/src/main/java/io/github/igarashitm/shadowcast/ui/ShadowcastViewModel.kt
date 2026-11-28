@@ -16,6 +16,7 @@ import io.github.igarashitm.shadowcast.benchmark.GroundTruth
 import io.github.igarashitm.shadowcast.benchmark.TimingReport
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.ExplainUpdate
 import io.github.igarashitm.shadowcast.lookup.Explainer
@@ -114,6 +115,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 if (!isPlaying) savePosition()
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) markPlayed()
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 DebugLog.e("Player", "Playback error ${error.errorCodeName}", error)
                 _state.update {
@@ -172,6 +177,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         lookupJob?.cancel()
         selectionAnchor = -1
 
+        val startMs = PlayedRules.startPosition(
+            episode.positionMs,
+            episode.durationMs,
+            played =
+                episode.playedAt != null,
+        )
         val segments = store.loadTranscript(episode.id)
         _state.update {
             PlayerState(
@@ -183,12 +194,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     TranscriptStatus.Preparing
                 },
-                positionMs = episode.positionMs,
+                positionMs = startMs,
                 speed = it.speed,
             )
         }
 
-        player.setMediaItem(MediaItem.fromUri(uri), episode.positionMs)
+        player.setMediaItem(MediaItem.fromUri(uri), startMs)
         player.setPlaybackSpeed(_state.value.speed)
         player.prepare()
         if (autoPlay) player.play()
@@ -331,9 +342,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private fun savePosition() {
         val episode = _state.value.episode ?: return
         val pos = player.currentPosition
+        val durationMs = player.duration.takeIf { it > 0 } ?: episode.durationMs
         viewModelScope.launch {
             store.update(episode.id) { it.copy(positionMs = pos) }
+            if (PlayedRules.isNearEnd(pos, durationMs)) store.markPlayedIfNot(episode.id)
         }
+    }
+
+    private fun markPlayed() {
+        val episode = _state.value.episode ?: return
+        viewModelScope.launch { store.markPlayedIfNot(episode.id) }
     }
 
     fun togglePlay() {

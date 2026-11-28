@@ -64,6 +64,7 @@ class FeedMergeTest {
                 transcribedMs = 20_000,
                 localUri = "file:///a.mp3",
                 durationMs = 61_234,
+                playedAt = 7L,
             )
 
         val changes = FeedMerge.episodes(
@@ -82,6 +83,7 @@ class FeedMergeTest {
         assertEquals("file:///a.mp3", updated.localUri)
         assertEquals(61_234L, updated.durationMs)
         assertEquals(5L, updated.addedAt)
+        assertEquals(7L, updated.playedAt)
     }
 
     @Test
