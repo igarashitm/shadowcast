@@ -32,6 +32,36 @@ ML Kit only gives per-word timestamps in streaming mode, which has to be fed at 
 
 When ML Kit reports "no speech" for a phrase, Shadowcast keeps any partial text it had already produced, then retries with silence padding, then as two halves; anything still unrecognized shows as a "no speech recognized" row.
 
+## Privacy and network access
+
+Listening practice should not mean being tracked, so everything about *you* stays on the device:
+transcription, word lookups, your library, playback history and subscriptions. There is no
+account, no analytics, no crash reporting, no ads and no Shadowcast server.
+
+Playing podcasts does need the network, though. These are the only connections the app makes;
+each is a direct request to the podcast publisher's or directory's own servers:
+
+| What | Where it goes | What is sent | Status |
+|---|---|---|---|
+| Feed refresh ([#11](https://github.com/igarashitm/shadowcast/issues/11), [#12](https://github.com/igarashitm/shadowcast/issues/12)) | The feed URL you subscribed to | A plain HTTP GET for the feed | Planned |
+| Episode download ([#13](https://github.com/igarashitm/shadowcast/issues/13)) | The audio URL in the feed (often a hosting or analytics redirect chosen by the publisher) | A plain HTTP GET for the file | Planned |
+| Publisher transcript ([#21](https://github.com/igarashitm/shadowcast/issues/21)) | The `podcast:transcript` URL in the feed | A plain HTTP GET for the file | Planned |
+| Artwork ([#20](https://github.com/igarashitm/shadowcast/issues/20)) | The image URLs in the feed | A plain HTTP GET for the image | Planned |
+| Podcast search ([#24](https://github.com/igarashitm/shadowcast/issues/24)) | [Apple Podcasts Search API](https://performance-partners.apple.com/search-api) (`itunes.apple.com`) | Only the text you type in the search box | Planned |
+
+Episode audio is requested from the enclosure URL exactly as the feed publishes it, following any
+redirects. Publishers often route downloads through an analytics or hosting service to count
+listeners, which is how many shows get paid, so Shadowcast deliberately doesn't bypass it.
+
+Requests carry no identifier, cookie or account information. As with any podcast app, the
+servers you fetch from see your IP address and the app's User-Agent. Search terms go to Apple
+only when you search.
+
+On-device AI models (Gemini Nano, the speech recognition model) are downloaded and updated by
+Android's AICore and Google Play services, not by Shadowcast.
+
+Adding any other network connection requires updating this section first (see [AGENTS.md](AGENTS.md)).
+
 ## Building
 
 Requirements: JDK 17 and the Android SDK (Android Studio installs both). Minimum Android version is 12 (API 31).

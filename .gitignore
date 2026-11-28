@@ -18,3 +18,4 @@ scripts/test-podcast/voices/
 .venv-tts/
 app/src/test/resources/test-podcast/*.mp3
 __pycache__/
+.claude/
