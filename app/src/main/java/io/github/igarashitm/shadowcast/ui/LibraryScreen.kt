@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -29,15 +34,21 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 
@@ -75,6 +86,9 @@ fun LibraryScreen(
     onShowSettings: () -> Unit,
     onShowDebug: () -> Unit,
     onDequeue: (Episode) -> Unit,
+    onMoveInQueue: (Episode, Int) -> Unit,
+    onPlayNext: (Episode) -> Unit,
+    onPlayLast: (Episode) -> Unit,
     onImportOpml: (Uri) -> Unit,
     onFinishImport: (Boolean) -> Unit,
 ) {
@@ -128,7 +142,11 @@ fun LibraryScreen(
                     onOpenPodcast,
                 )
 
-                LibraryTab.UpNext -> UpNext(queue, transcribingAhead, onOpenEpisode, onDequeue)
+                LibraryTab.UpNext -> UpNext(
+                    UpNextActions(onOpenEpisode, onDequeue, onMoveInQueue, onPlayNext, onPlayLast),
+                    queue,
+                    transcribingAhead,
+                )
 
                 LibraryTab.Recent -> RecentEpisodes(episodes, onOpenEpisode, onDelete = { pendingDelete = it })
             }
@@ -189,13 +207,21 @@ enum class LibraryTab(val label: String) {
     Recent("Recent"),
 }
 
+/** What the Up Next list can do with an episode. */
+private class UpNextActions(
+    val open: (Episode) -> Unit,
+    val remove: (Episode) -> Unit,
+    val move: (Episode, Int) -> Unit,
+    val playNext: (Episode) -> Unit,
+    val playLast: (Episode) -> Unit,
+)
+
+/**
+ * The queue in play order. Drag an episode by its handle to reorder; the list reorders locally
+ * while dragging and the new position is saved on release.
+ */
 @Composable
-private fun UpNext(
-    queue: List<Episode>,
-    transcribingAhead: String?,
-    onOpenEpisode: (Episode) -> Unit,
-    onDequeue: (Episode) -> Unit,
-) {
+private fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAhead: String?) {
     if (queue.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Text(
@@ -206,18 +232,76 @@ private fun UpNext(
         }
         return
     }
+    val listState = rememberLazyListState()
+    var order by remember { mutableStateOf(queue) }
+    var dragging by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    val shown = if (dragging == null) queue else order
+
+    fun dragBy(dy: Float) {
+        dragOffset += dy
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val current = visible.firstOrNull { it.key == dragging } ?: return
+        val center = current.offset + dragOffset + current.size / 2f
+        val target = visible.firstOrNull { it.key != dragging && center >= it.offset && center <= it.offset + it.size }
+            ?: return
+        val from = order.indexOfFirst { it.id == dragging }
+        val to = order.indexOfFirst { it.id == target.key }
+        if (from < 0 || to < 0) return
+        order = order.toMutableList().apply { add(to, removeAt(from)) }
+        dragOffset += current.offset - target.offset
+    }
+
+    fun endDrag() {
+        val id = dragging ?: return
+        val episode = queue.firstOrNull { it.id == id }
+        val newIndex = order.indexOfFirst { it.id == id }
+        dragging = null
+        dragOffset = 0f
+        if (episode != null && newIndex >= 0 && newIndex != queue.indexOf(episode)) actions.move(episode, newIndex)
+    }
+
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(queue, key = { it.id }) { episode ->
+        items(shown, key = { it.id }) { episode ->
+            val isDragged = dragging == episode.id
             val ready = episode.uri != null
-            Card(Modifier.fillMaxWidth().clickable(enabled = ready) { onOpenEpisode(episode) }) {
-                Row(
-                    Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            var menuOpen by remember { mutableStateOf(false) }
+            Card(
+                Modifier
+                    .fillMaxWidth()
+                    .zIndex(if (isDragged) 1f else 0f)
+                    .graphicsLayer { translationY = if (isDragged) dragOffset else 0f }
+                    .clickable(enabled = ready && dragging == null) { actions.open(episode) },
+                elevation = CardDefaults.cardElevation(defaultElevation = if (isDragged) 8.dp else 1.dp),
+            ) {
+                Row(Modifier.padding(top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "≡",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .semantics { contentDescription = "Drag to reorder" }
+                            .pointerInput(episode.id) {
+                                detectDragGestures(
+                                    onDragStart = {
+                                        order = queue
+                                        dragging = episode.id
+                                        dragOffset = 0f
+                                    },
+                                    onDragEnd = ::endDrag,
+                                    onDragCancel = ::endDrag,
+                                ) { change, amount ->
+                                    change.consume()
+                                    dragBy(amount.y)
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
                     Artwork(episode.artworkUrl, ListArtworkSize, Modifier.padding(end = 12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -240,7 +324,23 @@ private fun UpNext(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    TextButton(onClick = { onDequeue(episode) }) { Text("Remove") }
+                    Box {
+                        TextButton(onClick = { menuOpen = true }) { Text("⋮") }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(text = { Text("Play next") }, onClick = {
+                                menuOpen = false
+                                actions.playNext(episode)
+                            })
+                            DropdownMenuItem(text = { Text("Move to the end") }, onClick = {
+                                menuOpen = false
+                                actions.playLast(episode)
+                            })
+                            DropdownMenuItem(text = { Text("Remove from Up Next") }, onClick = {
+                                menuOpen = false
+                                actions.remove(episode)
+                            })
+                        }
+                    }
                 }
             }
         }

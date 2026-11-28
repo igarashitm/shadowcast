@@ -9,6 +9,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.container
+import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.db.DownloadState
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import kotlinx.coroutines.CancellationException
@@ -45,7 +46,10 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val uri = EpisodeDownloads.fileUri(target)
             val durationMs = runCatching { AudioDecoder.durationMs(applicationContext, uri.toUri()) }.getOrDefault(0L)
             episodes.finishDownload(id, uri, durationMs)
-            if (container.settings.current.queueNewDownloads && episode.playedAt == null) episodes.enqueue(id)
+            if (container.settings.current.queueNewDownloads && episode.playedAt == null) {
+                val mode = episode.podcastId?.let { container.podcasts.queueMode(it) } ?: QueueMode.End
+                container.episodes.addNewDownload(id, mode)
+            }
             DebugLog.i("Downloads", "Downloaded \"${episode.title}\" (${target.length() / 1024} KiB, $durationMs ms)")
             Result.success()
         } catch (e: CancellationException) {

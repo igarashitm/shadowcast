@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.db.PodcastEntity
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.debug.DebugLog
@@ -357,6 +358,23 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dequeue(episode: Episode) {
         viewModelScope.launch { episodeStore.dequeue(episode.id) }
+    }
+
+    fun moveInQueue(episode: Episode, toIndex: Int) {
+        viewModelScope.launch { episodeStore.moveInQueue(episode.id, toIndex) }
+    }
+
+    /** Queues [episode] right after [currentId], the episode in the player (or first). */
+    fun playNext(episode: Episode, currentId: String?) {
+        viewModelScope.launch { episodeStore.playNext(episode.id, currentId) }
+    }
+
+    fun playLast(episode: Episode) {
+        viewModelScope.launch { episodeStore.playLast(episode.id) }
+    }
+
+    fun setQueueMode(podcastId: Long, mode: QueueMode) {
+        viewModelScope.launch { repository.setQueueMode(podcastId, mode) }
     }
 
     fun setPlayed(episode: Episode, played: Boolean) {

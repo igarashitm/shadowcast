@@ -110,6 +110,28 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
 
     suspend fun dequeue(id: String) = withLock { dao.dequeue(id) }
 
+    /** Moves a queued episode to [toIndex] in Up Next. */
+    suspend fun moveInQueue(id: String, toIndex: Int) = reorder { QueueOrder.move(it, id, toIndex) }
+
+    /** Queues [id] to play right after [currentId] (or first). */
+    suspend fun playNext(id: String, currentId: String?) = reorder { QueueOrder.playNext(it, id, currentId) }
+
+    suspend fun playLast(id: String) = reorder { QueueOrder.playLast(it, id) }
+
+    /** Adds a new download to Up Next as its podcast's [mode] says. */
+    suspend fun addNewDownload(id: String, mode: QueueMode) = reorder { ids ->
+        val first = dao.firstInQueue()
+        QueueOrder.add(ids, id, mode, firstStarted = first != null && first.positionMs > 0) ?: ids
+    }
+
+    private suspend fun reorder(change: suspend (List<String>) -> List<String>) = withLock {
+        db.withTransaction {
+            val ids = dao.queueIds()
+            val next = change(ids)
+            if (next != ids) next.forEachIndexed { i, id -> dao.setQueuePosition(id, i + 1L) }
+        }
+    }
+
     suspend fun nextInQueue(currentId: String): Episode? = withLock { dao.nextInQueue(currentId)?.toEpisode() }
 
     /** Marks the episode played if it isn't already, e.g. when playback reaches the end. */

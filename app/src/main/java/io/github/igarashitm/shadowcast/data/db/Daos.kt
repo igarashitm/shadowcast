@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
+import io.github.igarashitm.shadowcast.data.QueueMode
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -33,6 +34,9 @@ interface PodcastDao {
 
     @Query("UPDATE podcasts SET autoDownload = :autoDownload, keepLatest = :keepLatest WHERE id = :id")
     suspend fun setAutoDownload(id: Long, autoDownload: Boolean, keepLatest: Int)
+
+    @Query("UPDATE podcasts SET queueMode = :mode WHERE id = :id")
+    suspend fun setQueueMode(id: Long, mode: QueueMode)
 
     @Query("SELECT * FROM podcasts WHERE feedUrl = :feedUrl")
     suspend fun findByFeedUrl(feedUrl: String): PodcastEntity?
@@ -103,6 +107,15 @@ interface EpisodeDao {
 
     @Query("UPDATE episodes SET queuePosition = NULL WHERE id = :id")
     suspend fun dequeue(id: String)
+
+    @Query("SELECT id FROM episodes WHERE queuePosition IS NOT NULL ORDER BY queuePosition")
+    suspend fun queueIds(): List<String>
+
+    @Query("SELECT * FROM episodes WHERE queuePosition IS NOT NULL ORDER BY queuePosition LIMIT 1")
+    suspend fun firstInQueue(): EpisodeEntity?
+
+    @Query("UPDATE episodes SET queuePosition = :position WHERE id = :id")
+    suspend fun setQueuePosition(id: String, position: Long)
 
     /** The first queued episode other than [currentId] whose audio is on the device. */
     @Query(

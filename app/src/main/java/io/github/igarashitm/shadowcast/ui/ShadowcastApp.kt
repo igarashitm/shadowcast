@@ -141,6 +141,8 @@ fun ShadowcastApp(
                         },
                         onMarkAllPlayed = { podcastsVm.markOlderPlayed(podcastId, keep = 0) },
                         onSetAutoDownload = { on, keep -> podcastsVm.setAutoDownload(podcastId, on, keep) },
+                        onSetQueueMode = { mode -> podcastsVm.setQueueMode(podcastId, mode) },
+                        onPlayNext = { episode -> podcastsVm.playNext(episode, state.episode?.id) },
                         onMarkOlderPlayed = { podcastsVm.markOlderPlayed(podcastId) },
                         onDismissMarkOlderPlayed = { podcastsVm.dismissMarkOlderPlayed(podcastId) },
                         onDismissMessage = { podcastsVm.dismissMessage(podcastId) },
@@ -168,6 +170,9 @@ fun ShadowcastApp(
                     onShowSettings = { showSettings = true },
                     onShowDebug = { showDebug = true },
                     onDequeue = podcastsVm::dequeue,
+                    onMoveInQueue = podcastsVm::moveInQueue,
+                    onPlayNext = { episode -> podcastsVm.playNext(episode, state.episode?.id) },
+                    onPlayLast = podcastsVm::playLast,
                     onImportOpml = podcastsVm::importOpml,
                     onFinishImport = podcastsVm::finishImport,
                 )

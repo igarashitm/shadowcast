@@ -6,6 +6,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import io.github.igarashitm.shadowcast.data.QueueMode
 
 /**
  * A subscribed podcast. [etag] and [lastModified] are the feed's HTTP validators for cheap refreshes;
@@ -30,6 +31,8 @@ data class PodcastEntity(
     @ColumnInfo(defaultValue = "3") val keepLatest: Int = 3,
     /** The feed's iTunes categories, comma-separated. */
     @ColumnInfo(defaultValue = "NULL") val categories: String? = null,
+    /** Where this podcast's new downloads join Up Next. */
+    @ColumnInfo(defaultValue = "End") val queueMode: QueueMode = QueueMode.End,
 )
 
 /**

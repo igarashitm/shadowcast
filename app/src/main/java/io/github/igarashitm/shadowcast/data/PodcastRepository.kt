@@ -85,6 +85,10 @@ class PodcastRepository(
     suspend fun setAutoDownload(podcastId: Long, autoDownload: Boolean, keepLatest: Int) =
         podcasts.setAutoDownload(podcastId, autoDownload, keepLatest)
 
+    suspend fun setQueueMode(podcastId: Long, mode: QueueMode) = podcasts.setQueueMode(podcastId, mode)
+
+    suspend fun queueMode(podcastId: Long): QueueMode = podcasts.get(podcastId)?.queueMode ?: QueueMode.End
+
     suspend fun unplayedCount(podcastId: Long): Int = episodeDao.unplayedCount(podcastId)
 
     suspend fun isSubscribed(address: String): Boolean =

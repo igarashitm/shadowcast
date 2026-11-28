@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeProgress
+import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.db.DownloadState
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.data.progress
@@ -313,6 +314,8 @@ fun PodcastScreen(
     onSetQueued: (Episode, Boolean) -> Unit,
     onMarkAllPlayed: () -> Unit,
     onSetAutoDownload: (Boolean, Int) -> Unit,
+    onSetQueueMode: (QueueMode) -> Unit,
+    onPlayNext: (Episode) -> Unit,
     onMarkOlderPlayed: () -> Unit,
     onDismissMarkOlderPlayed: () -> Unit,
     onDismissMessage: () -> Unit,
@@ -334,7 +337,7 @@ fun PodcastScreen(
                     TextButton(onClick = onRefresh, enabled = !detail.refreshing) { Text("Refresh") }
                     TextButton(onClick = { menuOpen = true }) { Text("⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Automatic downloads…") }, onClick = {
+                        DropdownMenuItem(text = { Text("Downloads and Up Next…") }, onClick = {
                             menuOpen = false
                             editAutoDownload = true
                         })
@@ -427,6 +430,7 @@ fun PodcastScreen(
                     onCancelDownload = { onCancelDownload(episode) },
                     onDeleteDownload = { onDeleteDownload(episode) },
                     onSetQueued = { queued -> onSetQueued(episode, queued) },
+                    onPlayNext = { onPlayNext(episode) },
                 )
                 HorizontalDivider()
             }
@@ -437,9 +441,11 @@ fun PodcastScreen(
         AutoDownloadDialog(
             enabled = podcast.autoDownload,
             keepLatest = podcast.keepLatest,
-            onSave = { on, keep ->
+            queueMode = podcast.queueMode,
+            onSave = { on, keep, mode ->
                 editAutoDownload = false
                 onSetAutoDownload(on, keep)
+                if (mode != podcast.queueMode) onSetQueueMode(mode)
             },
             onDismiss = { editAutoDownload = false },
         )
@@ -478,6 +484,11 @@ fun PodcastScreen(
 }
 
 private val KEEP_LATEST_CHOICES = listOf(1, 3, 5, 10)
+private val QUEUE_MODE_LABELS = listOf(
+    QueueMode.End to "At the end",
+    QueueMode.Front to "At the front",
+    QueueMode.Off to "No",
+)
 private const val COLLAPSED_NOTES_CHARS = 200
 private const val COLLAPSED_NOTES_LINES = 4
 
@@ -485,14 +496,16 @@ private const val COLLAPSED_NOTES_LINES = 4
 private fun AutoDownloadDialog(
     enabled: Boolean,
     keepLatest: Int,
-    onSave: (Boolean, Int) -> Unit,
+    queueMode: QueueMode,
+    onSave: (Boolean, Int, QueueMode) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var on by remember { mutableStateOf(enabled) }
     var keep by remember { mutableStateOf(keepLatest) }
+    var mode by remember { mutableStateOf(queueMode) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Automatic downloads") },
+        title = { Text("Downloads and Up Next") },
         text = {
             Column {
                 Row(
@@ -518,9 +531,24 @@ private fun AutoDownloadDialog(
                         )
                     }
                 }
+                Text(
+                    "New downloads join Up Next:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Row {
+                    for ((choice, label) in QUEUE_MODE_LABELS) {
+                        FilterChip(
+                            selected = mode == choice,
+                            onClick = { mode = choice },
+                            label = { Text(label) },
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
+                }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(on, keep) }) { Text("Save") } },
+        confirmButton = { TextButton(onClick = { onSave(on, keep, mode) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
@@ -581,6 +609,7 @@ private fun EpisodeRow(
     onCancelDownload: () -> Unit,
     onDeleteDownload: () -> Unit,
     onSetQueued: (Boolean) -> Unit,
+    onPlayNext: () -> Unit,
 ) {
     val playable = episode.uri != null
     val progress = episode.progress
@@ -679,6 +708,12 @@ private fun EpisodeRow(
                             onSetQueued(!queued)
                         },
                     )
+                }
+                if (progress != EpisodeProgress.Played && episode.audioUrl != null) {
+                    DropdownMenuItem(text = { Text("Play next") }, onClick = {
+                        menuOpen = false
+                        onPlayNext()
+                    })
                 }
                 val played = progress == EpisodeProgress.Played
                 DropdownMenuItem(
