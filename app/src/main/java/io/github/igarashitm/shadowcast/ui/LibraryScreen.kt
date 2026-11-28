@@ -146,8 +146,10 @@ private fun EpisodeCard(episode: Episode, onClick: () -> Unit, onDelete: () -> U
                 }
                 val transcript = when {
                     episode.transcriptComplete -> "Transcript ready"
+
                     episode.durationMs > 0 && episode.transcribedMs > 0 ->
                         "Transcript ${(100 * episode.transcribedMs / episode.durationMs).coerceIn(0, 99)}%"
+
                     else -> "Not transcribed yet"
                 }
                 Text(

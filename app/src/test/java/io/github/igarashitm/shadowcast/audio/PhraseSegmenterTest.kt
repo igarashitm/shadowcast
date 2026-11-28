@@ -1,17 +1,18 @@
 package io.github.igarashitm.shadowcast.audio
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 class PhraseSegmenterTest {
     private val rate = 16_000
 
-    private fun tone(ms: Int, amplitude: Double = 0.3): ShortArray =
-        ShortArray(rate * ms / 1000) { i -> (sin(2 * PI * 220 * i / rate) * amplitude * Short.MAX_VALUE).toInt().toShort() }
+    private fun tone(ms: Int, amplitude: Double = 0.3): ShortArray = ShortArray(rate * ms / 1000) { i ->
+        (sin(2 * PI * 220 * i / rate) * amplitude * Short.MAX_VALUE).toInt().toShort()
+    }
 
     private fun silence(ms: Int): ShortArray = ShortArray(rate * ms / 1000)
 
@@ -72,5 +73,20 @@ class PhraseSegmenterTest {
         val phrases = seg.feed(silence(500) + tone(2_500) + silence(600)) + seg.flush()
         assertEquals(1, phrases.size)
         assertTrue("voiced start ${phrases[0].voicedStartMs}", abs(phrases[0].voicedStartMs - 60_500) <= 40)
+    }
+
+    @Test
+    fun splitsPhraseAtQuietestMiddleFrame() {
+        val samples = tone(3_000) + silence(200) + tone(3_000)
+        val phrase = Phrase(0, 6_200, 0, 6_200, samples)
+        val (first, second) = phrase.splitAtQuietest()!!
+        assertTrue("cut at ${first.endMs}", first.endMs in 3_000L..3_200L)
+        assertEquals(first.endMs, second.startMs)
+        assertEquals(samples.size, first.samples.size + second.samples.size)
+    }
+
+    @Test
+    fun shortPhraseIsNotSplit() {
+        assertEquals(null, Phrase(0, 2_000, 0, 2_000, tone(2_000)).splitAtQuietest())
     }
 }

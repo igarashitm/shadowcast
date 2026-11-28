@@ -4,12 +4,16 @@ import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import io.github.igarashitm.shadowcast.ai.ModelGate
+import io.github.igarashitm.shadowcast.benchmark.GroundTruth
+import io.github.igarashitm.shadowcast.benchmark.TimingReport
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.debug.DebugLog
@@ -19,12 +23,15 @@ import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.Transcriber
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
-import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
+import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,10 +41,12 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface TranscriptStatus {
     data object Idle : TranscriptStatus
     data object Preparing : TranscriptStatus
+
     /** Android's speech recognizer requires RECORD_AUDIO even for file input. */
     data object NeedsPermission : TranscriptStatus
     data object DownloadingModel : TranscriptStatus
@@ -79,8 +88,11 @@ data class PlayerState(
 /** Owns the library, the player and background work, so all of it survives rotation. */
 class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val store = EpisodeStore(app)
-    private val transcriber: Transcriber = MlKitTranscriber(app)
-    private val explainer = Explainer()
+
+    // Transcription and lookups share Gemini Nano, which runs one request at a time.
+    private val modelGate = ModelGate()
+    private val transcriber: Transcriber = MlKitTranscriber(app, modelGate)
+    private val explainer = Explainer(modelGate)
 
     val player: ExoPlayer = ExoPlayer.Builder(app).build()
 
@@ -221,8 +233,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     status = TranscriptStatus.Failed(
                         "Android's speech recognizer needs the microphone permission, even for audio files " +
                             "(Shadowcast never records you). " +
-                            "Allow it in Settings › Apps › Shadowcast › Permissions."
-                    )
+                            "Allow it in Settings › Apps › Shadowcast › Permissions.",
+                    ),
                 )
             }
         }
@@ -248,7 +260,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         is TranscriptionUpdate.Started -> {
                             if (update.totalMs > 0) totalMs = update.totalMs
                             engine = update.engine
-                            _state.update { it.copy(status = TranscriptStatus.Transcribing(resume.fromMs, totalMs, engine)) }
+                            _state.update {
+                                it.copy(status = TranscriptStatus.Transcribing(resume.fromMs, totalMs, engine))
+                            }
                         }
 
                         is TranscriptionUpdate.Segment -> {
@@ -263,7 +277,14 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         }
 
                         is TranscriptionUpdate.Progress -> _state.update {
-                            it.copy(status = TranscriptStatus.Transcribing(update.processedMs, totalMs, engine, update.stats))
+                            it.copy(
+                                status = TranscriptStatus.Transcribing(
+                                    update.processedMs,
+                                    totalMs,
+                                    engine,
+                                    update.stats,
+                                ),
+                            )
                         }
 
                         TranscriptionUpdate.Finished -> {
@@ -417,16 +438,90 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     _state.update { it.copy(lookup = it.lookup?.copy(status = status)) }
                 }
                 if (lastText.isNotEmpty()) {
-                    _state.update { it.copy(lookup = it.lookup?.copy(status = LookupStatus.Answer(lastText, done = true))) }
+                    _state.update {
+                        it.copy(lookup = it.lookup?.copy(status = LookupStatus.Answer(lastText, done = true)))
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.e("Lookup", "Failed", e)
                 _state.update {
-                    it.copy(lookup = it.lookup?.copy(status = LookupStatus.Unavailable("Lookup failed: ${e.message ?: e.javaClass.simpleName}")))
+                    it.copy(
+                        lookup = it.lookup?.copy(
+                            status = LookupStatus.Unavailable("Lookup failed: ${e.message ?: e.javaClass.simpleName}"),
+                        ),
+                    )
                 }
             }
+        }
+    }
+
+    /** Jump to [positionMs] and play, e.g. from a "no speech" gap row. */
+    fun playFrom(positionMs: Long) {
+        clearSelection()
+        seekTo(positionMs)
+        player.play()
+    }
+
+    /** Throws the saved transcript away and transcribes the episode again from the start. */
+    fun retranscribe() {
+        val episode = _state.value.episode ?: return
+        DebugLog.i("Transcription", "Re-transcribe \"${episode.title}\" requested")
+        viewModelScope.launch {
+            // Wait for the running job to stop so it can't append to the file we're clearing.
+            transcription?.cancelAndJoin()
+            store.replaceTranscript(episode.id, emptyList())
+            store.update(episode.id) { it.copy(transcribedMs = 0, transcriptComplete = false) }
+            _state.update {
+                it.copy(
+                    segments = emptyList(),
+                    words = emptyList(),
+                    loopSegment = null,
+                    selection = null,
+                    status = TranscriptStatus.Preparing,
+                )
+            }
+            resumeTranscriptionIfNeeded()
+        }
+    }
+
+    // ---- Benchmark (debug builds bundle the synthetic test podcast) ----
+
+    /** True when this build bundles the test podcast from scripts/test-podcast (debug builds, once generated). */
+    val hasTestPodcast: Boolean = runCatching {
+        app.assets.list("")?.contains(GroundTruth.AUDIO_ASSET) == true
+    }.getOrDefault(false)
+
+    private val testPodcastFile: File get() = File(getApplication<Application>().filesDir, GroundTruth.AUDIO_ASSET)
+
+    /** Copies the bundled test podcast to app storage and opens it like any other episode. */
+    fun openTestPodcast() {
+        viewModelScope.launch {
+            val file = testPodcastFile
+            withContext(Dispatchers.IO) {
+                getApplication<Application>().assets.open(GroundTruth.AUDIO_ASSET).use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+            }
+            DebugLog.i("Benchmark", "Opening test podcast ${file.length() / 1024} KiB")
+            open(store.openOrCreate(file.toUri()), autoPlay = true)
+        }
+    }
+
+    /** Compares the test podcast's saved transcript with its ground truth and writes the result to the debug log. */
+    fun timingReport() {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val truth = withContext(Dispatchers.IO) {
+                GroundTruth.parse(app.assets.open(GroundTruth.TRUTH_ASSET).bufferedReader().use { it.readText() })
+            }
+            val segments = store.loadTranscript(store.idFor(testPodcastFile.toUri()))
+            if (segments.isEmpty()) {
+                DebugLog.w("Benchmark", "No transcript yet: open the test podcast and let it transcribe first")
+                return@launch
+            }
+            DebugLog.i("Benchmark", TimingReport.compute(truth, segments).format())
         }
     }
 
