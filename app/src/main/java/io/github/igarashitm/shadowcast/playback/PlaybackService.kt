@@ -40,6 +40,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val exo = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(SeekingMediaSourceFactory(this))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
                 true,
@@ -51,6 +52,7 @@ class PlaybackService : MediaSessionService() {
         val nowPlaying = application.container.nowPlaying
         val player = PhrasePlayer(exo) { nowPlaying.segments.value }
         player.addListener(Persistence(player))
+        player.addListener(SeekLog(player))
 
         session = MediaSession.Builder(this, player)
             .setSessionActivity(
@@ -126,6 +128,38 @@ class PlaybackService : MediaSessionService() {
         container.appScope.launch {
             container.episodes.update(id) { it.copy(positionMs = position) }
             if (PlayedRules.isNearEnd(position, duration)) container.episodes.markPlayedIfNot(id)
+        }
+    }
+
+    /**
+     * Logs each seek and how long the player took to be ready at the target, which shows whether
+     * index seeking ([LocalSeeking]) makes far seeks in long local files slow. Where the audio
+     * really landed can't be read back: the player reports the requested position either way.
+     */
+    private class SeekLog(private val player: Player) : Player.Listener {
+        private var seekStartedAt = 0L
+        private var targetMs = 0L
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason != Player.DISCONTINUITY_REASON_SEEK) return
+            seekStartedAt = System.currentTimeMillis()
+            targetMs = newPosition.positionMs
+            val scheme = player.currentMediaItem?.localConfiguration?.uri?.scheme
+            DebugLog.i(
+                "Playback",
+                "Seek ${oldPosition.positionMs} → $targetMs ms" +
+                    if (LocalSeeking.appliesTo(scheme)) " (index seeking)" else " (streamed: approximate in VBR MP3)",
+            )
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState != Player.STATE_READY || seekStartedAt == 0L) return
+            DebugLog.i("Playback", "Seek to $targetMs ms ready in ${System.currentTimeMillis() - seekStartedAt} ms")
+            seekStartedAt = 0L
         }
     }
 

@@ -45,8 +45,8 @@ object AudioDecoder {
             val (track, format) = audioTrack(extractor)
                 ?: throw IllegalArgumentException("No audio track found in this file")
             extractor.selectTrack(track)
-            if (fromMs > 0) extractor.seekTo(fromMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
+            if (fromMs > 0) resumeAt(extractor, mime, fromMs)
 
             val decoder = MediaCodec.createDecoderByType(mime)
             codec = decoder
@@ -135,6 +135,25 @@ object AudioDecoder {
             extractor.release()
         }
     }.flowOn(Dispatchers.IO)
+
+    /** Moves [extractor] to just before [fromMs], exactly also in VBR MP3s ([DecodeResume]). */
+    private suspend fun resumeAt(extractor: MediaExtractor, mime: String, fromMs: Long) {
+        if (DecodeResume.seeksExactly(mime)) {
+            extractor.seekTo(fromMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            return
+        }
+        val started = System.currentTimeMillis()
+        val context = currentCoroutineContext()
+        val skipped = DecodeResume.skipTo(fromMs, { extractor.sampleTime }) {
+            context.ensureActive()
+            extractor.advance()
+        }
+        DebugLog.i(
+            "AudioDecoder",
+            "Skipped $skipped frames to ${extractor.sampleTime / 1000} ms (resume at $fromMs ms) " +
+                "in ${System.currentTimeMillis() - started} ms",
+        )
+    }
 
     private fun audioTrack(extractor: MediaExtractor): Pair<Int, MediaFormat>? {
         for (i in 0 until extractor.trackCount) {
