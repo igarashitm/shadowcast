@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -22,6 +25,9 @@ android {
         val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
         versionCode = runNumber ?: 1
         versionName = "0.1.${runNumber ?: 0}"
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     signingConfigs {
@@ -59,6 +65,12 @@ android {
         compose = true
     }
 
+    packaging {
+        // Compress native libraries in the APK (about 160 MB uncompressed with ONNX Runtime and ML Kit
+        // Translation for two ABIs); Android extracts them at install time.
+        jniLibs.useLegacyPackaging = true
+    }
+
     sourceSets {
         // Debug builds bundle the synthetic test podcast (scripts/test-podcast) for on-device benchmarks.
         getByName("debug").assets.directories += "src/test/resources/test-podcast"
@@ -78,6 +90,57 @@ android {
 
 room {
     schemaDirectory("$projectDir/schemas")
+}
+
+/**
+ * Downloads a release file once into Gradle's cache (which CI keeps between runs) and checks its
+ * SHA-256, for dependencies that aren't published to a Maven repository.
+ */
+abstract class FetchVerifiedFile : DefaultTask() {
+    @get:Input abstract val url: Property<String>
+
+    @get:Input abstract val sha256: Property<String>
+
+    @get:OutputFile abstract val output: RegularFileProperty
+
+    @TaskAction
+    fun fetch() {
+        val target = output.get().asFile
+        if (target.exists() && digest(target) == sha256.get()) return
+        target.parentFile.mkdirs()
+        val part = File(target.path + ".part")
+        URI(url.get()).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+        val actual = digest(part)
+        if (actual != sha256.get()) {
+            part.delete()
+            throw GradleException("${url.get()} has SHA-256 $actual, expected ${sha256.get()}")
+        }
+        part.renameTo(target)
+    }
+
+    private fun digest(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                md.update(buffer, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+}
+
+/**
+ * sherpa-onnx (speaker embeddings, #36) is only published as an AAR on its GitHub releases. Updating
+ * it is manual: change the version in the catalog and the hash here.
+ */
+val fetchSherpaOnnx = tasks.register<FetchVerifiedFile>("fetchSherpaOnnx") {
+    val version = libs.versions.sherpaOnnx.get()
+    url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$version/sherpa-onnx-$version.aar"
+    sha256 = "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50"
+    output = File(gradle.gradleUserHomeDir, "caches/shadowcast/sherpa-onnx-$version.aar")
 }
 
 dependencies {
@@ -112,6 +175,7 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(files(fetchSherpaOnnx.flatMap { it.output }))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

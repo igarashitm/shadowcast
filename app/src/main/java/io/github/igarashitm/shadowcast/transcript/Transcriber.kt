@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.transcript
 
 import android.net.Uri
+import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -17,6 +18,7 @@ interface Transcriber {
         audio: Uri,
         resume: ResumePoint = ResumePoint.START,
         names: List<String> = emptyList(),
+        speakers: SpeakerLabeling? = null,
     ): Flow<TranscriptionUpdate>
 }
 
@@ -39,6 +41,12 @@ sealed interface TranscriptionUpdate {
 
     /** Sent after every phrase, even ones that produced no text. */
     data class Progress(val processedMs: Long, val stats: TranscriptionStats) : TranscriptionUpdate
+
+    /** Speaker tracking state after a phrase, to save so a resumed transcription keeps its labels. */
+    data class SpeakerState(val snapshot: String) : TranscriptionUpdate
+
+    /** At the end: speaker labels to merge or renumber in the saved transcript (old → new). */
+    data class SpeakerRelabel(val mapping: Map<String, String>) : TranscriptionUpdate
 
     data object Finished : TranscriptionUpdate
 }

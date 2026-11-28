@@ -69,11 +69,20 @@ fun ShadowcastApp(
                 showSettings -> {
                     BackHandler { showSettings = false }
                     val exportMessage by podcastsVm.exportMessage.collectAsStateWithLifecycle()
+                    val defaultSpeakerModel by settingsVm.defaultSpeakerModel.collectAsStateWithLifecycle()
+                    val customSpeakerModel by settingsVm.customSpeakerModel.collectAsStateWithLifecycle()
                     SettingsScreen(
                         settings = settings,
                         onChange = settingsVm::update,
                         exportMessage = exportMessage,
                         onExportOpml = podcastsVm::exportOpml,
+                        speakerModels = SpeakerModelsState(
+                            default = defaultSpeakerModel,
+                            custom = customSpeakerModel,
+                            onDownload = settingsVm::downloadSpeakerModel,
+                            onImport = settingsVm::importSpeakerModel,
+                            onRemoveCustom = settingsVm::removeCustomSpeakerModel,
+                        ),
                         onBack = { showSettings = false },
                     )
                 }

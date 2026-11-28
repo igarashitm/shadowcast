@@ -17,6 +17,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -32,6 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.settings.Settings
+import io.github.igarashitm.shadowcast.speaker.ModelChoice
+import io.github.igarashitm.shadowcast.speaker.ModelState
+import io.github.igarashitm.shadowcast.speaker.SpeakerModels
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,8 +44,12 @@ fun SettingsScreen(
     onChange: ((Settings) -> Settings) -> Unit,
     exportMessage: String?,
     onExportOpml: (Uri) -> Unit,
+    speakerModels: SpeakerModelsState,
     onBack: () -> Unit,
 ) {
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(speakerModels.onImport)
+    }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
         uri?.let(onExportOpml)
     }
@@ -87,6 +95,42 @@ fun SettingsScreen(
             Text(
                 "Gemini Nano explains in English; other languages are translated on your device. Each " +
                     "language's translation model (about 30 MB) is downloaded from Google the first time.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            HorizontalDivider()
+            SectionTitle("Speaker labels")
+            SwitchRow(
+                title = "Label speakers in on-device transcripts",
+                subtitle = "Tells voices apart (Speaker 1, Speaker 2…; tap a name to rename) with a speaker model " +
+                    "that runs on your device. Applies to new transcriptions; Re-transcribe redoes an episode.",
+                checked = settings.speakerLabels,
+                onChange = { on -> onChange { it.copy(speakerLabels = on) } },
+            )
+            ModelRow(
+                title = "Default model",
+                detail = SpeakerModels.DEFAULT.name + " · about 27 MB, downloaded from GitHub (sherpa-onnx)",
+                selected = settings.speakerModel == ModelChoice.Default,
+                state = speakerModels.default,
+                onSelect = { onChange { it.copy(speakerModel = ModelChoice.Default) } },
+                action = "Download" to speakerModels.onDownload,
+            )
+            ModelRow(
+                title = "Your own model file",
+                detail = "A sherpa-onnx speaker embedding model (.onnx) you downloaded yourself, e.g. one licensed " +
+                    "for personal use only. It is copied into the app and never leaves your device.",
+                selected = settings.speakerModel == ModelChoice.Custom,
+                state = speakerModels.custom,
+                onSelect = { onChange { it.copy(speakerModel = ModelChoice.Custom) } },
+                action = if (speakerModels.custom is ModelState.Ready) {
+                    "Remove" to speakerModels.onRemoveCustom
+                } else {
+                    "Choose file…" to { modelPicker.launch(arrayOf("*/*")) }
+                },
+            )
+            Text(
+                SpeakerModels.DEFAULT.attribution,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -163,6 +207,58 @@ fun SettingsScreen(
                 )
             }
         }
+    }
+}
+
+/** Speaker model status and actions, from `SettingsViewModel`. */
+class SpeakerModelsState(
+    val default: ModelState,
+    val custom: ModelState,
+    val onDownload: () -> Unit,
+    val onImport: (Uri) -> Unit,
+    val onRemoveCustom: () -> Unit,
+)
+
+@Composable
+private fun ModelRow(
+    title: String,
+    detail: String,
+    selected: Boolean,
+    state: ModelState,
+    onSelect: () -> Unit,
+    action: Pair<String, () -> Unit>,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val (status, isError) = when (state) {
+                ModelState.Missing -> "Not on this device" to false
+
+                is ModelState.Downloading -> {
+                    val total = state.total
+                    (if (total != null && total > 0) "Downloading ${100 * state.bytes / total}%" else "Copying…") to
+                        false
+                }
+
+                is ModelState.Ready -> "Ready" to false
+
+                is ModelState.Failed -> state.message to true
+            }
+            Text(
+                status,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            )
+        }
+        val (label, run) = action
+        val busy = state is ModelState.Downloading
+        val showAction = state !is ModelState.Ready || label == "Remove"
+        if (showAction) TextButton(onClick = run, enabled = !busy) { Text(label) }
     }
 }
 

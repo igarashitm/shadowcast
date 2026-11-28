@@ -19,6 +19,8 @@ import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
 import io.github.igarashitm.shadowcast.audio.Wav
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
+import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
+import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -46,7 +48,12 @@ class MlKitTranscriber(
     private val useGeminiNano: () -> Boolean = { true },
 ) : Transcriber {
 
-    override fun transcribe(audio: Uri, resume: ResumePoint, names: List<String>): Flow<TranscriptionUpdate> = flow {
+    override fun transcribe(
+        audio: Uri,
+        resume: ResumePoint,
+        names: List<String>,
+        speakers: SpeakerLabeling?,
+    ): Flow<TranscriptionUpdate> = flow {
         DebugLog.i(TAG, "Transcribe $audio from ${resume.fromMs} ms (segment ${resume.nextSegmentIndex})")
         val (client, mode) = openRecognizer()
         val recognizer = Recognizer(client, mode)
@@ -59,11 +66,28 @@ class MlKitTranscriber(
             val segmenter = PhraseSegmenter(startMs = resume.fromMs)
             val corrector = NameCorrector(names).takeIf { !it.isEmpty }
             if (corrector != null) DebugLog.i(TAG, "Watching for ${names.size} names from the episode's metadata")
-            val phrases = PhraseTranscriber(recognizer, gate, resume, Logger.debugLog(TAG), corrector = corrector)
+            val phrases = PhraseTranscriber(
+                recognizer,
+                gate,
+                resume,
+                Logger.debugLog(TAG),
+                corrector = corrector,
+                speakers = speakers,
+            )
             AudioDecoder.decode(context, audio, resume.fromMs).collect { pcm ->
-                for (phrase in segmenter.feed(pcm)) emitPhrase(phrases, phrase)
+                for (phrase in segmenter.feed(pcm)) emitPhrase(phrases, phrase, speakers)
             }
-            for (phrase in segmenter.flush()) emitPhrase(phrases, phrase)
+            for (phrase in segmenter.flush()) emitPhrase(phrases, phrase, speakers)
+            speakers?.tracker?.cleanup()?.takeIf { it.isNotEmpty() }?.let { merged ->
+                DebugLog.i(TAG, "Speakers merged or renumbered: $merged")
+                emit(
+                    TranscriptionUpdate.SpeakerRelabel(
+                        merged.entries.associate { (from, to) ->
+                            SpeakerTracker.label(from) to SpeakerTracker.label(to)
+                        },
+                    ),
+                )
+            }
             val stats = phrases.stats
             DebugLog.i(TAG, "Finished: ${stats.phrases} phrases, ${stats.empty} empty, ${stats.errors} errors")
             emit(TranscriptionUpdate.Finished)
@@ -72,10 +96,15 @@ class MlKitTranscriber(
         }
     }.flowOn(Dispatchers.Default)
 
-    private suspend fun FlowCollector<TranscriptionUpdate>.emitPhrase(phrases: PhraseTranscriber, phrase: Phrase) {
+    private suspend fun FlowCollector<TranscriptionUpdate>.emitPhrase(
+        phrases: PhraseTranscriber,
+        phrase: Phrase,
+        speakers: SpeakerLabeling?,
+    ) {
         for (segment in phrases.transcribe(phrase)) {
             emit(TranscriptionUpdate.Segment(segment, processedMs = phrase.endMs))
         }
+        speakers?.let { emit(TranscriptionUpdate.SpeakerState(it.tracker.snapshot())) }
         // Report progress for every phrase, including empty or failed ones, so problems are visible.
         emit(TranscriptionUpdate.Progress(processedMs = phrase.endMs, stats = phrases.stats))
     }

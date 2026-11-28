@@ -23,6 +23,7 @@ component_management:
         - app/src/main/java/io/github/igarashitm/shadowcast/lookup/**
         - app/src/main/java/io/github/igarashitm/shadowcast/ai/**
         - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/**
+        - app/src/main/java/io/github/igarashitm/shadowcast/speaker/**
         - "!app/src/main/java/io/github/igarashitm/shadowcast/audio/AudioDecoder.kt"
         - "!app/src/main/java/io/github/igarashitm/shadowcast/transcript/MlKitTranscriber.kt"
         - "!app/src/main/java/io/github/igarashitm/shadowcast/data/EpisodeStore.kt"
@@ -34,6 +35,7 @@ component_management:
         - "!app/src/main/java/io/github/igarashitm/shadowcast/download/DownloadWorker.kt"
         - "!app/src/main/java/io/github/igarashitm/shadowcast/lookup/GeminiNano.kt"
         - "!app/src/main/java/io/github/igarashitm/shadowcast/lookup/MlKitTranslator.kt"
+        - "!app/src/main/java/io/github/igarashitm/shadowcast/speaker/SherpaSpeakerEmbedder.kt"
         - "!app/src/main/java/io/github/igarashitm/shadowcast/ai/ModelDownload.kt"
       statuses:
         - type: patch
@@ -54,6 +56,7 @@ component_management:
         - app/src/main/java/io/github/igarashitm/shadowcast/download/DownloadWorker.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/lookup/GeminiNano.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/lookup/MlKitTranslator.kt
+        - app/src/main/java/io/github/igarashitm/shadowcast/speaker/SherpaSpeakerEmbedder.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/debug/**
         - app/src/main/java/io/github/igarashitm/shadowcast/ai/ModelDownload.kt
       statuses:

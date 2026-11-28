@@ -4,6 +4,8 @@ import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.audio.splitAtQuietest
 import io.github.igarashitm.shadowcast.debug.Logger
+import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
+import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 import kotlinx.coroutines.delay
 
 /** Recognizes one phrase at a time; implemented by the speech engine (see [MlKitTranscriber]). */
@@ -53,6 +55,7 @@ class PhraseTranscriber(
     private val log: Logger,
     private val clock: () -> Long = System::currentTimeMillis,
     private val corrector: NameCorrector? = null,
+    private val speakers: SpeakerLabeling? = null,
 ) {
     private var segments = resume.nextSegmentIndex
     private var words = resume.nextWordIndex
@@ -68,8 +71,28 @@ class PhraseTranscriber(
     /** Recognizes [phrase] and returns its segments: usually one, more when it had to be split. */
     suspend fun transcribe(phrase: Phrase): List<TranscriptSegment> =
         recognizeSplittingSparse(phrase, depth = 0, label = "").map { (part, result) ->
-            corrected(segment(part, result))
+            labelled(part, corrected(segment(part, result)))
         }
+
+    /** Gives [segment] the speaker of its audio, when speaker labels are on (see [SpeakerTracker]). */
+    private fun labelled(phrase: Phrase, segment: TranscriptSegment): TranscriptSegment {
+        val labeling = speakers ?: return segment
+        if (segment.words.isEmpty()) return segment
+        val started = clock()
+        val embedding = try {
+            labeling.embedder.embed(phrase.samples)
+        } catch (e: Exception) {
+            log.w("Speaker embedding failed for phrase at ${phrase.startMs} ms", e)
+            null
+        }
+        val assignment = labeling.tracker.assign(embedding, phrase.endMs - phrase.startMs)
+        log.i(
+            "  speaker ${assignment.speaker ?: "-"} of ${labeling.tracker.count}" +
+                (assignment.similarity?.let { " (similarity %.2f)".format(it) } ?: "") +
+                " in ${clock() - started} ms",
+        )
+        return assignment.speaker?.let { segment.copy(speaker = SpeakerTracker.label(it)) } ?: segment
+    }
 
     private fun corrected(segment: TranscriptSegment): TranscriptSegment {
         val (fixed, changes) = corrector?.correct(segment) ?: return segment

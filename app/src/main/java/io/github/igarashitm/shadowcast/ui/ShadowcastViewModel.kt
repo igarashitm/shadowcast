@@ -31,6 +31,9 @@ import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupUpdate
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
+import io.github.igarashitm.shadowcast.speaker.SherpaSpeakerEmbedder
+import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
+import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
 import io.github.igarashitm.shadowcast.transcript.NameCorrector
 import io.github.igarashitm.shadowcast.transcript.PhraseNavigation
@@ -43,6 +46,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.TranslationPlan
 import io.github.igarashitm.shadowcast.transcript.WordSelection
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
+import io.github.igarashitm.shadowcast.transcript.relabelSpeakers
 import io.github.igarashitm.shadowcast.transcript.renameSpeaker
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -160,6 +164,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private val translator = app.container.translator
+    private val speakerModels = app.container.speakerModels
+
+    /** Speaker renames in the open episode (label from the tracker → name), for phrases still to come. */
+    private val speakerRenames = HashMap<String, String>()
     private var translationJob: Job? = null
 
     /** What the open lookup asked, to ask again in another language. */
@@ -407,6 +415,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         transcription?.cancel()
         lookupJob?.cancel()
         wordSelection = null
+        speakerRenames.clear()
 
         val startMs = PlayedRules.startPosition(
             episode.positionMs,
@@ -533,8 +542,29 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
             TranscriptionUpdate.Finished -> store.update(id) { it.copy(transcriptComplete = true) }
 
+            is TranscriptionUpdate.SpeakerState -> store.saveSpeakerState(id, update.snapshot)
+
+            is TranscriptionUpdate.SpeakerRelabel ->
+                store.replaceTranscript(id, relabelSpeakers(store.loadTranscript(id), update.mapping))
+
             TranscriptionUpdate.DownloadingModel, is TranscriptionUpdate.Progress -> Unit
         }
+    }
+
+    /**
+     * Applies the user's speaker renames to an update from a running transcription, so phrases
+     * labelled after a rename get the new name too.
+     */
+    private fun renamed(update: TranscriptionUpdate): TranscriptionUpdate = when {
+        speakerRenames.isEmpty() -> update
+
+        update is TranscriptionUpdate.Segment -> update.segment.speaker?.let { speakerRenames[it] }
+            ?.let { update.copy(segment = update.segment.copy(speaker = it)) } ?: update
+
+        update is TranscriptionUpdate.SpeakerRelabel ->
+            update.copy(mapping = update.mapping.mapValues { (_, label) -> speakerRenames[label] ?: label })
+
+        else -> update
     }
 
     /** Proper nouns from the episode's and its podcast's metadata (see [NameCorrector]). */
@@ -549,6 +579,32 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 FeedText.plain(podcast?.description),
             ),
         )
+    }
+
+    /**
+     * Speaker labelling for a transcription of [episode] when it's turned on and its model is on the
+     * device, continuing the speakers found before for a resumed transcription. The caller closes
+     * the embedder.
+     */
+    private suspend fun speakerLabeling(episode: Episode): SpeakerLabeling? {
+        val current = settings.current
+        if (!current.speakerLabels) return null
+        val model = speakerModels.file(current.speakerModel) ?: run {
+            DebugLog.w("Speakers", "Speaker labels are on but the model isn't on the device; see Settings")
+            return null
+        }
+        return try {
+            val embedder = withContext(Dispatchers.Default) { SherpaSpeakerEmbedder(model) }
+            val tracker = SpeakerTracker()
+            store.loadSpeakerState(episode.id)?.let { tracker.restore(it) }
+            DebugLog.i("Speakers", "Labelling speakers with ${model.name} (${tracker.count} known so far)")
+            SpeakerLabeling(embedder, tracker)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugLog.w("Speakers", "Couldn't load the speaker model ${model.name}", e)
+            null
+        }
     }
 
     private val hasMicPermission: Boolean
@@ -604,7 +660,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val resume = resumeAfter(segments)
         DebugLog.i("Transcription", "Transcribing \"${episode.title}\" ahead from ${resume.fromMs} ms")
         try {
-            transcriber.transcribe(audio, resume, namesFor(episode)).collect { persist(episode.id, it) }
+            val speakers = speakerLabeling(episode)
+            try {
+                transcriber.transcribe(audio, resume, namesFor(episode), speakers).collect { persist(episode.id, it) }
+            } finally {
+                speakers?.embedder?.close()
+            }
             DebugLog.i("Transcription", "Transcribed \"${episode.title}\" ahead of playback")
         } catch (e: CancellationException) {
             DebugLog.i("Transcription", "Paused transcribing \"${episode.title}\" ahead")
@@ -644,8 +705,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         transcription = viewModelScope.launch {
             var totalMs = episode.durationMs
             var engine = ""
+            val speakers = speakerLabeling(episode)
             try {
-                transcriber.transcribe(audio, resume, namesFor(episode)).collect { update ->
+                transcriber.transcribe(audio, resume, namesFor(episode), speakers).collect { raw ->
+                    val update = renamed(raw)
                     persist(episode.id, update)
                     when (update) {
                         TranscriptionUpdate.DownloadingModel ->
@@ -683,6 +746,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         }
 
                         TranscriptionUpdate.Finished -> _state.update { it.copy(status = TranscriptStatus.Done) }
+
+                        is TranscriptionUpdate.SpeakerRelabel -> _state.update {
+                            it.copy(segments = relabelSpeakers(it.segments, update.mapping))
+                        }
+
+                        is TranscriptionUpdate.SpeakerState -> Unit
                     }
                 }
             } catch (e: CancellationException) {
@@ -690,6 +759,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 DebugLog.e("Transcription", "Failed", e)
                 _state.update { it.copy(status = TranscriptStatus.Failed(e.message ?: e.javaClass.simpleName)) }
+            } finally {
+                speakers?.embedder?.close()
             }
         }
     }
@@ -894,6 +965,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             translationJob?.cancelAndJoin()
             store.replaceTranscript(episode.id, emptyList())
             store.deleteTranslations(episode.id)
+            store.deleteSpeakerState(episode.id)
             store.update(episode.id) {
                 it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null)
             }
@@ -955,6 +1027,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val episode = _state.value.episode ?: return
         val renamed = renameSpeaker(_state.value.segments, from, to)
         if (renamed == _state.value.segments) return
+        val name = to.trim()
+        for ((label, current) in speakerRenames.entries) if (current == from) speakerRenames[label] = name
+        if (from !in speakerRenames.values) speakerRenames[from] = name
         _state.update { it.copy(segments = renamed) }
         viewModelScope.launch {
             store.replaceTranscript(episode.id, renamed)

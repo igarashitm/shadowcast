@@ -26,6 +26,17 @@ fun startsSpeakerTurn(segments: List<TranscriptSegment>, index: Int): Boolean {
     return speaker != segments.getOrNull(index - 1)?.speaker
 }
 
+/** [segments] with speakers renamed by [mapping] (old label → new), all at once. */
+fun relabelSpeakers(segments: List<TranscriptSegment>, mapping: Map<String, String>): List<TranscriptSegment> =
+    if (mapping.isEmpty()) {
+        segments
+    } else {
+        segments.map { s ->
+            s.speaker?.let { mapping[it] }?.let { s.copy(speaker = it) }
+                ?: s
+        }
+    }
+
 /** [segments] with every [from] speaker renamed to [to] (blank names are ignored). */
 fun renameSpeaker(segments: List<TranscriptSegment>, from: String, to: String): List<TranscriptSegment> {
     val name = to.trim()

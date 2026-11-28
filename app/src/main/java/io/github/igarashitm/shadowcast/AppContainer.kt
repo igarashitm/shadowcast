@@ -22,7 +22,10 @@ import io.github.igarashitm.shadowcast.lookup.Translator
 import io.github.igarashitm.shadowcast.net.Http
 import io.github.igarashitm.shadowcast.playback.NowPlaying
 import io.github.igarashitm.shadowcast.settings.AppSettings
+import io.github.igarashitm.shadowcast.speaker.SherpaSpeakerEmbedder
+import io.github.igarashitm.shadowcast.speaker.SpeakerModelStore
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscripts
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -51,6 +54,9 @@ class AppContainer(app: Application) {
     val publisherTranscripts: PublisherTranscripts by lazy { PublisherTranscripts(http) }
     val chapters: Chapters by lazy { Chapters(http) }
     val podcastSearch: PodcastSearch by lazy { PodcastSearch(http) }
+    val speakerModels: SpeakerModelStore by lazy {
+        SpeakerModelStore(File(app.filesDir, "models/speaker"), downloader, SherpaSpeakerEmbedder::validate)
+    }
     val translator: Translator by lazy { MlKitTranslator() }
     val sync: LibrarySync by lazy { LibrarySync(database, podcasts, downloads, settings) }
 }

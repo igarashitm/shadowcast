@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.settings
 
 import android.content.Context
 import androidx.core.content.edit
+import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,9 @@ data class Settings(
     val lookupAnswerDirectly: Boolean = false,
     /** Language the player translates transcripts into, or empty for none. */
     val transcriptTranslation: String = "",
+    /** Label speakers in on-device transcripts (#36); needs a speaker model on the device. */
+    val speakerLabels: Boolean = false,
+    val speakerModel: ModelChoice = ModelChoice.Default,
 ) {
     companion object {
         val REFRESH_HOURS = listOf(1, 3, 6, 12, 24)
@@ -62,6 +66,8 @@ class AppSettings(context: Context) {
             putString(KEY_LOOKUP_LANGUAGE, next.lookupLanguage)
             putBoolean(KEY_LOOKUP_DIRECT, next.lookupAnswerDirectly)
             putString(KEY_TRANSCRIPT_TRANSLATION, next.transcriptTranslation)
+            putBoolean(KEY_SPEAKER_LABELS, next.speakerLabels)
+            putString(KEY_SPEAKER_MODEL, next.speakerModel.name)
         }
         _settings.value = next
     }
@@ -81,6 +87,9 @@ class AppSettings(context: Context) {
             lookupLanguage = prefs.getString(KEY_LOOKUP_LANGUAGE, null) ?: defaults.lookupLanguage,
             lookupAnswerDirectly = prefs.getBoolean(KEY_LOOKUP_DIRECT, defaults.lookupAnswerDirectly),
             transcriptTranslation = prefs.getString(KEY_TRANSCRIPT_TRANSLATION, null) ?: defaults.transcriptTranslation,
+            speakerLabels = prefs.getBoolean(KEY_SPEAKER_LABELS, defaults.speakerLabels),
+            speakerModel = prefs.getString(KEY_SPEAKER_MODEL, null)
+                ?.let { name -> ModelChoice.entries.firstOrNull { it.name == name } } ?: defaults.speakerModel,
         )
     }
 
@@ -97,5 +106,7 @@ class AppSettings(context: Context) {
         const val KEY_LOOKUP_LANGUAGE = "lookupLanguage"
         const val KEY_LOOKUP_DIRECT = "lookupAnswerDirectly"
         const val KEY_TRANSCRIPT_TRANSLATION = "transcriptTranslation"
+        const val KEY_SPEAKER_LABELS = "speakerLabels"
+        const val KEY_SPEAKER_MODEL = "speakerModel"
     }
 }

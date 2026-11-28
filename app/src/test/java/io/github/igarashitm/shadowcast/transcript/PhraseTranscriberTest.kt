@@ -3,6 +3,9 @@ package io.github.igarashitm.shadowcast.transcript
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.debug.RecordingLogger
+import io.github.igarashitm.shadowcast.speaker.SpeakerEmbedder
+import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
+import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -192,5 +195,23 @@ class PhraseTranscriberTest {
         assertEquals(1, segments.size)
         assertEquals(listOf("la", "la"), segments.single().words.map { it.text })
         assertTrue(log.lines.any { it.endsWith("using whole") })
+    }
+
+    private class FakeEmbedder : SpeakerEmbedder {
+        override fun embed(samples: ShortArray): FloatArray? = if (samples.isEmpty()) null else floatArrayOf(1f, 0f)
+
+        override fun close() = Unit
+    }
+
+    @Test
+    fun labelsSpeakersWhenAsked() = runTest {
+        val labeling = SpeakerLabeling(FakeEmbedder(), SpeakerTracker())
+        val recognizer = FakeRecognizer { text("Hello and welcome back everyone") }
+        val phrases =
+            PhraseTranscriber(recognizer, ModelGate(), ResumePoint.START, log, clock = { 0L }, speakers = labeling)
+
+        assertEquals("Speaker 1", phrases.transcribe(phrase(0, 2_000)).single().speaker)
+        assertEquals("Speaker 1", phrases.transcribe(phrase(2_000, 4_000)).single().speaker)
+        assertTrue(log.lines.any { it.startsWith("I   speaker 1 of 1") })
     }
 }

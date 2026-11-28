@@ -32,6 +32,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     private val transcriptDir = File(root, "transcripts").apply { mkdirs() }
     private val artworkDir = File(root, "artwork").apply { mkdirs() }
     private val translationDir = File(root, "translations").apply { mkdirs() }
+    private val speakerDir = File(root, "speakers").apply { mkdirs() }
     private val dao = db.episodes()
     private val lock = Mutex()
     private var imported = false
@@ -158,7 +159,21 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     suspend fun deleteTranscript(id: String) = withContext(Dispatchers.IO) {
         transcriptFile(id).delete()
         deleteTranslationFiles(id)
+        speakerFile(id).delete()
     }
+
+    /** Speaker tracking state of [id]'s on-device transcript (see `SpeakerTracker.snapshot`). */
+    suspend fun loadSpeakerState(id: String): String? = withContext(Dispatchers.IO) {
+        speakerFile(id).takeIf { it.exists() }?.readText()
+    }
+
+    suspend fun saveSpeakerState(id: String, snapshot: String) = withContext(Dispatchers.IO) {
+        speakerFile(id).writeText(snapshot)
+    }
+
+    suspend fun deleteSpeakerState(id: String) = withContext(Dispatchers.IO) { speakerFile(id).delete() }
+
+    private fun speakerFile(id: String) = File(speakerDir, "$id.json")
 
     /** Saved translations of [id]'s transcript into [language], by segment index. */
     suspend fun loadTranslations(id: String, language: String): Map<Int, String> = withContext(Dispatchers.IO) {

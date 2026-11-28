@@ -12,7 +12,9 @@ spoken, lets the user tap a word to jump there, and explains selected words/idio
 - Language: Kotlin, Jetpack Compose (Material 3), Media3 ExoPlayer, coroutines/Flow
 - `minSdk` 31 (Basic speech recognition needs Android 12+), `targetSdk`/`compileSdk` 36
 - Single module `:app`, package `io.github.igarashitm.shadowcast`
-- Dependencies and versions live only in `gradle/libs.versions.toml`
+- Dependencies and versions live only in `gradle/libs.versions.toml`. Exception: sherpa-onnx (speaker
+  labels) has no Maven artifact; `app/build.gradle.kts` fetches its release AAR with a pinned SHA-256
+  (`fetchSherpaOnnx`), so updating it means changing the catalog version and the hash by hand
 
 ## Commands
 
@@ -80,7 +82,7 @@ debug key, not a release key, but it still stays out of the repository.
 
 ### Tests
 - Add or update unit tests for any change to pure logic. Tests must not need a device.
-- Keep patch coverage of the logic packages (`audio`, `transcript`, `data`, `feed`, `download`, `net`,
+- Keep patch coverage of the logic packages (`audio`, `transcript`, `data`, `feed`, `download`, `net`, `speaker`,
   `lookup`, `ai`, `benchmark`) at 80% or more; Codecov checks it on PRs. UI coverage is informational.
   Android/ML Kit glue inside those packages is listed as the `platform` component in
   `codecov.yml` (informational too); add new glue files there, and keep glue thin.

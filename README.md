@@ -19,6 +19,7 @@ Planned work is on the [Shadowcast board](https://github.com/users/igarashitm/pr
 - **Background transcription** with [ML Kit GenAI Speech Recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android): Gemini Nano ("Advanced") where AICore supports it, the classic on-device model ("Basic") on other Android 12+ devices. Saved as it goes, and resumed if interrupted. While the app is open and idle, the next two downloaded Up Next episodes are transcribed ahead, so their transcripts are usually ready when they start.
 - **Publisher transcripts**: when a feed links a timed transcript ([`podcast:transcript`](https://podcasting2.org/docs/podcast-namespace/tags/transcript) as WebVTT, SRT or JSON), it is used instead of on-device transcription: names spelled right and real timings, with no waiting. *Transcribe on device instead* in the player menu redoes it with ML Kit.
 - **Read-along**: the word being spoken is highlighted and the transcript follows playback. Tap any word to jump there.
+- **Speaker labels**: turn on *Speaker labels* in Settings and on-device transcripts mark who is speaking (Speaker 1, Speaker 2…; tap a name to rename it), from a voice model that runs on the device ([sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)). The default model is downloaded once; you can also pick a model file you downloaded yourself, for example one licensed for personal use only. Publisher transcripts use the names they contain.
 - **Transcript translation**: *Translate…* in the player menu puts an on-device translation (ML Kit Translation) under every phrase, starting from where you are listening and keeping up with a transcription in progress. Saved per episode and language; works offline once the language model is downloaded, and without Gemini Nano.
 - **Shadowing controls**: a seek bar, previous/next phrase, loop the current phrase, -3s, 0.75x / 0.85x / 1.0x.
 - **Background playback**: keeps playing with the screen off, with the media notification, lock screen and headset controls; previous/next there also move phrase by phrase. Pauses when headphones disconnect.
@@ -59,6 +60,7 @@ each is a direct request to the podcast publisher's or directory's own servers:
 | Chapters ([#26](https://github.com/igarashitm/shadowcast/issues/26)) | The `podcast:chapters` URL in the feed | A plain HTTP GET for the JSON file | In use: when an episode page whose feed lists chapters is opened |
 | Artwork ([#20](https://github.com/igarashitm/shadowcast/issues/20)) | The image URLs in the feed | A plain HTTP GET for the image (cached on disk) | In use |
 | Translation models ([#32](https://github.com/igarashitm/shadowcast/issues/32), [#33](https://github.com/igarashitm/shadowcast/issues/33)) | Google's ML Kit model servers, through ML Kit Translation | A download request for the language's model (about 30 MB); the text you translate never leaves the device | In use: the first lookup or translation in a language other than English |
+| Speaker model ([#36](https://github.com/igarashitm/shadowcast/issues/36)) | The [sherpa-onnx release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) on GitHub | A plain HTTP GET for the model file (about 27 MB), checked against a pinned SHA-256 | In use: once, when speaker labels are turned on with the default model. A model file you pick yourself is copied from your device and never sent anywhere |
 | Podcast search ([#24](https://github.com/igarashitm/shadowcast/issues/24)) | [Apple Podcasts Search API](https://performance-partners.apple.com/search-api) (`itunes.apple.com`) | Only the text you type in the search box (no country, language or device details) | In use: when you search in *Add podcast* |
 
 Episode audio is requested from the enclosure URL exactly as the feed publishes it, following any
@@ -90,6 +92,10 @@ Requirements: JDK 17 and the Android SDK (Android Studio installs both). Minimum
 Or open the folder in [Android Studio](https://developer.android.com/studio) and press Run.
 
 Every push to `main` is built by GitHub Actions and published as the `latest-debug` pre-release, so the newest debug APK is always at the same link: [shadowcast-debug.apk](https://github.com/igarashitm/shadowcast/releases/download/latest-debug/shadowcast-debug.apk). It's signed with a stable debug key, so it installs as an update over the previous build. Each run (including pull requests) also attaches its own `shadowcast-0.1.<run>-debug.apk` under **Actions → Build → Artifacts** for 14 days. While the repository is private, both need a GitHub login.
+
+The build downloads the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) Android library (Apache-2.0) from its GitHub release once, checks its SHA-256, and keeps it in Gradle's cache, since it isn't published to a Maven repository. The APK includes arm64-v8a and x86_64 native libraries (phones, Intel Chromebooks and the usual emulator).
+
+Third-party models: the default speaker model is WeSpeaker ResNet34-LM, trained on VoxCeleb (CC BY 4.0), as converted by sherpa-onnx.
 
 Unit test coverage (JaCoCo) is tracked on [Codecov](https://app.codecov.io/gh/igarashitm/shadowcast); the HTML report of each run is under its **coverage** artifact.
 

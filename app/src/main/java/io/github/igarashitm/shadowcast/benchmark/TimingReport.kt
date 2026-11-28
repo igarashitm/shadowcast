@@ -18,6 +18,8 @@ object TimingReport {
         val onsetErrorMs: Long?,
         val wordsTranscribed: Int,
         val wordsExpected: Int,
+        /** The transcript's speaker label for most of the sentence's words, if any. */
+        val speaker: String? = null,
     )
 
     data class Result(
@@ -30,6 +32,19 @@ object TimingReport {
         val medianAbsErrorMs: Long?
             get() = errors.map(::abs).sorted().let { if (it.isEmpty()) null else it[it.size / 2] }
         val maxAbsErrorMs: Long? get() = errors.maxOfOrNull(::abs)
+
+        /**
+         * Share of sentences whose speaker label matches the true speaker, after mapping each label to
+         * the true speaker it is most often given to. Null when the transcript has no speakers.
+         */
+        val speakerAccuracy: Double? get() {
+            val labelled = sentences.filter { it.speaker != null }
+            if (labelled.isEmpty()) return null
+            val mapping = labelled.groupBy { it.speaker }.mapValues { (_, group) ->
+                group.groupingBy { it.sentence.speaker }.eachCount().maxBy { it.value }.key
+            }
+            return labelled.count { mapping[it.speaker] == it.sentence.speaker }.toDouble() / sentences.size
+        }
 
         val wordCoverage: Double get() {
             val expected = sentences.sumOf { it.wordsExpected }
@@ -56,10 +71,12 @@ object TimingReport {
             append("Median |onset error| ${medianAbsErrorMs ?: "-"} ms, max ${maxAbsErrorMs ?: "-"} ms, ")
             append("missed $missed, words in music-only sections $wordsInMusic, ")
             append("word coverage %.0f%%".format(wordCoverage * 100))
+            speakerAccuracy?.let { append(", speakers right %.0f%%".format(it * 100)) }
         }
     }
 
     fun compute(truth: GroundTruth, segments: List<TranscriptSegment>): Result {
+        val speakerOf = segments.flatMap { s -> s.words.map { it.index to s.speaker } }.toMap()
         val words = segments.flatMap { it.words }.sortedBy { it.startMs }
         val sentences = truth.sentences.sortedBy { it.startMs }
         val results = sentences.mapIndexed { i, sentence ->
@@ -70,6 +87,8 @@ object TimingReport {
                 onsetErrorMs = inSentence.firstOrNull()?.let { it.startMs - sentence.startMs },
                 wordsTranscribed = inSentence.size,
                 wordsExpected = WordTimingEstimator.tokenize(sentence.text).size,
+                speaker = inSentence.mapNotNull { speakerOf[it.index] }.groupingBy { it }.eachCount()
+                    .maxByOrNull { it.value }?.key,
             )
         }
         // Music overlapping speech (a bed) is expected to contain words; only count music-only sections.

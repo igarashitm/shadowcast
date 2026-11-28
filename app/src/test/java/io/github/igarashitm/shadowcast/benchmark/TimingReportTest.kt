@@ -58,4 +58,19 @@ class TimingReportTest {
         assertEquals(2_000L, result.maxAbsErrorMs)
         assertTrue(result.format().contains("missed 1"))
     }
+
+    @Test
+    fun scoresSpeakerLabelsAgainstTheTruth() {
+        val segments = listOf(
+            segment(0, "Welcome" to 6_000, "back" to 6_400).copy(speaker = "Speaker 1"),
+            segment(1, "Thanks" to 10_000, "for" to 10_300).copy(speaker = "Speaker 2"),
+            segment(2, "Let's" to 13_000).copy(speaker = "Speaker 2"),
+        )
+        val result = TimingReport.compute(truth, segments)
+
+        assertEquals(listOf("Speaker 1", "Speaker 2", "Speaker 2"), result.sentences.map { it.speaker })
+        assertEquals(2.0 / 3, checkNotNull(result.speakerAccuracy), 1e-9)
+        assertTrue(result.format().endsWith("speakers right 67%"))
+        assertNull(TimingReport.compute(truth, segments.map { it.copy(speaker = null) }).speakerAccuracy)
+    }
 }
