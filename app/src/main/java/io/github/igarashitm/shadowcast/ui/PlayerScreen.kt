@@ -89,6 +89,7 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.TextApp
 import io.github.igarashitm.shadowcast.lookup.TextApps
+import io.github.igarashitm.shadowcast.transcript.AdSpan
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
@@ -241,6 +242,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 onSelectionDrag = vm::dragSelection,
                 translations = state.translation?.texts.orEmpty(),
                 onRenameSpeaker = vm::renameSpeaker,
+                adsBefore = state.adsBefore,
             )
         }
     }
@@ -299,6 +301,37 @@ private fun DebugPanel() {
     }
 }
 
+/** How the publisher transcript lines up with this download's audio (#56). */
+@Composable
+private fun SyncNote(sync: SyncState?, onRequestPermission: () -> Unit) {
+    val style = MaterialTheme.typography.labelSmall
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    when (sync) {
+        null -> Unit
+
+        SyncState.Syncing -> Text("Syncing with audio…", style = style, color = muted)
+
+        SyncState.NeedsPermission -> {
+            Text(
+                "To sync this transcript with the audio, Android's speech recognizer needs the microphone " +
+                    "permission, even for audio files. Shadowcast only reads the file; it never records you.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Button(onClick = onRequestPermission, modifier = Modifier.padding(top = 6.dp)) { Text("Allow") }
+        }
+
+        is SyncState.Synced -> if (sync.ads > 0) {
+            Text(
+                "Synced with the audio; ${sync.ads} inserted ${if (sync.ads == 1) "ad" else "ads"} marked",
+                style = style,
+                color = muted,
+            )
+        }
+
+        is SyncState.Failed -> Text(sync.message, style = style, color = MaterialTheme.colorScheme.error)
+    }
+}
+
 @Composable
 private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRetry: () -> Unit) {
     val style = MaterialTheme.typography.bodySmall
@@ -329,12 +362,15 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
         when (val status = state.status) {
             TranscriptStatus.Idle -> Unit
 
-            TranscriptStatus.Done -> state.episode?.transcriptEngine?.let {
-                Text(
-                    "Transcript: $it",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            TranscriptStatus.Done -> {
+                state.episode?.transcriptEngine?.let {
+                    Text(
+                        "Transcript: $it",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                SyncNote(state.sync, onRequestPermission)
             }
 
             TranscriptStatus.Preparing -> Text("Preparing transcription…", style = style)
@@ -421,6 +457,7 @@ private fun Transcript(
     onSelectionDrag: (Int) -> Unit,
     translations: Map<Int, String>,
     onRenameSpeaker: (from: String, to: String) -> Unit,
+    adsBefore: Map<Int, AdSpan>,
 ) {
     val listState = rememberLazyListState()
     val layout = remember { WordLayout() }
@@ -473,6 +510,7 @@ private fun Transcript(
                 },
                 layout = layout,
                 translation = translations[segment.index],
+                adBefore = adsBefore[segment.index],
             )
         }
     }
@@ -493,6 +531,7 @@ private fun SegmentRow(
     onWordLongPress: (TranscriptWord) -> Unit,
     layout: WordLayout,
     translation: String?,
+    adBefore: AdSpan?,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -502,6 +541,20 @@ private fun SegmentRow(
             .background(if (isActive || isLooping) colors.surfaceVariant else Color.Transparent)
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
+        adBefore?.let { ad ->
+            Text(
+                "Ad · ${formatTime(ad.endMs - ad.startMs)} · tap to skip",
+                style = MaterialTheme.typography.labelMedium,
+                fontStyle = FontStyle.Italic,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.surfaceVariant)
+                    .clickable(onClickLabel = "Skip the ad") { onGapTap(ad.endMs) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+        }
         speaker?.let { name ->
             Text(
                 name,

@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.benchmark
 
+import io.github.igarashitm.shadowcast.transcript.TextAnchors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -50,9 +51,9 @@ class WordErrorRateTest {
             listOf("one", "hundred", "thousand", "seven"),
             WordErrorRate.normalize("100007").take(4),
         )
-        assertEquals(listOf("nine", "hundred", "ninety", "nine", "thousand"), WordErrorRate.spell(999_000))
-        assertEquals(listOf("forty"), WordErrorRate.spell(40))
-        assertNull(WordErrorRate.spell(1_000_000))
+        assertEquals(listOf("nine", "hundred", "ninety", "nine", "thousand"), TextAnchors.spell(999_000))
+        assertEquals(listOf("forty"), TextAnchors.spell(40))
+        assertNull(TextAnchors.spell(1_000_000))
         assertEquals(listOf("1000000"), WordErrorRate.normalize("1000000"))
     }
 }

@@ -30,4 +30,16 @@ class TranscribeAheadTest {
         assertNull(TranscribeAhead.pick(emptyList(), currentId = null))
         assertNull(TranscribeAhead.pick(listOf(Candidate("a", true, true)), currentId = "a"))
     }
+
+    @Test
+    fun syncPicksTheFirstDownloadedPublisherTranscriptStillToSync() {
+        val queue = listOf(
+            TranscribeAhead.Candidate("playing", downloaded = true, needsTranscript = false, needsSync = true),
+            TranscribeAhead.Candidate("streamOnly", downloaded = false, needsTranscript = false, needsSync = true),
+            TranscribeAhead.Candidate("synced", downloaded = true, needsTranscript = false, needsSync = false),
+            TranscribeAhead.Candidate("next", downloaded = true, needsTranscript = false, needsSync = true),
+        )
+        assertEquals("next", TranscribeAhead.pickSync(queue, currentId = "playing", limit = 3))
+        assertEquals(null, TranscribeAhead.pickSync(queue, currentId = "playing", limit = 2))
+    }
 }

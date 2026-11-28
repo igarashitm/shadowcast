@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.benchmark
 
+import io.github.igarashitm.shadowcast.transcript.TimedWord
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil

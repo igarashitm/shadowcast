@@ -13,9 +13,9 @@ import io.github.igarashitm.shadowcast.benchmark.BenchmarkAudio
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSource
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSources
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
-import io.github.igarashitm.shadowcast.benchmark.TimedWord
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.transcript.TimedWord
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

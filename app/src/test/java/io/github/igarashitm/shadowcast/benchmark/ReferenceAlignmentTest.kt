@@ -3,6 +3,7 @@ package io.github.igarashitm.shadowcast.benchmark
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkReport.EngineRun
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkReport.PhraseTiming
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkReport.Reference
+import io.github.igarashitm.shadowcast.transcript.TimedWord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

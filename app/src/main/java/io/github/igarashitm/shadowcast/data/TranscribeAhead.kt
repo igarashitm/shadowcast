@@ -9,13 +9,28 @@ package io.github.igarashitm.shadowcast.data
 object TranscribeAhead {
     const val LIMIT = 2
 
-    /** What the choice needs to know about a queued episode. */
-    data class Candidate(val id: String, val downloaded: Boolean, val needsTranscript: Boolean)
+    /**
+     * What the choice needs to know about a queued episode. [needsSync]: its publisher transcript
+     * is loaded but not yet synced with this download's audio (#56).
+     */
+    data class Candidate(
+        val id: String,
+        val downloaded: Boolean,
+        val needsTranscript: Boolean,
+        val needsSync: Boolean = false,
+    )
 
     /** The first downloaded episode among the next [limit] in [queue] that still needs a transcript. */
     fun pick(queue: List<Candidate>, currentId: String?, limit: Int = LIMIT): String? = queue
         .filter { it.id != currentId }
         .take(limit)
         .firstOrNull { it.downloaded && it.needsTranscript }
+        ?.id
+
+    /** Like [pick], for the first episode whose publisher transcript still needs syncing with its audio. */
+    fun pickSync(queue: List<Candidate>, currentId: String?, limit: Int = LIMIT): String? = queue
+        .filter { it.id != currentId }
+        .take(limit)
+        .firstOrNull { it.downloaded && it.needsSync }
         ?.id
 }

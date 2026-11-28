@@ -96,6 +96,8 @@ data class EpisodeEntity(
     @ColumnInfo(defaultValue = "NULL") val transcriptType: String? = null,
     /** A Podcasting 2.0 chapters file, shown on the episode page. */
     @ColumnInfo(defaultValue = "NULL") val chaptersUrl: String? = null,
+    /** The publisher transcript synced with this download's audio (#56), as `AlignmentCodec` JSON. */
+    @ColumnInfo(defaultValue = "NULL") val alignment: String? = null,
 )
 
 enum class DownloadState { Queued, Downloading, Failed }

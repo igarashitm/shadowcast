@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
 import io.github.igarashitm.shadowcast.benchmark.TimingReport
 import io.github.igarashitm.shadowcast.container
@@ -24,6 +25,7 @@ import io.github.igarashitm.shadowcast.data.RetranscribeQueue
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.data.TranscribeAhead
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.feed.FeedText
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
@@ -43,11 +45,21 @@ import io.github.igarashitm.shadowcast.playback.PlaybackService
 import io.github.igarashitm.shadowcast.speaker.SherpaSpeakerEmbedder
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
+import io.github.igarashitm.shadowcast.transcript.AdSpan
+import io.github.igarashitm.shadowcast.transcript.Alignment
+import io.github.igarashitm.shadowcast.transcript.AlignmentCodec
+import io.github.igarashitm.shadowcast.transcript.AudioFileKey
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
 import io.github.igarashitm.shadowcast.transcript.NameCorrector
 import io.github.igarashitm.shadowcast.transcript.PhraseNavigation
+import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
+import io.github.igarashitm.shadowcast.transcript.StoredAlignment
+import io.github.igarashitm.shadowcast.transcript.TimeMap
+import io.github.igarashitm.shadowcast.transcript.TimedWord
 import io.github.igarashitm.shadowcast.transcript.Transcriber
+import io.github.igarashitm.shadowcast.transcript.TranscriberSampler
+import io.github.igarashitm.shadowcast.transcript.TranscriptAligner
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
@@ -140,7 +152,21 @@ data class PlayerState(
     /** Duration reported by the player once the audio is loaded; 0 until then. */
     val durationMs: Long = 0L,
     val translation: TranscriptTranslation? = null,
+    /** Syncing a publisher transcript with this download's audio (#56); null for other transcripts. */
+    val sync: SyncState? = null,
+    /** Inserted ads by the index of the segment after them, shown above it. */
+    val adsBefore: Map<Int, AdSpan> = emptyMap(),
 )
+
+/** How a publisher transcript lines up with the downloaded audio, which may have inserted ads (#56). */
+sealed interface SyncState {
+    data object Syncing : SyncState
+
+    /** Android's speech recognizer, used for the samples, needs RECORD_AUDIO even for files. */
+    data object NeedsPermission : SyncState
+    data class Synced(val ads: Int) : SyncState
+    data class Failed(val message: String) : SyncState
+}
 
 /**
  * Owns the player screen's state and background work (transcription, lookup), so it survives
@@ -187,6 +213,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     /** Episodes whose publisher transcript failed or was rejected with Re-transcribe, for this session. */
     private val onDeviceOnly = mutableSetOf<String>()
     private var lookupJob: Job? = null
+
+    /** The open episode's publisher transcript sync, when it was applied; the saved file stays in transcript time. */
+    private var timeMap: TimeMap? = null
     private var wordSelection: WordSelection? = null
 
     private val foreground = MutableStateFlow(false)
@@ -328,6 +357,76 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
         startTranslation()
         resumeTranscriptionIfNeeded()
+        syncIfNeeded()
+    }
+
+    // ---- Publisher transcript sync (#56) ----
+
+    /** What the player shows for a saved transcript, synced with the audio when that's known. */
+    private class SyncedView(val segments: List<TranscriptSegment>, val sync: SyncState?, val map: TimeMap?)
+
+    /**
+     * A publisher transcript in audio time when this download was synced (the saved map's key
+     * matches the file), otherwise as published and marked for syncing. Other transcripts are
+     * already in audio time.
+     */
+    private suspend fun syncedView(episode: Episode, raw: List<TranscriptSegment>): SyncedView {
+        val uri = episode.uri
+        if (!PublisherTranscript.isFromPublisher(episode.transcriptEngine) || raw.isEmpty() || uri == null) {
+            return SyncedView(raw, null, null)
+        }
+        val stored = AlignmentCodec.decode(episode.alignment)
+        if (stored != null && stored.key == AudioFileKey.of(getApplication(), uri)) {
+            val map = stored.map ?: return SyncedView(raw, SyncState.Failed(SYNC_FAILED), null)
+            return SyncedView(map.apply(raw), SyncState.Synced(map.ads.size), map)
+        }
+        return SyncedView(raw, SyncState.Syncing, null)
+    }
+
+    /** Starts syncing the open episode's publisher transcript, when it's waiting for that. */
+    private fun syncIfNeeded() {
+        val s = _state.value
+        val episode = s.episode ?: return
+        if (s.sync != SyncState.Syncing || transcription?.isActive == true) return
+        if (!hasMicPermission) {
+            _state.update { it.copy(sync = SyncState.NeedsPermission) }
+            return
+        }
+        transcription = viewModelScope.launch { store.get(episode.id)?.let { syncTranscript(it) } }
+    }
+
+    /**
+     * Recognizes samples of [episode]'s audio, matches them to its publisher transcript and saves
+     * the time map for this file ([TranscriptAligner]); the open episode then shows in audio time.
+     */
+    private suspend fun syncTranscript(episode: Episode) {
+        val app = getApplication<Application>()
+        val uri = episode.uri ?: return
+        val key = AudioFileKey.of(app, uri) ?: return
+        val raw = store.loadTranscript(episode.id)
+        val words = raw.flatMap { it.words }.map { TimedWord(it.text, it.startMs) }
+        val durationMs = episode.durationMs.takeIf { it > 0 } ?: AudioDecoder.durationMs(app, uri)
+        DebugLog.i("Sync", "Syncing the publisher transcript of \"${episode.title}\" with its audio")
+        val result = TranscriptAligner(words, durationMs, TranscriberSampler(transcriber, uri), Logger.debugLog("Sync"))
+            .align()
+        val stored = when (result) {
+            is Alignment.Aligned -> StoredAlignment(key, result.map)
+            is Alignment.Failed -> StoredAlignment(key, null, result.reason)
+        }
+        store.update(episode.id) { it.copy(alignment = AlignmentCodec.encode(stored)) }
+        if (_state.value.episode?.id != episode.id) return
+        val map = stored.map
+        timeMap = map
+        val segments = map?.apply(raw) ?: raw
+        _state.update {
+            it.copy(
+                episode = it.episode?.copy(alignment = AlignmentCodec.encode(stored)),
+                segments = segments,
+                words = segments.flatMap { s -> s.words },
+                sync = map?.let { m -> SyncState.Synced(m.ads.size) } ?: SyncState.Failed(SYNC_FAILED),
+                adsBefore = map?.adsBefore(segments).orEmpty(),
+            )
+        }
     }
 
     // ---- Transcript translation ----
@@ -428,12 +527,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             played =
                 episode.playedAt != null,
         )
-        val segments = store.loadTranscript(episode.id)
+        val view = syncedView(episode, store.loadTranscript(episode.id))
+        val segments = view.segments
+        timeMap = view.map
         _state.update {
             PlayerState(
                 episode = episode,
                 segments = segments,
                 words = segments.flatMap { s -> s.words },
+                sync = view.sync,
+                adsBefore = view.map?.adsBefore(segments).orEmpty(),
                 status = if (episode.transcriptComplete && segments.isNotEmpty()) {
                     TranscriptStatus.Done
                 } else {
@@ -471,7 +574,15 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val onDevice = episode.id in onDeviceOnly || retranscribeQueue.current.isStarted(episode.id)
         if (s.segments.isEmpty() && url != null && type != null && !onDevice) {
             transcription = viewModelScope.launch {
-                if (!usePublisherTranscript(episode, url, type)) transcribeOnDevice()
+                if (!usePublisherTranscript(episode, url, type)) {
+                    transcribeOnDevice()
+                } else if (_state.value.sync == SyncState.Syncing) {
+                    if (hasMicPermission) {
+                        store.get(episode.id)?.let { syncTranscript(it) }
+                    } else {
+                        _state.update { it.copy(sync = SyncState.NeedsPermission) }
+                    }
+                }
             }
             return
         }
@@ -501,10 +612,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         DebugLog.i("Transcription", "Using ${loaded.engine}: ${loaded.segments.size} segments from $url")
         _state.update {
             it.copy(
-                episode = it.episode?.copy(transcriptEngine = loaded.engine),
+                episode = it.episode?.copy(transcriptEngine = loaded.engine, alignment = null),
                 segments = loaded.segments,
                 words = loaded.segments.flatMap { segment -> segment.words },
                 status = TranscriptStatus.Done,
+                sync = SyncState.Syncing.takeIf { _ -> episode.uri != null },
+                adsBefore = emptyMap(),
             )
         }
         return true
@@ -639,6 +752,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     id = it.id,
                     downloaded = it.uri != null,
                     needsTranscript = !it.transcriptComplete && it.transcriptUrl == null,
+                    needsSync = needsSync(it),
                 )
             }
         }.distinctUntilChanged()
@@ -653,8 +767,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 on,
                 redo,
             ->
-            val ahead = if (on) TranscribeAhead.pick(candidates.filter { it.id !in failed }, currentId) else null
-            if (busy) null else ahead ?: redo.next(currentId, failed)
+            val usable = candidates.filter { it.id !in failed }
+            val ahead = if (on) TranscribeAhead.pick(usable, currentId) else null
+            if (busy) null else ahead ?: TranscribeAhead.pickSync(usable, currentId) ?: redo.next(currentId, failed)
         }
         combine(allowed, target) { ok, id -> id.takeIf { ok } }
             .distinctUntilChanged().collectLatest { id ->
@@ -663,7 +778,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 val episode = store.get(id) ?: return@collectLatest retranscribeQueue.update { it.finish(id) }
                 _transcribingAhead.value = episode.id
                 try {
-                    transcribeInBackground(episode)
+                    if (needsSync(episode)) syncInBackground(episode) else transcribeInBackground(episode)
                 } finally {
                     _transcribingAhead.value = null
                 }
@@ -675,6 +790,22 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         combine(_state.map { it.episode?.id }.distinctUntilChanged(), retranscribeQueue.queue) { id, queue ->
             id?.takeIf { queue.isPending(it) }
         }.distinctUntilChanged().collect { id -> if (id != null) retranscribe() }
+    }
+
+    /** A loaded publisher transcript that hasn't been synced with this download's audio yet. */
+    private fun needsSync(episode: Episode): Boolean = episode.uri != null && episode.transcriptComplete &&
+        PublisherTranscript.isFromPublisher(episode.transcriptEngine) && episode.alignment == null
+
+    private suspend fun syncInBackground(episode: Episode) {
+        try {
+            syncTranscript(episode)
+        } catch (e: CancellationException) {
+            DebugLog.i("Sync", "Paused syncing \"${episode.title}\"")
+            throw e
+        } catch (e: Exception) {
+            DebugLog.w("Sync", "Syncing \"${episode.title}\" failed", e)
+            aheadFailed.update { it + episode.id }
+        }
     }
 
     private suspend fun transcribeInBackground(episode: Episode) {
@@ -703,8 +834,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onMicPermissionResult(granted: Boolean) {
         DebugLog.i("Transcription", "RECORD_AUDIO permission granted=$granted")
+        if (!granted && _state.value.sync == SyncState.NeedsPermission) return
         if (granted) {
-            viewModelScope.launch { resumeTranscriptionIfNeeded() }
+            if (_state.value.sync == SyncState.NeedsPermission) _state.update { it.copy(sync = SyncState.Syncing) }
+            viewModelScope.launch {
+                resumeTranscriptionIfNeeded()
+                syncIfNeeded()
+            }
         } else {
             _state.update {
                 it.copy(
@@ -1062,7 +1198,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         store.replaceTranscript(id, emptyList())
         store.deleteTranslations(id)
         store.deleteSpeakerState(id)
-        store.update(id) { it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null) }
+        store.update(id) {
+            it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null, alignment = null)
+        }
+        if (_state.value.episode?.id == id) {
+            timeMap = null
+            _state.update { it.copy(sync = null, adsBefore = emptyMap()) }
+        }
         DebugLog.i("Transcription", "Reset the transcript of $id to transcribe it again")
     }
 
@@ -1115,7 +1257,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         if (from !in speakerRenames.values) speakerRenames[from] = name
         _state.update { it.copy(segments = renamed) }
         viewModelScope.launch {
-            store.replaceTranscript(episode.id, renamed)
+            val saved = if (timeMap != null) renameSpeaker(store.loadTranscript(episode.id), from, to) else renamed
+            store.replaceTranscript(episode.id, saved)
             DebugLog.i("Transcription", "Renamed speaker \"$from\" to \"${to.trim()}\"")
         }
     }
@@ -1134,6 +1277,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val ABOUT_CHARS = 300
+        const val SYNC_FAILED = "Couldn't sync this transcript with the audio; tap Transcribe on device instead."
 
         /** Transcripts are English: [MlKitTranscriber] recognizes with an English locale. */
         val TRANSCRIPT_LANGUAGE = LookupLanguage.ENGLISH

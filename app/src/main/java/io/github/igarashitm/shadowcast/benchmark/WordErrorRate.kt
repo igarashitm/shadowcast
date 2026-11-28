@@ -1,14 +1,14 @@
 package io.github.igarashitm.shadowcast.benchmark
 
+import io.github.igarashitm.shadowcast.transcript.TextAnchors
+
 /**
  * Word error rate of a [hypothesis] against a [reference]: (substitutions + deletions +
  * insertions) / reference words, the usual ASR accuracy measure.
  *
- * Both texts are normalized first so formatting doesn't count as errors: lower case, punctuation
- * removed except apostrophes inside words, hyphens and slashes split words, "%" becomes "percent"
- * and whole numbers up to 999,999 are spelled out ("25" → "twenty five"), since engines and
- * publisher transcripts write numbers differently. Years are spelled as plain numbers too, so
- * "1990" vs "nineteen ninety" still counts; the report says so.
+ * Both texts are normalized first ([TextAnchors.normalize]) so formatting doesn't count as errors.
+ * Years are spelled as plain numbers, so "1990" vs "nineteen ninety" still counts; the report
+ * says so.
  */
 data class WordErrorRate(val substitutions: Int, val deletions: Int, val insertions: Int, val referenceWords: Int) {
     val errors: Int get() = substitutions + deletions + insertions
@@ -26,35 +26,8 @@ data class WordErrorRate(val substitutions: Int, val deletions: Int, val inserti
     companion object {
         val ZERO = WordErrorRate(0, 0, 0, 0)
 
-        fun normalize(text: String): List<String> = text.lowercase()
-            .replace(Regex("[-‐–—/]"), " ")
-            .replace("%", " percent")
-            .replace(Regex("(?<=\\d),(?=\\d{3})"), "")
-            .replace('’', '\'')
-            .split(Regex("\\s+"))
-            .map { word -> word.filter { it.isLetterOrDigit() || it == '\'' }.trim('\'') }
-            .filter { it.isNotEmpty() }
-            .flatMap { word -> word.toIntOrNull()?.let(::spell) ?: listOf(word) }
-
-        private val ONES = listOf(
-            "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
-            "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
-        )
-        private val TENS = listOf("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
-
-        /** [n] in words, or null outside 0..999,999 (left as written). */
-        internal fun spell(n: Int): List<String>? = when {
-            n < 0 || n > 999_999 -> null
-
-            n < 20 -> listOf(ONES[n])
-
-            n < 100 -> listOf(TENS[n / 10]) + if (n % 10 == 0) emptyList() else listOf(ONES[n % 10])
-
-            n < 1_000 -> listOf(ONES[n / 100], "hundred") + if (n % 100 == 0) emptyList() else spell(n % 100).orEmpty()
-
-            else -> spell(n / 1_000).orEmpty() + "thousand" +
-                if (n % 1_000 == 0) emptyList() else spell(n % 1_000).orEmpty()
-        }
+        /** The words of [text] as compared ([TextAnchors.normalize]). */
+        fun normalize(text: String): List<String> = TextAnchors.normalize(text)
 
         fun of(reference: String, hypothesis: String): WordErrorRate {
             val ops = alignment(normalize(reference), normalize(hypothesis))

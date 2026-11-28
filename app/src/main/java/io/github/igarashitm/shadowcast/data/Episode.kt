@@ -39,4 +39,6 @@ data class Episode(
     val transcriptUrl: String? = null,
     val transcriptType: String? = null,
     val chaptersUrl: String? = null,
+    /** The publisher transcript's sync with this file's audio (#56), as `AlignmentCodec` JSON; null until synced. */
+    val alignment: String? = null,
 )

@@ -259,6 +259,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
         transcriptComplete = episode.transcriptComplete,
         playedAt = episode.playedAt,
         transcriptEngine = episode.transcriptEngine,
+        alignment = episode.alignment,
     )
 }
 
@@ -287,4 +288,5 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     transcriptUrl = transcriptUrl,
     transcriptType = transcriptType,
     chaptersUrl = chaptersUrl,
+    alignment = alignment,
 )
