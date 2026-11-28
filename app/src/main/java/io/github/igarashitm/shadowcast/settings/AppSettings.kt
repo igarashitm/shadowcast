@@ -24,6 +24,8 @@ data class Settings(
      * behaves like a device without it, to try that experience on a Pixel.
      */
     val useGeminiNano: Boolean = true,
+    /** Transcribe the next downloaded Up Next episodes while the app is open and idle. */
+    val transcribeAhead: Boolean = true,
 ) {
     companion object {
         val REFRESH_HOURS = listOf(1, 3, 6, 12, 24)
@@ -50,6 +52,7 @@ class AppSettings(context: Context) {
             putBoolean(KEY_QUEUE_DOWNLOADS, next.queueNewDownloads)
             putBoolean(KEY_CONTINUE_QUEUE, next.continueWithQueue)
             putBoolean(KEY_USE_GEMINI_NANO, next.useGeminiNano)
+            putBoolean(KEY_TRANSCRIBE_AHEAD, next.transcribeAhead)
         }
         _settings.value = next
     }
@@ -65,6 +68,7 @@ class AppSettings(context: Context) {
             queueNewDownloads = prefs.getBoolean(KEY_QUEUE_DOWNLOADS, defaults.queueNewDownloads),
             continueWithQueue = prefs.getBoolean(KEY_CONTINUE_QUEUE, defaults.continueWithQueue),
             useGeminiNano = prefs.getBoolean(KEY_USE_GEMINI_NANO, defaults.useGeminiNano),
+            transcribeAhead = prefs.getBoolean(KEY_TRANSCRIBE_AHEAD, defaults.transcribeAhead),
         )
     }
 
@@ -77,5 +81,6 @@ class AppSettings(context: Context) {
         const val KEY_QUEUE_DOWNLOADS = "queueNewDownloads"
         const val KEY_CONTINUE_QUEUE = "continueWithQueue"
         const val KEY_USE_GEMINI_NANO = "useGeminiNano"
+        const val KEY_TRANSCRIBE_AHEAD = "transcribeAhead"
     }
 }

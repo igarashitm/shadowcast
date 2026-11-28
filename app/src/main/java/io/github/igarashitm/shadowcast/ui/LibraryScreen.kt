@@ -59,6 +59,7 @@ fun LibraryScreen(
     onTabChange: (LibraryTab) -> Unit,
     episodes: List<Episode>,
     queue: List<Episode>,
+    transcribingAhead: String?,
     podcasts: List<PodcastWithCount>,
     refreshingPodcasts: Boolean,
     addPodcast: AddPodcastState,
@@ -126,7 +127,7 @@ fun LibraryScreen(
                     onOpenPodcast,
                 )
 
-                LibraryTab.UpNext -> UpNext(queue, onOpenEpisode, onDequeue)
+                LibraryTab.UpNext -> UpNext(queue, transcribingAhead, onOpenEpisode, onDequeue)
 
                 LibraryTab.Recent -> RecentEpisodes(episodes, onOpenEpisode, onDelete = { pendingDelete = it })
             }
@@ -186,7 +187,12 @@ enum class LibraryTab(val label: String) {
 }
 
 @Composable
-private fun UpNext(queue: List<Episode>, onOpenEpisode: (Episode) -> Unit, onDequeue: (Episode) -> Unit) {
+private fun UpNext(
+    queue: List<Episode>,
+    transcribingAhead: String?,
+    onOpenEpisode: (Episode) -> Unit,
+    onDequeue: (Episode) -> Unit,
+) {
     if (queue.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Text(
@@ -218,13 +224,15 @@ private fun UpNext(queue: List<Episode>, onOpenEpisode: (Episode) -> Unit, onDeq
                             overflow = TextOverflow.Ellipsis,
                         )
                         val left = (episode.durationMs - episode.positionMs).takeIf { episode.durationMs > 0 && it > 0 }
+                        val time = when {
+                            !ready -> "Waiting for download"
+                            episode.positionMs > 0 && left != null -> "${formatTime(left)} left"
+                            episode.durationMs > 0 -> formatTime(episode.durationMs)
+                            else -> ""
+                        }
                         Text(
-                            when {
-                                !ready -> "Waiting for download"
-                                episode.positionMs > 0 && left != null -> "${formatTime(left)} left"
-                                episode.durationMs > 0 -> formatTime(episode.durationMs)
-                                else -> ""
-                            },
+                            listOfNotNull(time.ifEmpty { null }, transcriptNote(episode, transcribingAhead))
+                                .joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -234,6 +242,23 @@ private fun UpNext(queue: List<Episode>, onOpenEpisode: (Episode) -> Unit, onDeq
             }
         }
     }
+}
+
+/** How far the episode's transcript is, for the Up Next list. */
+private fun transcriptNote(episode: Episode, transcribingAhead: String?): String? = when {
+    episode.transcriptComplete -> "Transcript ready"
+
+    episode.transcriptUrl != null -> "Publisher transcript"
+
+    episode.id == transcribingAhead -> if (episode.durationMs > 0) {
+        "Transcribing ${(episode.transcribedMs * 100 / episode.durationMs).coerceIn(0, 99)}%"
+    } else {
+        "Transcribing"
+    }
+
+    episode.transcribedMs > 0 -> "Transcribed to ${formatTime(episode.transcribedMs)}"
+
+    else -> null
 }
 
 @Composable

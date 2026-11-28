@@ -21,6 +21,7 @@ import io.github.igarashitm.shadowcast.benchmark.TimingReport
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.PlayedRules
+import io.github.igarashitm.shadowcast.data.TranscribeAhead
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.ExplainUpdate
 import io.github.igarashitm.shadowcast.lookup.Explainer
@@ -48,7 +49,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -73,6 +76,13 @@ sealed interface TranscriptStatus {
     data object Done : TranscriptStatus
     data class Failed(val message: String) : TranscriptStatus
 }
+
+/** True while the player's own transcription is loading or running. */
+val TranscriptStatus.isWorking: Boolean
+    get() = this is TranscriptStatus.Preparing ||
+        this is TranscriptStatus.LoadingPublisherTranscript ||
+        this is TranscriptStatus.DownloadingModel ||
+        this is TranscriptStatus.Transcribing
 
 sealed interface LookupStatus {
     data object Loading : LookupStatus
@@ -140,6 +150,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private var lookupJob: Job? = null
     private var selectionAnchor = -1
 
+    private val foreground = MutableStateFlow(false)
+
+    /** An episode being opened, so transcribing ahead leaves it alone. */
+    private val claimed = MutableStateFlow<String?>(null)
+    private val aheadFailed = MutableStateFlow<Set<String>>(emptySet())
+    private val _transcribingAhead = MutableStateFlow<String?>(null)
+
+    /** The Up Next episode being transcribed ahead of playback, if any. */
+    val transcribingAhead: StateFlow<String?> = _transcribingAhead.asStateFlow()
+
     init {
         DebugLog.init(app)
         controllerFuture.addListener({
@@ -154,6 +174,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }, ContextCompat.getMainExecutor(app))
         viewModelScope.launch { refreshLibrary() }
         viewModelScope.launch { trackPlayback() }
+        viewModelScope.launch { transcribeAhead() }
         viewModelScope.launch {
             _state.map {
                 it.segments
@@ -250,6 +271,17 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun open(episode: Episode, autoPlay: Boolean, expand: Boolean = true) {
         if (episode.uri == null) return
+        claimed.value = episode.id
+        try {
+            _transcribingAhead.first { it != episode.id }
+            load(episode, autoPlay, expand)
+        } finally {
+            claimed.value = null
+        }
+        resumeTranscriptionIfNeeded()
+    }
+
+    private suspend fun load(episode: Episode, autoPlay: Boolean, expand: Boolean) {
         DebugLog.i(
             "Library",
             "Open \"${episode.title}\" (${episode.id}) at ${episode.positionMs} ms; " +
@@ -290,8 +322,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             player.prepare()
         }
         if (autoPlay) player.play()
-
-        resumeTranscriptionIfNeeded()
     }
 
     /**
@@ -351,27 +381,107 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun transcribeOnDevice() {
         val s = _state.value
         val episode = s.episode ?: return
-        val granted = getApplication<Application>()
-            .checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (!granted) {
+        if (!hasMicPermission) {
             DebugLog.i("Transcription", "Waiting for RECORD_AUDIO permission")
             _state.update { it.copy(status = TranscriptStatus.NeedsPermission) }
             return
         }
 
-        val segments = s.segments
-        // Drop any half-written last line, and clear a "complete" flag left by a failed run.
-        store.replaceTranscript(episode.id, segments)
-        store.update(episode.id) { it.copy(transcriptComplete = false) }
+        prepareResume(episode.id, s.segments)
         _state.update { it.copy(status = TranscriptStatus.Preparing) }
-        startTranscription(
-            episode,
-            ResumePoint(
-                fromMs = segments.lastOrNull()?.endMs ?: 0L,
-                nextSegmentIndex = segments.size,
-                nextWordIndex = segments.sumOf { it.words.size },
-            ),
-        )
+        startTranscription(episode, resumeAfter(s.segments))
+    }
+
+    /** Drops any half-written last line, and clears a "complete" flag left by a failed run. */
+    private suspend fun prepareResume(id: String, segments: List<TranscriptSegment>) {
+        store.replaceTranscript(id, segments)
+        store.update(id) { it.copy(transcriptComplete = false) }
+    }
+
+    private fun resumeAfter(segments: List<TranscriptSegment>) = ResumePoint(
+        fromMs = segments.lastOrNull()?.endMs ?: 0L,
+        nextSegmentIndex = segments.size,
+        nextWordIndex = segments.sumOf { it.words.size },
+    )
+
+    /** Saves a transcription update for [id]: the engine, each new segment and completion. */
+    private suspend fun persist(id: String, update: TranscriptionUpdate) {
+        when (update) {
+            is TranscriptionUpdate.Started -> store.update(id) { it.copy(transcriptEngine = update.engine) }
+
+            is TranscriptionUpdate.Segment -> {
+                store.appendSegment(id, update.segment)
+                store.update(id) { it.copy(transcribedMs = update.processedMs) }
+            }
+
+            TranscriptionUpdate.Finished -> store.update(id) { it.copy(transcriptComplete = true) }
+
+            TranscriptionUpdate.DownloadingModel, is TranscriptionUpdate.Progress -> Unit
+        }
+    }
+
+    private val hasMicPermission: Boolean
+        get() = getApplication<Application>()
+            .checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    fun setForeground(isForeground: Boolean) {
+        foreground.value = isForeground
+    }
+
+    /**
+     * While the app is in the foreground and the player isn't transcribing, transcribes the next
+     * downloaded Up Next episodes (see [TranscribeAhead]). It stops as soon as the player needs the
+     * model, the app leaves the foreground, or the episode is opened; progress is saved per phrase,
+     * so the player continues where it stopped.
+     */
+    private suspend fun transcribeAhead() {
+        val queue = store.observeQueue().map { list ->
+            list.map {
+                TranscribeAhead.Candidate(
+                    id = it.id,
+                    downloaded = it.uri != null,
+                    needsTranscript = !it.transcriptComplete && it.transcriptUrl == null,
+                )
+            }
+        }.distinctUntilChanged()
+        val player = _state.map { it.episode?.id to it.status.isWorking }.distinctUntilChanged()
+        val enabled = getApplication<Application>().container.settings.settings
+            .map { it.transcribeAhead }.distinctUntilChanged()
+        val allowed = combine(foreground, enabled, claimed) { isForeground, on, opening ->
+            isForeground && on && opening == null
+        }
+        val target = combine(queue, aheadFailed, player) { candidates, failed, (currentId, busy) ->
+            if (busy) null else TranscribeAhead.pick(candidates.filter { it.id !in failed }, currentId)
+        }
+        combine(allowed, target) { ok, id -> id.takeIf { ok } }
+            .distinctUntilChanged().collectLatest { id ->
+                val episode = id?.let { store.get(it) } ?: return@collectLatest
+                if (!hasMicPermission) return@collectLatest
+                _transcribingAhead.value = episode.id
+                try {
+                    transcribeInBackground(episode)
+                } finally {
+                    _transcribingAhead.value = null
+                }
+            }
+    }
+
+    private suspend fun transcribeInBackground(episode: Episode) {
+        val audio = episode.uri ?: return
+        val segments = store.loadTranscript(episode.id)
+        prepareResume(episode.id, segments)
+        val resume = resumeAfter(segments)
+        DebugLog.i("Transcription", "Transcribing \"${episode.title}\" ahead from ${resume.fromMs} ms")
+        try {
+            transcriber.transcribe(audio, resume).collect { persist(episode.id, it) }
+            DebugLog.i("Transcription", "Transcribed \"${episode.title}\" ahead of playback")
+        } catch (e: CancellationException) {
+            DebugLog.i("Transcription", "Paused transcribing \"${episode.title}\" ahead")
+            throw e
+        } catch (e: Exception) {
+            DebugLog.w("Transcription", "Transcribing \"${episode.title}\" ahead failed", e)
+            aheadFailed.update { it + episode.id }
+        }
     }
 
     fun onMicPermissionResult(granted: Boolean) {
@@ -405,6 +515,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             var engine = ""
             try {
                 transcriber.transcribe(audio, resume).collect { update ->
+                    persist(episode.id, update)
                     when (update) {
                         TranscriptionUpdate.DownloadingModel ->
                             _state.update { it.copy(status = TranscriptStatus.DownloadingModel) }
@@ -412,7 +523,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         is TranscriptionUpdate.Started -> {
                             if (update.totalMs > 0) totalMs = update.totalMs
                             engine = update.engine
-                            store.update(episode.id) { it.copy(transcriptEngine = engine) }
                             _state.update {
                                 it.copy(
                                     episode = it.episode?.copy(transcriptEngine = engine),
@@ -422,8 +532,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         }
 
                         is TranscriptionUpdate.Segment -> {
-                            store.appendSegment(episode.id, update.segment)
-                            store.update(episode.id) { it.copy(transcribedMs = update.processedMs) }
                             _state.update {
                                 it.copy(
                                     segments = it.segments + update.segment,
@@ -443,10 +551,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
 
-                        TranscriptionUpdate.Finished -> {
-                            store.update(episode.id) { it.copy(transcriptComplete = true) }
-                            _state.update { it.copy(status = TranscriptStatus.Done) }
-                        }
+                        TranscriptionUpdate.Finished -> _state.update { it.copy(status = TranscriptStatus.Done) }
                     }
                 }
             } catch (e: CancellationException) {

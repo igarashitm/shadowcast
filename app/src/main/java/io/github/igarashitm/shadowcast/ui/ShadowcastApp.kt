@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
@@ -37,6 +38,11 @@ fun ShadowcastApp(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
     var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.Podcasts) }
+    val transcribingAhead by vm.transcribingAhead.collectAsStateWithLifecycle()
+    LifecycleStartEffect(vm) {
+        vm.setForeground(true)
+        onStopOrDispose { vm.setForeground(false) }
+    }
     val podcastId = openPodcast
     val fullPlayer = state.episode != null && state.expanded
 
@@ -114,6 +120,7 @@ fun ShadowcastApp(
                     onTabChange = { libraryTab = it },
                     episodes = library,
                     queue = queue,
+                    transcribingAhead = transcribingAhead,
                     podcasts = podcasts,
                     refreshingPodcasts = refreshingPodcasts,
                     addPodcast = addPodcast,

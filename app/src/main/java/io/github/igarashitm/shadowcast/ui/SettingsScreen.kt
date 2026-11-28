@@ -73,6 +73,13 @@ fun SettingsScreen(settings: Settings, onChange: ((Settings) -> Settings) -> Uni
                 onChange = { on -> onChange { it.copy(queueNewDownloads = on) } },
             )
             SwitchRow(
+                title = "Transcribe Up Next ahead",
+                subtitle = "While Shadowcast is open, transcribe the next two downloaded episodes so their " +
+                    "transcripts are ready. Uses battery; on-device transcription only runs with the app open.",
+                checked = settings.transcribeAhead,
+                onChange = { on -> onChange { it.copy(transcribeAhead = on) } },
+            )
+            SwitchRow(
                 title = "Continue with Up Next",
                 subtitle = "When an episode ends, play the next one. A phrase loop keeps you where you are.",
                 checked = settings.continueWithQueue,
