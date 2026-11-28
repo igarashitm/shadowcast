@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.ui
 
 import android.app.Application
 import android.net.Uri
+import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.igarashitm.shadowcast.container
@@ -10,6 +11,7 @@ import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.db.PodcastEntity
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.download.NotificationPermission
 import io.github.igarashitm.shadowcast.feed.Chapter
 import io.github.igarashitm.shadowcast.feed.FeedException
 import io.github.igarashitm.shadowcast.feed.OpmlFeed
@@ -342,6 +344,21 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun download(episode: Episode) {
         viewModelScope.launch { downloads.download(episode.id) }
+    }
+
+    /**
+     * True when the notification permission should be asked for now, with the first download the
+     * user starts ([NotificationPermission]); remembers that it was, so it is asked only once.
+     */
+    fun takeNotificationPermissionAsk(granted: Boolean): Boolean {
+        val settings = getApplication<Application>().container.settings
+        val ask = NotificationPermission.shouldAsk(
+            Build.VERSION.SDK_INT,
+            granted,
+            settings.current.askedNotificationPermission,
+        )
+        if (ask) settings.update { it.copy(askedNotificationPermission = true) }
+        return ask
     }
 
     fun cancelDownload(episode: Episode) {

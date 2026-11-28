@@ -19,9 +19,17 @@ import kotlinx.coroutines.withContext
 /**
  * Downloads one episode. Retryable failures (network, server errors) return [Result.retry], so
  * WorkManager tries again with backoff and the partial file is resumed; after [MAX_ATTEMPTS] or a
- * permanent failure the episode shows the error.
+ * permanent failure the episode shows the error, and a notification says so.
+ *
+ * While it runs, the worker is foreground work with the shared progress notification
+ * ([DownloadNotifications]), so Android doesn't pause a long download in the background. Android
+ * 12+ refuses to start a foreground service from the background, which is where automatic
+ * downloads usually start; those carry on as ordinary background work, which the system may stop
+ * and reschedule, and the download resumes from the partial file.
  */
 class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    private var foreground = true
+
     override suspend fun doWork(): Result {
         val container = (applicationContext as Application).container
         val episodes = container.database.episodes()
@@ -33,6 +41,9 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
         DebugLog.i("Downloads", "Downloading \"${episode.title}\" (attempt ${runAttemptCount + 1}) to ${target.path}")
         episodes.setDownload(id, DownloadState.Downloading, episode.downloadedBytes, null)
+        DownloadNotifications.clearFailure(applicationContext, id)
+        val active = container.activeDownloads
+        showProgress(active.update(ActiveDownload(id, episode.title, episode.downloadedBytes, null)))
         var lastWrite = 0L
         return try {
             container.downloader.download(url, target, MIN_FREE_BYTES) { downloaded, total ->
@@ -41,6 +52,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     lastWrite = now
                     setProgress(workDataOf(KEY_DOWNLOADED to downloaded, KEY_TOTAL to (total ?: -1L)))
                     episodes.setDownload(id, DownloadState.Downloading, downloaded, null)
+                    showProgress(active.update(ActiveDownload(id, episode.title, downloaded, total)))
                 }
             }
             val uri = EpisodeDownloads.fileUri(target)
@@ -68,12 +80,27 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             } else {
                 DebugLog.w("Downloads", "\"${episode.title}\" failed: ${e.message}")
                 episodes.setDownload(id, DownloadState.Failed, bytes, e.message)
+                DownloadNotifications.failed(applicationContext, id, episode.title, e.message)
                 Result.failure()
             }
         } catch (e: Exception) {
             DebugLog.e("Downloads", "\"${episode.title}\" failed unexpectedly", e)
             episodes.setDownload(id, DownloadState.Failed, 0, "Download failed (${e.javaClass.simpleName}). Try again.")
+            DownloadNotifications.failed(applicationContext, id, episode.title, null)
             Result.failure()
+        } finally {
+            active.remove(id)
+        }
+    }
+
+    /** Shows [active] in the progress notification; see the class description for when that's refused. */
+    private suspend fun showProgress(active: List<ActiveDownload>) {
+        if (!foreground) return
+        try {
+            setForeground(DownloadNotifications.foregroundInfo(applicationContext, active))
+        } catch (e: IllegalStateException) {
+            foreground = false
+            DebugLog.i("Downloads", "Continuing without a progress notification: ${e.message}")
         }
     }
 

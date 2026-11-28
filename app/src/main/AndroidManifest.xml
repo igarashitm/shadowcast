@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         Required by Android's on-device speech recognizer (used by ML Kit) even when it transcribes
@@ -13,6 +14,14 @@
     <!-- Background playback through the media session (the media notification needs no extra permission). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
+    <!--
+        Episode downloads run as WorkManager foreground work with a progress notification, so long
+        downloads keep going in the background (see DownloadNotifications). The notification
+        permission is asked once, on the first download; downloads work without it.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Lists apps that take selected text (e.g. translators) for the lookup sheet's "Open with". -->
     <queries>
@@ -51,6 +60,15 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+        <!-- WorkManager's foreground service, given the type its download workers declare. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+        <receiver
+            android:name=".download.DownloadCancelReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

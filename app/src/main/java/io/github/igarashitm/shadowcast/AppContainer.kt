@@ -12,6 +12,7 @@ import io.github.igarashitm.shadowcast.data.LibrarySync
 import io.github.igarashitm.shadowcast.data.PodcastRepository
 import io.github.igarashitm.shadowcast.data.RefreshWorker
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
+import io.github.igarashitm.shadowcast.download.ActiveDownloads
 import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
 import io.github.igarashitm.shadowcast.feed.Chapters
@@ -43,6 +44,7 @@ class AppContainer(app: Application) {
     val episodes: EpisodeStore by lazy { EpisodeStore(app, database) }
     val http: OkHttpClient by lazy { Http.client() }
     val downloads: EpisodeDownloads by lazy { EpisodeDownloads(app, database) }
+    val activeDownloads = ActiveDownloads()
     val downloader: AudioDownloader by lazy {
         val storage = app.getSystemService(StorageManager::class.java)
         AudioDownloader(http) { folder ->

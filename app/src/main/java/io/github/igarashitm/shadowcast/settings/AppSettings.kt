@@ -36,6 +36,8 @@ data class Settings(
     /** Label speakers in on-device transcripts (#36); needs a speaker model on the device. */
     val speakerLabels: Boolean = false,
     val speakerModel: ModelChoice = ModelChoice.Default,
+    /** The notification permission was asked for once (on the first download); never ask again. */
+    val askedNotificationPermission: Boolean = false,
 ) {
     companion object {
         val REFRESH_HOURS = listOf(1, 3, 6, 12, 24)
@@ -68,6 +70,7 @@ class AppSettings(context: Context) {
             putString(KEY_TRANSCRIPT_TRANSLATION, next.transcriptTranslation)
             putBoolean(KEY_SPEAKER_LABELS, next.speakerLabels)
             putString(KEY_SPEAKER_MODEL, next.speakerModel.name)
+            putBoolean(KEY_ASKED_NOTIFICATIONS, next.askedNotificationPermission)
         }
         _settings.value = next
     }
@@ -90,6 +93,10 @@ class AppSettings(context: Context) {
             speakerLabels = prefs.getBoolean(KEY_SPEAKER_LABELS, defaults.speakerLabels),
             speakerModel = prefs.getString(KEY_SPEAKER_MODEL, null)
                 ?.let { name -> ModelChoice.entries.firstOrNull { it.name == name } } ?: defaults.speakerModel,
+            askedNotificationPermission = prefs.getBoolean(
+                KEY_ASKED_NOTIFICATIONS,
+                defaults.askedNotificationPermission,
+            ),
         )
     }
 
@@ -108,5 +115,6 @@ class AppSettings(context: Context) {
         const val KEY_TRANSCRIPT_TRANSLATION = "transcriptTranslation"
         const val KEY_SPEAKER_LABELS = "speakerLabels"
         const val KEY_SPEAKER_MODEL = "speakerModel"
+        const val KEY_ASKED_NOTIFICATIONS = "askedNotificationPermission"
     }
 }

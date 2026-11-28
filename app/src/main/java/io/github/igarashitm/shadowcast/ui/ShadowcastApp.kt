@@ -1,6 +1,11 @@
 package io.github.igarashitm.shadowcast.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,9 +21,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.debug.DebugLog
 import kotlinx.coroutines.flow.flowOf
 
 /** The navigation bar (or a desktop-mode taskbar), which the mini player pads for the screen above it. */
@@ -50,6 +59,21 @@ fun ShadowcastApp(
     var showDebug by rememberSaveable { mutableStateOf(false) }
     var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.Podcasts) }
     val transcribingAhead by vm.transcribingAhead.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        DebugLog.i("Downloads", "Notification permission ${if (it) "granted" else "denied"}")
+    }
+    val startDownload = { episode: Episode ->
+        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            podcastsVm.takeNotificationPermissionAsk(granted)
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        podcastsVm.download(episode)
+    }
     LifecycleStartEffect(vm) {
         vm.setForeground(true)
         onStopOrDispose { vm.setForeground(false) }
@@ -135,7 +159,7 @@ fun ShadowcastApp(
                             onBack = podcastsVm::closeEpisodePage,
                             onPlay = { vm.openEpisode(episodePage) },
                             onPlayFrom = { ms -> vm.playEpisodeFrom(episodePage, ms) },
-                            onDownload = { podcastsVm.download(episodePage) },
+                            onDownload = { startDownload(episodePage) },
                             onCancelDownload = { podcastsVm.cancelDownload(episodePage) },
                             onSetQueued = { queued ->
                                 if (queued) podcastsVm.enqueue(episodePage) else podcastsVm.dequeue(episodePage)
@@ -152,7 +176,7 @@ fun ShadowcastApp(
                         onOpenEpisode = vm::openEpisode,
                         onShowEpisode = podcastsVm::openEpisodePage,
                         onSetPlayed = podcastsVm::setPlayed,
-                        onDownload = podcastsVm::download,
+                        onDownload = startDownload,
                         onCancelDownload = podcastsVm::cancelDownload,
                         onDeleteDownload = podcastsVm::deleteDownload,
                         onSetQueued = { episode, queued ->
