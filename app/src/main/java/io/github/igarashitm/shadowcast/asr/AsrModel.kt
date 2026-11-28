@@ -1,7 +1,7 @@
-package io.github.igarashitm.shadowcast.benchmark
+package io.github.igarashitm.shadowcast.asr
 
 /**
- * A candidate speech recognition model for the ASR benchmark (#40), as int8 files in a sherpa-onnx
+ * A speech recognition model for the Parakeet engine and the ASR benchmark (#40), as int8 files in a sherpa-onnx
  * Hugging Face repository pinned to one [revision]. Downloading the files one by one fetches only
  * the int8 weights, where the release tarballs also carry fp32 ones, and every weight file has a
  * SHA-256 to check (token lists are small text files without one; their size is checked).
@@ -33,11 +33,22 @@ data class AsrModel(
 }
 
 /**
- * The models the benchmark offers, chosen in #40 for sizes a low-end tablet might cope with and
- * weight licences compatible with a GPL-3.0 release (#54): models are downloaded, never bundled,
- * and non-commercial or research-only weights are left out.
+ * The speech recognition models Shadowcast can download: the two Parakeet models the transcription
+ * engine offers ([PARAKEET]), and the other candidates the debug ASR benchmark compares, chosen in
+ * #40 for sizes a low-end tablet might cope with and weight licences compatible with a GPL-3.0
+ * release (#54): models are downloaded, never bundled, and non-commercial or research-only weights
+ * are left out.
  */
 object AsrModels {
+    /** Parakeet TDT 0.6B v2: the most accurate (names, numbers, punctuation), 661 MB, about 1 GB of memory. */
+    val PARAKEET_LARGE: AsrModel get() = of("parakeet-tdt-0.6b-v2")!!
+
+    /** Parakeet TDT 110M: for devices with less memory or speed, 137 MB. */
+    val PARAKEET_SMALL: AsrModel get() = of("parakeet-tdt-110m")!!
+
+    /** What the transcription engine offers, larger first. */
+    val PARAKEET: List<AsrModel> get() = listOf(PARAKEET_LARGE, PARAKEET_SMALL)
+
     private fun f(role: AsrModel.Role, name: String, bytes: Long, sha256: String? = null) =
         AsrModel.ModelFile(role, name, bytes, sha256)
 

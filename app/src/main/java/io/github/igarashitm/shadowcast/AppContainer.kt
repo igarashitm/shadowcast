@@ -8,6 +8,7 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import io.github.igarashitm.shadowcast.ai.ModelGate
+import io.github.igarashitm.shadowcast.asr.AsrModelStore
 import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.data.LibrarySync
 import io.github.igarashitm.shadowcast.data.PodcastRepository
@@ -69,6 +70,7 @@ class AppContainer(app: Application) {
         SpeakerModelStore(File(app.filesDir, "models/speaker"), downloader, SherpaSpeakerEmbedder::validate)
     }
     val translator: Translator by lazy { MlKitTranslator() }
+    val asrModels: AsrModelStore by lazy { AsrModelStore(File(app.filesDir, "models/asr"), downloader) }
     val sync: LibrarySync by lazy { LibrarySync(database, podcasts, downloads, settings) }
 }
 

@@ -4,17 +4,17 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import io.github.igarashitm.shadowcast.ai.ModelGate
+import io.github.igarashitm.shadowcast.asr.AsrModel
+import io.github.igarashitm.shadowcast.asr.AsrModelStore
+import io.github.igarashitm.shadowcast.asr.SherpaOfflineAsr
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkReport.EngineRun
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkReport.PhraseTiming
-import io.github.igarashitm.shadowcast.download.AudioDownloader
-import io.github.igarashitm.shadowcast.speaker.SpeakerModelStore
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -33,7 +33,7 @@ data class BenchmarkAudio(
 )
 
 /**
- * Runs the ASR benchmark (#40) on a device: downloads candidate models into [dir], cuts the audio
+ * Runs the ASR benchmark (#40) on a device: downloads candidate models ([AsrModelStore]), cuts the audio
  * into phrases with the app's own [PhraseSegmenter], and times a sherpa-onnx model and ML Kit Basic
  * on the same audio. Everything measurable off the device lives in [AsrBenchmarkReport].
  *
@@ -42,40 +42,14 @@ data class BenchmarkAudio(
  */
 class AsrBenchmarkRunner(
     private val context: Context,
-    private val dir: File,
-    private val downloader: AudioDownloader,
+    private val models: AsrModelStore,
     private val gate: ModelGate,
 ) {
-    fun modelDir(model: AsrModel) = File(dir, model.id)
+    fun isDownloaded(model: AsrModel): Boolean = models.isDownloaded(model)
 
-    fun isDownloaded(model: AsrModel): Boolean = model.files.all { File(modelDir(model), it.name).length() == it.bytes }
+    suspend fun download(model: AsrModel, progress: (Long, Long) -> Unit) = models.download(model, progress)
 
-    /** Downloads [model]'s files, checking each one's size and SHA-256. */
-    suspend fun download(model: AsrModel, progress: (Long, Long) -> Unit) {
-        val target = modelDir(model)
-        var done = 0L
-        for (file in model.files) {
-            val out = File(target, file.name)
-            if (out.length() != file.bytes) {
-                downloader.download(model.url(file), out, minFreeBytes = file.bytes * 2) { bytes, _ ->
-                    progress(done + bytes, model.bytes)
-                }
-            }
-            val sha = file.sha256
-            val damaged = out.length() != file.bytes ||
-                (sha != null && withContext(Dispatchers.IO) { SpeakerModelStore.sha256(out) } != sha)
-            if (damaged) {
-                out.delete()
-                throw IOException("${file.name} is damaged (size or SHA-256 doesn't match)")
-            }
-            done += file.bytes
-            progress(done, model.bytes)
-        }
-    }
-
-    fun delete(model: AsrModel) {
-        modelDir(model).deleteRecursively()
-    }
+    fun delete(model: AsrModel) = models.delete(model)
 
     /** Runs [model] (when given) and, with [mlKit], ML Kit Basic over [audio]; [status] describes progress. */
     suspend fun run(
@@ -113,7 +87,7 @@ class AsrBenchmarkRunner(
             var peak = residentBytes()
             val loadStarted = System.currentTimeMillis()
             val asr = try {
-                SherpaOfflineAsr(model, modelDir(model))
+                SherpaOfflineAsr(model, models.modelDir(model))
             } catch (e: Exception) {
                 return@withContext EngineRun(model.name, model.summary, null, emptyList(), "", peak, e.toString())
             }

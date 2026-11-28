@@ -1,7 +1,7 @@
-package io.github.igarashitm.shadowcast.benchmark
+package io.github.igarashitm.shadowcast.asr
 
-import io.github.igarashitm.shadowcast.benchmark.AsrModel.Family
-import io.github.igarashitm.shadowcast.benchmark.AsrModel.Role
+import io.github.igarashitm.shadowcast.asr.AsrModel.Family
+import io.github.igarashitm.shadowcast.asr.AsrModel.Role
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -47,5 +47,12 @@ class AsrModelsTest {
         )
         assertEquals("103 MB, MIT", model.summary)
         assertNull(AsrModels.of("nope"))
+    }
+
+    @Test
+    fun theEngineOffersBothParakeetModelsLargerFirst() {
+        assertEquals(listOf("parakeet-tdt-0.6b-v2", "parakeet-tdt-110m"), AsrModels.PARAKEET.map { it.id })
+        assertTrue(AsrModels.PARAKEET_LARGE.bytes > AsrModels.PARAKEET_SMALL.bytes)
+        assertTrue(AsrModels.PARAKEET.all { it.family == Family.NEMO_TRANSDUCER })
     }
 }

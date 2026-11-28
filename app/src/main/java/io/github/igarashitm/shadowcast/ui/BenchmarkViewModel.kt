@@ -5,10 +5,10 @@ import android.content.pm.ApplicationInfo
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.igarashitm.shadowcast.asr.AsrModel
+import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkReport
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkRunner
-import io.github.igarashitm.shadowcast.benchmark.AsrModel
-import io.github.igarashitm.shadowcast.benchmark.AsrModels
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkAudio
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSource
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSources
@@ -54,12 +54,7 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
     val available: Boolean = (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     private val container = app.container
-    private val runner = AsrBenchmarkRunner(
-        app,
-        File(app.filesDir, "models/asr"),
-        container.downloader,
-        container.modelGate,
-    )
+    private val runner = AsrBenchmarkRunner(app, container.asrModels, container.modelGate)
     private val testPodcast = File(app.filesDir, GroundTruth.AUDIO_ASSET)
     private val hasTestPodcast = runCatching { app.assets.list("")?.contains(GroundTruth.AUDIO_ASSET) == true }
         .getOrDefault(false)

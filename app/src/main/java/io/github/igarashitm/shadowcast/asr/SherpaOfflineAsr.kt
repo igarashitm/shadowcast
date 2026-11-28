@@ -1,4 +1,4 @@
-package io.github.igarashitm.shadowcast.benchmark
+package io.github.igarashitm.shadowcast.asr
 
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
