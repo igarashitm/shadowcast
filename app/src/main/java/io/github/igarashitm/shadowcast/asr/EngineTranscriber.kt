@@ -32,7 +32,7 @@ class EngineTranscriber(
         speakers: SpeakerLabeling?,
     ): Flow<TranscriptionUpdate> = flow {
         val setting = engine()
-        val decision = EngineChoice.decide(setting, advancedAvailable, installed())
+        val decision = decision()
         val chosen = when (decision) {
             EngineDecision.Advanced -> {
                 DebugLog.i(TAG, "Engine ${setting.label}: Gemini Nano (Advanced) is available, using ML Kit")
@@ -52,6 +52,9 @@ class EngineTranscriber(
         }
         emitAll(chosen.transcribe(audio, resume, names, speakers))
     }
+
+    /** What would transcribe now, without starting anything; e.g. to know whether RECORD_AUDIO is needed. */
+    suspend fun decision(): EngineDecision = EngineChoice.decide(engine(), advancedAvailable, installed())
 
     private companion object {
         const val TAG = "Transcription"

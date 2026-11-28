@@ -223,4 +223,11 @@ class ParakeetLogicTest {
         assertEquals(Engine.AUTOMATIC, migratedEngine(usedGeminiNano = true))
         assertEquals(Engine.ML_KIT_BASIC, migratedEngine(usedGeminiNano = false))
     }
+
+    @Test
+    fun onlyMlKitNeedsTheMicrophonePermission() {
+        assertTrue(EngineDecision.Advanced.needsRecordAudio)
+        assertTrue(EngineDecision.Basic("ML Kit Basic is chosen in Settings", offerModel = false).needsRecordAudio)
+        assertFalse(EngineDecision.Parakeet(AsrModels.PARAKEET_SMALL).needsRecordAudio)
+    }
 }

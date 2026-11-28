@@ -211,7 +211,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val settings = app.container.settings
     private val parakeet = app.container.parakeet
     private val mlKitAdvanced = MlKitTranscriber(app, modelGate, useGeminiNano = { true })
-    private val transcriber: Transcriber = EngineTranscriber(
+    private val transcriber = EngineTranscriber(
         engine = { settings.current.engine },
         installed = parakeet::installed,
         advancedAvailable = mlKitAdvanced::advancedAvailable,
@@ -446,11 +446,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         val episode = s.episode ?: return
         if (s.sync != SyncState.Syncing || transcription?.isActive == true) return
-        if (!hasMicPermission) {
-            _state.update { it.copy(sync = SyncState.NeedsPermission) }
-            return
+        transcription = viewModelScope.launch {
+            if (micPermissionMissing()) {
+                _state.update { it.copy(sync = SyncState.NeedsPermission) }
+                return@launch
+            }
+            store.get(episode.id)?.let { syncTranscript(it) }
         }
-        transcription = viewModelScope.launch { store.get(episode.id)?.let { syncTranscript(it) } }
     }
 
     /**
@@ -820,7 +822,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val updated = store.get(episode.id) ?: return
         showTranscript(updated)
         if (_state.value.sync == SyncState.Syncing) {
-            if (hasMicPermission) {
+            if (!micPermissionMissing()) {
                 syncTranscript(updated)
             } else {
                 _state.update { it.copy(sync = SyncState.NeedsPermission) }
@@ -831,7 +833,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun transcribeOnDevice() {
         val s = _state.value
         val episode = s.episode ?: return
-        if (!hasMicPermission) {
+        if (micPermissionMissing()) {
             DebugLog.i("Transcription", "Waiting for RECORD_AUDIO permission")
             _state.update { it.copy(status = TranscriptStatus.NeedsPermission) }
             return
@@ -969,6 +971,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         get() = getApplication<Application>()
             .checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
+    /** RECORD_AUDIO is missing and the engine that would run now needs it (ML Kit; Parakeet doesn't). */
+    private suspend fun micPermissionMissing(): Boolean = !hasMicPermission && transcriber.decision().needsRecordAudio
+
     fun setForeground(isForeground: Boolean) {
         foreground.value = isForeground
     }
@@ -1009,7 +1014,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
         combine(allowed, target) { ok, id -> id.takeIf { ok } }
             .distinctUntilChanged().collectLatest { id ->
-                if (id == null || !hasMicPermission) return@collectLatest
+                if (id == null || micPermissionMissing()) return@collectLatest
                 if (retranscribeQueue.current.isPending(id)) resetTranscript(id)
                 val episode = store.get(id) ?: return@collectLatest retranscribeQueue.update { it.finish(id) }
                 _transcribingAhead.value = episode.id

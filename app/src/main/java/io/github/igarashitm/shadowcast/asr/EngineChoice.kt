@@ -14,13 +14,26 @@ enum class Engine(val key: String, val label: String) {
 
 /** What transcribes the next episode. */
 sealed interface EngineDecision {
-    /** ML Kit with Gemini Nano (Advanced), falling back to Basic by itself. */
-    data object Advanced : EngineDecision
+    /**
+     * Whether this engine needs the RECORD_AUDIO permission. Android's speech recognizer, which
+     * ML Kit uses, requires it even for audio files; Parakeet reads the decoded audio itself, so
+     * with it Shadowcast never asks for the microphone.
+     */
+    val needsRecordAudio: Boolean
 
-    data class Parakeet(val model: AsrModel) : EngineDecision
+    /** ML Kit with Gemini Nano (Advanced), falling back to Basic by itself. */
+    data object Advanced : EngineDecision {
+        override val needsRecordAudio = true
+    }
+
+    data class Parakeet(val model: AsrModel) : EngineDecision {
+        override val needsRecordAudio = false
+    }
 
     /** ML Kit Basic; [offerModel] when the user should be asked to download a Parakeet model. */
-    data class Basic(val reason: String, val offerModel: Boolean) : EngineDecision
+    data class Basic(val reason: String, val offerModel: Boolean) : EngineDecision {
+        override val needsRecordAudio = true
+    }
 }
 
 object EngineChoice {
