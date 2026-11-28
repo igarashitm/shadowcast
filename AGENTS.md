@@ -24,6 +24,7 @@ spoken, lets the user tap a word to jump there, and explains selected words/idio
 ./gradlew spotlessApply        # format (ktlint); run before committing
 ./gradlew verify               # everything CI checks: formatting, Android Lint, unit tests
 ./gradlew :app:assembleDebug   # debug APK -> app/build/outputs/apk/debug/
+./gradlew :app:assembleRelease # unsigned release APKs, one per ABI plus universal -> app/build/outputs/apk/release/
 ./gradlew :app:createDebugUnitTestCoverageReport  # unit tests + JaCoCo -> app/build/reports/coverage/test/debug/
 ```
 

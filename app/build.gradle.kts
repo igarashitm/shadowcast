@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import java.net.URI
 import java.security.MessageDigest
 
@@ -7,6 +8,20 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
 }
+
+/**
+ * The ABIs the native libraries (sherpa-onnx, ML Kit) are shipped for: phones and Intel
+ * Chromebooks/emulators, in versionCode order. `abiFilters` and the split list them again as
+ * literals, which Android Lint's ChromeOS ABI check needs to see.
+ */
+val abis = listOf("arm64-v8a", "x86_64")
+
+// CI numbers builds so an installed APK can be traced to its run; local builds stay at 1.
+val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+val baseVersionCode = runNumber ?: 1
+
+/** True when a release APK is being built, which splits by ABI (see `splits` below). */
+val splitByAbi = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 
 android {
     namespace = "io.github.igarashitm.shadowcast"
@@ -21,12 +36,24 @@ android {
         // 31 = Android 12. ML Kit GenAI Speech Recognition "Basic" mode needs API 31+.
         minSdk = 31
         targetSdk = 36
-        // CI numbers builds so an installed APK can be traced to its run; local builds stay at 1.
-        val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
-        versionCode = runNumber ?: 1
+        versionCode = baseVersionCode
         versionName = "0.1.${runNumber ?: 0}"
-        ndk {
-            abiFilters += listOf("arm64-v8a", "x86_64")
+        if (!splitByAbi) {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "x86_64")
+            }
+        }
+    }
+
+    // Release APKs come one per ABI (plus a universal one), since the native libraries are most of
+    // the size. Debug builds, including CI's latest-debug, stay a single universal APK: AGP would
+    // apply the split to every variant, so it is only turned on when a release is being built.
+    splits {
+        abi {
+            isEnable = splitByAbi
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = true
         }
     }
 
@@ -69,6 +96,8 @@ android {
         // Compress native libraries in the APK (about 160 MB uncompressed with ONNX Runtime and ML Kit
         // Translation for two ABIs); Android extracts them at install time.
         jniLibs.useLegacyPackaging = true
+        // Splitting by ABI turns abiFilters off, so leave out the ABIs some libraries also ship.
+        if (splitByAbi) jniLibs.excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**")
     }
 
     sourceSets {
@@ -88,6 +117,18 @@ android {
 
 room {
     schemaDirectory("$projectDir/schemas")
+}
+
+// Each ABI's release APK gets its own versionCode (base × 10 + ABI index, universal 0), so an
+// update installs over the APK of the same ABI and a device never gets offered a downgrade.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        for (output in variant.outputs) {
+            val abi = output.filters.firstOrNull { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+            val index = abi?.let { abis.indexOf(it) + 1 } ?: 0
+            output.versionCode.set(baseVersionCode * 10 + index)
+        }
+    }
 }
 
 /**
