@@ -74,7 +74,7 @@ Requirements: JDK 17 and the Android SDK (Android Studio installs both). Minimum
 
 Or open the folder in [Android Studio](https://developer.android.com/studio) and press Run.
 
-Every push to `main` is built by GitHub Actions. The debug APK is attached to each run under **Actions → Build → Artifacts**, so you can sideload it without building locally.
+Every push to `main` is built by GitHub Actions and published as the `latest-debug` pre-release, so the newest debug APK is always at the same link: [shadowcast-debug.apk](https://github.com/igarashitm/shadowcast/releases/download/latest-debug/shadowcast-debug.apk). It's signed with a stable debug key, so it installs as an update over the previous build. Each run (including pull requests) also attaches its own `shadowcast-0.1.<run>-debug.apk` under **Actions → Build → Artifacts** for 14 days. While the repository is private, both need a GitHub login.
 
 ## Measuring accuracy
 
