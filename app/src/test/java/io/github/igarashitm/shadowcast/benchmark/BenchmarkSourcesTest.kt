@@ -17,11 +17,4 @@ class BenchmarkSourcesTest {
         assertEquals("alpha show (publisher transcript)", ordered.first().label)
         assertEquals("zebra talk", ordered.last().label)
     }
-
-    @Test
-    fun referenceTextStopsAtTheLimit() {
-        val words = listOf("hello" to 0L, "there" to 59_000L, "later" to 60_000L)
-        assertEquals("hello there", BenchmarkSources.referenceText(words, 60_000))
-        assertEquals("hello there later", BenchmarkSources.referenceText(words, null))
-    }
 }

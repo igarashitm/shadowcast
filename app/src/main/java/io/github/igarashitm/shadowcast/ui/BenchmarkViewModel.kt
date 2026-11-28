@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkReport
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkRunner
 import io.github.igarashitm.shadowcast.benchmark.AsrModel
 import io.github.igarashitm.shadowcast.benchmark.AsrModels
@@ -12,6 +13,7 @@ import io.github.igarashitm.shadowcast.benchmark.BenchmarkAudio
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSource
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSources
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
+import io.github.igarashitm.shadowcast.benchmark.TimedWord
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import java.io.File
@@ -150,8 +152,7 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
                 "test podcast",
                 testPodcast.toUri(),
                 null,
-                truth.sentences.joinToString(" ") { it.text },
-                "ground-truth.json",
+                AsrBenchmarkReport.Reference.Exact("ground-truth.json", truth.sentences.joinToString(" ") { it.text }),
             )
         }
         val episode = container.episodes.get(sourceId) ?: throw IllegalStateException("The episode is gone")
@@ -161,17 +162,11 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         val type = episode.transcriptType
         val reference = if (url != null && type != null) {
             val words = container.publisherTranscripts.load(url, type).segments.flatMap { it.words }
-            BenchmarkSources.referenceText(words.map { it.text to it.startMs }, limitMs)
+            AsrBenchmarkReport.Reference.Transcript(words.map { TimedWord(it.text, it.startMs) })
         } else {
             null
         }
-        return BenchmarkAudio(
-            "\"${episode.title}\", first $minutes min",
-            uri,
-            limitMs,
-            reference,
-            reference?.let { "publisher transcript" },
-        )
+        return BenchmarkAudio("\"${episode.title}\", first $minutes min", uri, limitMs, reference)
     }
 
     private fun launchBusy(block: suspend () -> String) {

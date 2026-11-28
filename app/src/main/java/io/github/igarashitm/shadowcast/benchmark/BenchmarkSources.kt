@@ -20,8 +20,4 @@ object BenchmarkSources {
      */
     fun order(sources: List<BenchmarkSource>): List<BenchmarkSource> =
         sources.sortedWith(compareByDescending<BenchmarkSource> { it.hasReference }.thenBy { it.title.lowercase() })
-
-    /** The reference words spoken in the first [limitMs], from timed transcript words. */
-    fun referenceText(words: List<Pair<String, Long>>, limitMs: Long?): String =
-        words.filter { (_, startMs) -> limitMs == null || startMs < limitMs }.joinToString(" ") { it.first }
 }

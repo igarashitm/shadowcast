@@ -35,8 +35,7 @@ class AsrBenchmarkReportTest {
         val report = AsrBenchmarkReport(
             audio = "test podcast",
             audioMs = 125_000,
-            referenceSource = "ground-truth.json",
-            reference = "The cat sat on the mat.",
+            reference = AsrBenchmarkReport.Reference.Exact("ground-truth.json", "The cat sat on the mat."),
             runs = listOf(whisper, basic.copy(error = "NO_SPEECH")),
             device = "TB336FU, Android 15",
         )
@@ -52,7 +51,7 @@ class AsrBenchmarkReportTest {
 
     @Test
     fun withoutReferenceOnlyOutputsAreShown() {
-        val report = AsrBenchmarkReport("Episode, first 5 min", 300_000, null, null, listOf(basic.copy(text = "")), "x")
+        val report = AsrBenchmarkReport("Episode, first 5 min", 300_000, null, listOf(basic.copy(text = "")), "x")
         val text = report.format()
 
         assertTrue(text, text.contains("Reference: none (outputs only)"))
@@ -87,7 +86,7 @@ class AsrBenchmarkReportTest {
         assertEquals("yes", run.copy(phrases = listOf(PhraseTiming(1, 1, hasTimestamps = true))).timestamps)
         assertNull(run.copy(phrases = listOf(PhraseTiming(1, 1))).timestamps)
 
-        val text = AsrBenchmarkReport("x", 1, null, null, listOf(run), "d").format()
+        val text = AsrBenchmarkReport("x", 1, null, listOf(run), "d").format()
         assertTrue(text, text.contains("1 empty, 2 suspicious (too many or repeated words); timestamps: no"))
         assertTrue(text, text.contains("  suspicious (1000 ms): \"so so so so so so so so\""))
         assertTrue(text, text.contains("timestamps: not reported") || run.timestamps != null)

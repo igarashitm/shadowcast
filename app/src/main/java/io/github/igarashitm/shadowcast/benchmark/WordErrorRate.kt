@@ -57,8 +57,35 @@ data class WordErrorRate(val substitutions: Int, val deletions: Int, val inserti
         }
 
         fun of(reference: String, hypothesis: String): WordErrorRate {
-            val ref = normalize(reference)
-            val hyp = normalize(hypothesis)
+            val ops = alignment(normalize(reference), normalize(hypothesis))
+            return WordErrorRate(
+                substitutions = ops.count { it == Op.SUBSTITUTE },
+                deletions = ops.count { it == Op.DELETE },
+                insertions = ops.count { it == Op.INSERT },
+                referenceWords = ops.count { it != Op.INSERT },
+            )
+        }
+
+        /**
+         * Hypothesis words in runs of at least [minRun] insertions in a row: speech the reference
+         * doesn't have at all, like an ad inserted into the audio, rather than misheard words.
+         */
+        fun unmatchedWords(reference: String, hypothesis: String, minRun: Int): Int {
+            var total = 0
+            var run = 0
+            for (op in alignment(normalize(reference), normalize(hypothesis)) + Op.MATCH) {
+                if (op == Op.INSERT) {
+                    run++
+                } else {
+                    if (run >= minRun) total += run
+                    run = 0
+                }
+            }
+            return total
+        }
+
+        /** How each word lines up: one minimum-edit alignment of [ref] and [hyp], in order. */
+        private fun alignment(ref: List<String>, hyp: List<String>): List<Op> {
             val cost = Array(ref.size + 1) { IntArray(hyp.size + 1) }
             for (i in 0..ref.size) cost[i][0] = i
             for (j in 0..hyp.size) cost[0][j] = j
@@ -68,31 +95,32 @@ data class WordErrorRate(val substitutions: Int, val deletions: Int, val inserti
                     cost[i][j] = minOf(cost[i - 1][j - 1] + same, cost[i - 1][j] + 1, cost[i][j - 1] + 1)
                 }
             }
+            val ops = ArrayList<Op>()
             var i = ref.size
             var j = hyp.size
-            var substitutions = 0
-            var deletions = 0
-            var insertions = 0
             while (i > 0 || j > 0) {
+                val same = i > 0 && j > 0 && ref[i - 1] == hyp[j - 1]
                 when {
-                    i > 0 && j > 0 && cost[i][j] == cost[i - 1][j - 1] + (if (ref[i - 1] == hyp[j - 1]) 0 else 1) -> {
-                        if (ref[i - 1] != hyp[j - 1]) substitutions++
+                    i > 0 && j > 0 && cost[i][j] == cost[i - 1][j - 1] + (if (same) 0 else 1) -> {
+                        ops += if (same) Op.MATCH else Op.SUBSTITUTE
                         i--
                         j--
                     }
 
                     i > 0 && cost[i][j] == cost[i - 1][j] + 1 -> {
-                        deletions++
+                        ops += Op.DELETE
                         i--
                     }
 
                     else -> {
-                        insertions++
+                        ops += Op.INSERT
                         j--
                     }
                 }
             }
-            return WordErrorRate(substitutions, deletions, insertions, ref.size)
+            return ops.asReversed()
         }
+
+        private enum class Op { MATCH, SUBSTITUTE, DELETE, INSERT }
     }
 }

@@ -24,13 +24,12 @@ import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.withContext
 
-/** The audio a benchmark runs on: the first [limitMs] of [uri] (all of it when null), with an optional reference text. */
+/** The audio a benchmark runs on: the first [limitMs] of [uri] (all of it when null), with an optional reference. */
 data class BenchmarkAudio(
     val label: String,
     val uri: Uri,
     val limitMs: Long?,
-    val reference: String?,
-    val referenceSource: String?,
+    val reference: AsrBenchmarkReport.Reference?,
 )
 
 /**
@@ -92,7 +91,7 @@ class AsrBenchmarkRunner(
             model?.let { runSherpa(it, phrases, status) },
             if (mlKit) runMlKit(audio, status) else null,
         )
-        return AsrBenchmarkReport(audio.label, audioMs, audio.referenceSource, audio.reference, runs, device())
+        return AsrBenchmarkReport(audio.label, audioMs, audio.reference, runs, device())
     }
 
     private suspend fun phrases(audio: BenchmarkAudio): List<Phrase> {
@@ -131,6 +130,7 @@ class AsrBenchmarkRunner(
                         System.currentTimeMillis() - started,
                         recognized.text,
                         recognized.hasTimestamps,
+                        phrase.startMs,
                     )
                 }
                 EngineRun(model.name, model.summary, loadMs, timings, timings.joinToString(" ") { it.text }, peak)
@@ -159,8 +159,12 @@ class AsrBenchmarkRunner(
 
                     is TranscriptionUpdate.Progress -> {
                         val now = System.currentTimeMillis()
-                        timings +=
-                            PhraseTiming(update.processedMs - lastMs, now - lastAt, phraseWords.joinToString(" "))
+                        timings += PhraseTiming(
+                            update.processedMs - lastMs,
+                            now - lastAt,
+                            phraseWords.joinToString(" "),
+                            startMs = lastMs,
+                        )
                         words += phraseWords
                         phraseWords = mutableListOf()
                         lastMs = update.processedMs
