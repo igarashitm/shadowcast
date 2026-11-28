@@ -1,0 +1,6 @@
+<resources>
+    <!-- Brand colors (Midnight & coral); the app theme uses the same values. -->
+    <color name="brand_midnight">#14202E</color>
+    <color name="brand_coral">#F07E5A</color>
+    <color name="ic_launcher_background">@color/brand_midnight</color>
+</resources>
