@@ -1,5 +1,8 @@
 package io.github.igarashitm.shadowcast.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,7 +35,16 @@ import io.github.igarashitm.shadowcast.settings.Settings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(settings: Settings, onChange: ((Settings) -> Settings) -> Unit, onBack: () -> Unit) {
+fun SettingsScreen(
+    settings: Settings,
+    onChange: ((Settings) -> Settings) -> Unit,
+    exportMessage: String?,
+    onExportOpml: (Uri) -> Unit,
+    onBack: () -> Unit,
+) {
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/x-opml")) { uri ->
+        uri?.let(onExportOpml)
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -135,6 +147,21 @@ fun SettingsScreen(settings: Settings, onChange: ((Settings) -> Settings) -> Uni
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
+            HorizontalDivider()
+            SectionTitle("Subscriptions")
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { exporter.launch("shadowcast-subscriptions.opml") }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text("Export as OPML…", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    exportMessage ?: "A file other podcast apps can import, for backup or moving.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

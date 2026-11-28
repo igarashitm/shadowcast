@@ -11,8 +11,11 @@ import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.feed.Chapter
 import io.github.igarashitm.shadowcast.feed.FeedException
+import io.github.igarashitm.shadowcast.feed.OpmlFeed
 import io.github.igarashitm.shadowcast.feed.OpmlParser
+import io.github.igarashitm.shadowcast.feed.OpmlWriter
 import io.github.igarashitm.shadowcast.feed.SearchResult
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -226,6 +230,32 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Subscribes to every feed in an OPML export, a few at a time, skipping existing subscriptions. */
+    private val _exportMessage = MutableStateFlow<String?>(null)
+
+    /** The outcome of the last OPML export, shown in Settings. */
+    val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
+
+    /** Writes every subscription to [uri] as OPML, for backup or moving to another app. */
+    fun exportOpml(uri: Uri) {
+        viewModelScope.launch {
+            _exportMessage.value = try {
+                val feeds = repository.observePodcasts().first().map { OpmlFeed(it.podcast.title, it.podcast.feedUrl) }
+                withContext(Dispatchers.IO) {
+                    val stream = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?: throw IOException("Couldn't open the file.")
+                    stream.use { it.write(OpmlWriter.write(feeds).toByteArray()) }
+                }
+                DebugLog.i("Podcasts", "Exported ${feeds.size} feeds as OPML")
+                "Exported ${feeds.size} podcasts."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w("Podcasts", "OPML export failed", e)
+                "Couldn't save the file (${e.message ?: e.javaClass.simpleName}). Try another location."
+            }
+        }
+    }
+
     fun importOpml(uri: Uri) {
         if (_import.value is ImportState.Running) return
         _import.value = ImportState.Running(0, 0)

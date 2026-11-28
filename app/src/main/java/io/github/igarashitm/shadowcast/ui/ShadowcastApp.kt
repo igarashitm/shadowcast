@@ -68,9 +68,14 @@ fun ShadowcastApp(
 
                 showSettings -> {
                     BackHandler { showSettings = false }
-                    SettingsScreen(settings = settings, onChange = settingsVm::update, onBack = {
-                        showSettings = false
-                    })
+                    val exportMessage by podcastsVm.exportMessage.collectAsStateWithLifecycle()
+                    SettingsScreen(
+                        settings = settings,
+                        onChange = settingsVm::update,
+                        exportMessage = exportMessage,
+                        onExportOpml = podcastsVm::exportOpml,
+                        onBack = { showSettings = false },
+                    )
                 }
 
                 fullPlayer -> {
