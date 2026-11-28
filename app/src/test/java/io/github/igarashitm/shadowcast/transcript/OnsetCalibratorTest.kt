@@ -29,4 +29,13 @@ class OnsetCalibratorTest {
     fun ordinaryLateishPartialIsNotALeadIn() {
         assertNull(OnsetCalibrator(defaultLagMs = 1_100).leadInEnd(rawFirstWordMs = 31_800, voicedStartMs = 30_000))
     }
+
+    @Test
+    fun correctingDoesNotLearn() {
+        val calibrator = OnsetCalibrator(defaultLagMs = 1_200)
+        assertEquals(8_800L, calibrator.correct(10_000))
+        assertNull(calibrator.leadInEnd(rawFirstWordMs = 20_500, voicedStartMs = 20_000))
+        assertEquals(500L, calibrator.lagMs)
+        assertEquals(9_500L, calibrator.correct(10_000))
+    }
 }

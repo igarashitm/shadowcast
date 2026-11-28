@@ -243,22 +243,14 @@ class MlKitTranscriber(
         val raw = WordTimingEstimator.firstWordFromProgress(
             result.progress,
             result.processingMs,
-            phrase.startMs,
-            phrase.endMs,
-        )
-        val leadInEnd = raw?.let { counters.onsets.leadInEnd(it, phrase.voicedStartMs) }
-            ?.coerceAtMost(phrase.voicedEndMs - MIN_SPEECH_MS)
-            ?.takeIf { it > phrase.voicedStartMs }
-        if (leadInEnd != null) {
-            DebugLog.i(
-                TAG,
-                "  lead-in before speech: words start at $leadInEnd ms, not ${phrase.voicedStartMs} ms " +
-                    "(first partial maps to $raw ms, recognizer lag ~${counters.onsets.lagMs} ms)",
-            )
+            phrase.startMs - result.padMs,
+            phrase.endMs + result.padMs,
+        )?.coerceIn(phrase.startMs, phrase.endMs)
+        val timed = if (WordTimingEstimator.isSparse(result.text, phrase.voicedStartMs, phrase.voicedEndMs)) {
+            sparseWords(phrase, result, raw, counters)
+        } else {
+            denseWords(phrase, result, raw, counters)
         }
-        val speechStart = leadInEnd ?: phrase.voicedStartMs
-        val timed = WordTimingEstimator.estimate(result.text, phrase.startMs, speechStart, phrase.voicedEndMs)
-
         val segmentIndex = counters.segments++
         if (timed.isEmpty()) {
             // Keep a visible gap so playback highlighting doesn't stick to the previous phrase.
@@ -282,6 +274,56 @@ class MlKitTranscriber(
         )
     }
 
+    /**
+     * Too few words for the voiced span: the rest is music, so the words are packed where partial
+     * results place them. The lead-in threshold doesn't apply and the lag isn't learned from these.
+     */
+    private fun sparseWords(
+        phrase: Phrase,
+        result: RecognitionResult,
+        raw: Long?,
+        counters: Counters,
+    ): List<Pair<String, Long>> {
+        val anchor = raw?.let { counters.onsets.correct(it) }
+        val timed = WordTimingEstimator.estimate(
+            result.text,
+            phrase.startMs,
+            phrase.voicedStartMs,
+            phrase.voicedEndMs,
+            anchorMs = anchor,
+        )
+        DebugLog.i(
+            TAG,
+            "  sparse: ${timed.size} words in ${phrase.voicedEndMs - phrase.voicedStartMs} ms voiced, " +
+                "placed ${timed.first().second}-${timed.last().second} ms " +
+                (
+                    raw?.let { "(first partial maps to $it ms, recognizer lag ~${counters.onsets.lagMs} ms)" }
+                        ?: "(no partials)"
+                    ),
+        )
+        return timed
+    }
+
+    private fun denseWords(
+        phrase: Phrase,
+        result: RecognitionResult,
+        raw: Long?,
+        counters: Counters,
+    ): List<Pair<String, Long>> {
+        val leadInEnd = raw?.let { counters.onsets.leadInEnd(it, phrase.voicedStartMs) }
+            ?.coerceAtMost(phrase.voicedEndMs - MIN_SPEECH_MS)
+            ?.takeIf { it > phrase.voicedStartMs }
+        if (leadInEnd != null) {
+            DebugLog.i(
+                TAG,
+                "  lead-in before speech: words start at $leadInEnd ms, not ${phrase.voicedStartMs} ms " +
+                    "(first partial maps to $raw ms, recognizer lag ~${counters.onsets.lagMs} ms)",
+            )
+        }
+        val speechStart = leadInEnd ?: phrase.voicedStartMs
+        return WordTimingEstimator.estimate(result.text, phrase.startMs, speechStart, phrase.voicedEndMs)
+    }
+
     private class RecognitionResult(
         val text: String,
         val error: String?,
@@ -289,6 +331,8 @@ class MlKitTranscriber(
         /** When words appeared, for [WordTimingEstimator.firstWordFromProgress]. */
         val progress: List<RecognitionProgress>,
         val processingMs: Long,
+        /** Silence sent before and after the phrase; [progress] spans it too. */
+        val padMs: Long,
         /** True when the text came from partial results the recognizer discarded with NO_SPEECH_DETECTED. */
         val salvaged: Boolean = false,
     ) {
@@ -368,8 +412,9 @@ class MlKitTranscriber(
             error = if (salvage) null else error,
             salvaged = salvage,
             responses = summary.ifEmpty { "none" },
-            progress = if (padMs == 0L) progress else emptyList(),
+            progress = progress,
             processingMs = lastResponseAt - firstResponseAt,
+            padMs = padMs,
         )
     }
 

@@ -15,6 +15,11 @@ data class RecognitionProgress(
  * the energy-based detector, which is accurate for speech but counts music as speech too; when
  * partial results show the words starting well after that (see [OnsetCalibrator]), the caller moves
  * the start later. Errors stay inside the phrase: every phrase starts at its measured time.
+ *
+ * Words never get more time than a slow speaker would need ([isSparse]): a few words in a long
+ * voiced span mean the rest is music (an intermission bed, a jingle), and spreading them over all
+ * of it would move the highlight through the music. Such words are packed into a window placed
+ * where partial results say they start, or at the voiced start without that evidence.
  */
 object WordTimingEstimator {
     /** Energy gating misses the soft onset of the first word; start a little earlier. */
@@ -24,16 +29,46 @@ object WordTimingEstimator {
     /** Fewer partials than this carry too little timing information. */
     private const val MIN_PROGRESS_POINTS = 3
 
+    /** Milliseconds per length-weight unit at a slow speaking rate: ~770 ms for a 5-letter word. */
+    private const val MAX_MS_PER_WEIGHT = 110L
+
     fun tokenize(text: String): List<String> = text.split(Regex("\\s+")).filter { it.isNotBlank() }
 
-    fun estimate(text: String, phraseStartMs: Long, voicedStartMs: Long, voicedEndMs: Long): List<Pair<String, Long>> {
+    /**
+     * Start times for the words of [text] within [voicedStartMs]..[voicedEndMs]. When the span is
+     * longer than the words could take ([isSparse]), they are packed into the time they need,
+     * starting at [anchorMs] (clamped into the span) or at [voicedStartMs] when it is null.
+     */
+    fun estimate(
+        text: String,
+        phraseStartMs: Long,
+        voicedStartMs: Long,
+        voicedEndMs: Long,
+        anchorMs: Long? = null,
+    ): List<Pair<String, Long>> {
         val tokens = tokenize(text)
         if (tokens.isEmpty()) return emptyList()
-        val first = (voicedStartMs - ONSET_PAD_MS).coerceAtLeast(phraseStartMs)
-        val times = shareByLength(tokens, voicedStartMs, voicedEndMs.coerceAtLeast(voicedStartMs))
-        times[0] = first
+        val end = voicedEndMs.coerceAtLeast(voicedStartMs)
+        val needed = maxSpeechMs(tokens)
+        val start = if (end - voicedStartMs > needed) {
+            (anchorMs ?: voicedStartMs).coerceIn(voicedStartMs, end - needed)
+        } else {
+            voicedStartMs
+        }
+        val times = shareByLength(tokens, start, minOf(end, start + needed))
+        times[0] = (start - ONSET_PAD_MS).coerceAtLeast(phraseStartMs)
         return tokens.zip(times.toList())
     }
+
+    /** True when [text] needs less time than [voicedStartMs]..[voicedEndMs] even when spoken slowly. */
+    fun isSparse(text: String, voicedStartMs: Long, voicedEndMs: Long): Boolean {
+        val tokens = tokenize(text)
+        return tokens.isNotEmpty() && voicedEndMs - voicedStartMs > maxSpeechMs(tokens)
+    }
+
+    private fun maxSpeechMs(tokens: List<String>): Long = tokens.sumOf { weight(it) } * MAX_MS_PER_WEIGHT
+
+    private fun weight(token: String): Int = token.count { it.isLetterOrDigit() } + PER_WORD_WEIGHT
 
     /**
      * Where the first word sits in the audio according to when it first appeared in partial results:
@@ -41,7 +76,8 @@ object WordTimingEstimator {
      * Not corrected for the recognizer's latency; [OnsetCalibrator] does that.
      *
      * [processingMs] is the time from the first to the last response, spanning the phrase's whole
-     * audio, [phraseStartMs]..[phraseEndMs]. Returns null with too few partials.
+     * audio, [phraseStartMs]..[phraseEndMs] (including any silence padding sent with it, which the
+     * caller clamps away). Returns null with too few partials.
      */
     fun firstWordFromProgress(
         progress: List<RecognitionProgress>,
@@ -57,7 +93,7 @@ object WordTimingEstimator {
 
     /** Start times for [tokens] spread over [startMs]..[endMs] in proportion to word length. */
     private fun shareByLength(tokens: List<String>, startMs: Long, endMs: Long): LongArray {
-        val weights = tokens.map { token -> token.count { it.isLetterOrDigit() } + PER_WORD_WEIGHT }
+        val weights = tokens.map { weight(it) }
         val total = weights.sum().toDouble()
         val span = (endMs - startMs).coerceAtLeast(1)
         var cumulative = 0

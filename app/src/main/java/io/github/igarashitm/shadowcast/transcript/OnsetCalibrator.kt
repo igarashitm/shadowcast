@@ -21,6 +21,12 @@ class OnsetCalibrator(
         get() = if (recentLags.isEmpty()) defaultLagMs else recentLags.sorted()[recentLags.size / 2]
 
     /**
+     * Where the first word sits once corrected for the lag, without learning from it: for phrases
+     * that are probably mostly music, which would skew the lag.
+     */
+    fun correct(rawFirstWordMs: Long): Long = rawFirstWordMs - lagMs
+
+    /**
      * Returns where speech really starts if [rawFirstWordMs] (from [WordTimingEstimator.firstWordFromProgress])
      * shows a lead-in before it, or null when the phrase starts with speech at [voicedStartMs].
      */

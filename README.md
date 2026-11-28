@@ -8,6 +8,8 @@ Open an episode, read along as the transcript highlights the word being spoken, 
 
 Early development. Opening an episode starts playback immediately and transcribes it on-device in the background, phrase by phrase from the start, so the transcript fills in ahead of where you're listening.
 
+Planned work is on the [Shadowcast board](https://github.com/users/igarashitm/projects/1), grouped into epics: podcast library, transcription quality and learning tools. Out of scope for now: cloud sync between devices, accounts and recommendations.
+
 ## Features (prototype)
 
 - **Library**: recently opened episodes with playback position and transcript progress; reopening resumes where you left off.
@@ -29,6 +31,7 @@ ML Kit only gives per-word timestamps in streaming mode, which has to be fed at 
 3. Recognize each phrase in one-shot mode (`transcript/MlKitTranscriber`).
 4. Estimate word start times within the phrase by word length (`transcript/WordTimingEstimator`). Errors stay within the phrase, typically a few hundred ms at most.
 5. Catch music or jingles at the start of a phrase, which the voice detector counts as speech: if the first word shows up in ML Kit's partial results well after the detected start (corrected for ML Kit's learned latency), words start there instead (`transcript/OnsetCalibrator`).
+6. Never give words more time than a slow speaker would need: a few words in a long voiced span (an intermission music bed, a jingle) are packed where partial results place them, instead of being spread over the music.
 
 When ML Kit reports "no speech" for a phrase, Shadowcast keeps any partial text it had already produced, then retries with silence padding, then as two halves; anything still unrecognized shows as a "no speech recognized" row.
 
