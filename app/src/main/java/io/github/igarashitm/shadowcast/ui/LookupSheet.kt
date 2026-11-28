@@ -1,7 +1,12 @@
 package io.github.igarashitm.shadowcast.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,12 +15,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,14 +33,50 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.lookup.AnswerLine
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
+import io.github.igarashitm.shadowcast.lookup.LookupStack
+import io.github.igarashitm.shadowcast.lookup.LookupStatus
+import io.github.igarashitm.shadowcast.lookup.wordNear
+import io.github.igarashitm.shadowcast.transcript.WordSelection
 
+/** What the lookup sheet can ask of its owner; words are addressed by answer line and word index. */
+class LookupSheetActions(
+    val onLanguage: (LookupLanguage) -> Unit,
+    val onBack: () -> Unit,
+    val onBackTo: (Int) -> Unit,
+    val onWordLongPress: (line: Int, word: Int) -> Unit,
+    val onWordDrag: (line: Int, word: Int) -> Unit,
+    val onWordTap: (line: Int, word: Int) -> Unit,
+    val onLookUpSelection: () -> Unit,
+    val onClearSelection: () -> Unit,
+    val onDismiss: () -> Unit,
+)
+
+/**
+ * The lookup sheet. Shows the top card of [stack]; long-pressing and dragging over its answer
+ * selects words to look up as a further card. Back (the arrow or the system gesture) returns to
+ * the card below, and the trail jumps further back.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LookupSheet(lookup: Lookup, onLanguage: (LookupLanguage) -> Unit, onDismiss: () -> Unit) {
+fun LookupSheet(stack: LookupStack, actions: LookupSheetActions) {
     var choosing by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val card = stack.top
+    ModalBottomSheet(onDismissRequest = actions.onDismiss) {
+        BackHandler(enabled = stack.canGoBack, onBack = actions.onBack)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -40,46 +84,50 @@ fun LookupSheet(lookup: Lookup, onLanguage: (LookupLanguage) -> Unit, onDismiss:
                 .padding(bottom = 32.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
+            if (stack.canGoBack) Trail(stack.trail, actions.onBackTo)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (stack.canGoBack) {
+                    IconButton(
+                        onClick = actions.onBack,
+                        modifier = Modifier.semantics {
+                            contentDescription = "Back"
+                        },
+                    ) {
+                        Text("←", style = MaterialTheme.typography.titleLarge)
+                    }
+                }
                 Text(
-                    "“${lookup.expression}”",
+                    "“${card.request.expression}”",
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f),
                 )
                 Box {
-                    TextButton(onClick = { choosing = true }) { Text(lookup.language.displayName) }
+                    TextButton(onClick = { choosing = true }) { Text(card.request.answer.displayName) }
                     DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                         for (language in LookupLanguage.ALL) {
                             DropdownMenuItem(text = { Text(language.displayName) }, onClick = {
                                 choosing = false
-                                if (language != lookup.language) onLanguage(language)
+                                if (language != card.request.answer) actions.onLanguage(language)
                             })
                         }
                     }
                 }
             }
+            stack.selectedText?.let { SelectionBar(it, actions.onLookUpSelection, actions.onClearSelection) }
             Spacer(Modifier.height(12.dp))
-            when (val status = lookup.status) {
-                LookupStatus.Loading -> {
-                    Text("Asking Gemini Nano…", style = MaterialTheme.typography.bodyMedium)
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                }
+            when (val status = card.status) {
+                LookupStatus.Loading -> Progress("Asking Gemini Nano…")
 
-                LookupStatus.DownloadingModel -> {
-                    Text("Downloading Gemini Nano (first time only)…", style = MaterialTheme.typography.bodyMedium)
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                }
+                LookupStatus.DownloadingModel -> Progress("Downloading Gemini Nano (first time only)…")
 
-                is LookupStatus.DownloadingTranslation -> {
-                    Text(
-                        "Downloading the ${status.language} translation model (first time only, about 30 MB)…",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                }
+                is LookupStatus.DownloadingTranslation ->
+                    Progress("Downloading the ${status.language} translation model (first time only, about 30 MB)…")
 
                 is LookupStatus.Answer -> {
-                    SelectionContainer { Text(status.text, style = MaterialTheme.typography.bodyLarge) }
+                    status.lines.forEachIndexed { i, line ->
+                        val selected = stack.selection?.takeIf { it.line == i }?.words
+                        AnswerText(line, selected, enabled = status.done, index = i, actions = actions)
+                    }
                     if (!status.done) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
 
@@ -93,4 +141,121 @@ fun LookupSheet(lookup: Lookup, onLanguage: (LookupLanguage) -> Unit, onDismiss:
             }
         }
     }
+}
+
+@Composable
+private fun Progress(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium)
+    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Trail(trail: List<String>, onBackTo: (Int) -> Unit) {
+    FlowRow {
+        trail.forEachIndexed { i, expression ->
+            if (i >
+                0
+            ) {
+                Text(
+                    " › ",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+            }
+            if (i < trail.lastIndex) {
+                TextButton(onClick = {
+                    onBackTo(i)
+                }) { Text(expression, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            } else {
+                Text(
+                    expression,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionBar(text: String, onLookUp: () -> Unit, onCancel: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "“$text”",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onCancel) { Text("Cancel") }
+            Button(onClick = onLookUp) { Text("Look up") }
+        }
+    }
+}
+
+/**
+ * One answer line. When [enabled] and written in a language, long-press and drag select its
+ * words; a tap moves the nearer end of a selection already in this line.
+ */
+@Composable
+private fun AnswerText(
+    line: AnswerLine,
+    selected: WordSelection?,
+    enabled: Boolean,
+    index: Int,
+    actions: LookupSheetActions,
+) {
+    val prefix = line.label?.let { "$it: " }.orEmpty()
+    val highlight = MaterialTheme.colorScheme.tertiaryContainer
+    val text = buildAnnotatedString {
+        if (prefix.isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(prefix) }
+        append(line.text)
+        if (selected != null) {
+            val start = prefix.length + line.words[selected.first].first
+            val end = prefix.length + line.words[selected.last].last + 1
+            addStyle(SpanStyle(background = highlight), start, end)
+        }
+    }
+    if (!enabled || line.language == null || line.words.isEmpty()) {
+        PlainAnswerText(text, line.language == null)
+        return
+    }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val wordAt = { position: Offset ->
+        layout?.let { wordNear(line.words, it.getOffsetForPosition(position) - prefix.length) }
+    }
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyLarge,
+        onTextLayout = { layout = it },
+        modifier = Modifier
+            .padding(vertical = 2.dp)
+            .pointerInput(line, index) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { position -> wordAt(position)?.let { actions.onWordLongPress(index, it) } },
+                    onDrag = { change, _ -> wordAt(change.position)?.let { actions.onWordDrag(index, it) } },
+                )
+            }
+            .pointerInput(line, index) {
+                detectTapGestures(onTap = { position -> wordAt(position)?.let { actions.onWordTap(index, it) } })
+            },
+    )
+}
+
+@Composable
+private fun PlainAnswerText(text: AnnotatedString, note: Boolean) {
+    Text(
+        text,
+        style = if (note) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+        color = if (note) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(vertical = 2.dp),
+    )
 }

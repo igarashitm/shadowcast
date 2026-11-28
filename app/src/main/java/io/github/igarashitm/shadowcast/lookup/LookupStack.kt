@@ -1,0 +1,123 @@
+package io.github.igarashitm.shadowcast.lookup
+
+import io.github.igarashitm.shadowcast.transcript.WordSelection
+
+sealed interface LookupStatus {
+    data object Loading : LookupStatus
+    data object DownloadingModel : LookupStatus
+    data class DownloadingTranslation(val language: String) : LookupStatus
+    data class Answer(val lines: List<AnswerLine>, val done: Boolean) : LookupStatus
+    data class Unavailable(val message: String) : LookupStatus
+}
+
+/** One lookup in the sheet: what was asked and how far the answer has come. */
+data class LookupCard(val request: LookupRequest, val status: LookupStatus) {
+    /** The answer's lines, once complete; only those can be selected from. */
+    val doneLines: List<AnswerLine>? get() = (status as? LookupStatus.Answer)?.takeIf { it.done }?.lines
+}
+
+/** Words selected in line [line] of the top card's answer; [words] indexes that line's [AnswerLine.words]. */
+data class AnswerSelection(val line: Int, val words: WordSelection)
+
+/**
+ * The lookup sheet's cards: the first from the transcript, each further one looked up from words
+ * selected in the card below it. Only the top card is shown; [trail] names them all for jumping
+ * back. At most [MAX_DEPTH] cards are kept, dropping the oldest, which bounds memory without
+ * getting in the way of normal use.
+ */
+data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelection? = null) {
+    init {
+        require(cards.isNotEmpty()) { "A lookup stack has at least one card" }
+    }
+
+    val top: LookupCard get() = cards.last()
+
+    val trail: List<String> get() = cards.map { it.request.expression }
+
+    val canGoBack: Boolean get() = cards.size > 1
+
+    fun push(card: LookupCard): LookupStack = LookupStack((cards + card).takeLast(MAX_DEPTH))
+
+    /** The stack without its top card, or null when only the first one is left. */
+    fun back(): LookupStack? = if (canGoBack) LookupStack(cards.dropLast(1)) else null
+
+    /** Back to the card at [index] in [trail]. */
+    fun backTo(index: Int): LookupStack = LookupStack(cards.take(index.coerceIn(0, cards.lastIndex) + 1))
+
+    /** Replaces the top card's status when it still answers [request]; a late update for a card left behind is dropped. */
+    fun withStatus(request: LookupRequest, status: LookupStatus): LookupStack =
+        if (top.request == request) copy(cards = cards.dropLast(1) + top.copy(status = status)) else this
+
+    /** Starts a selection at word [word] of line [line], if that line can be looked up from. */
+    fun select(line: Int, word: Int): LookupStack =
+        if (selectable(line, word)) copy(selection = AnswerSelection(line, WordSelection.start(word))) else this
+
+    /** Drags the selection to [word]; a finger moving onto another line keeps the selection where it was. */
+    fun dragTo(line: Int, word: Int): LookupStack {
+        val current = selection?.takeIf { it.line == line && selectable(line, word) } ?: return this
+        return copy(selection = current.copy(words = current.words.dragTo(word)))
+    }
+
+    /** A tap on [word]: moves the nearer end of a selection in the same line. */
+    fun adjust(line: Int, word: Int): LookupStack {
+        val current = selection?.takeIf { it.line == line && selectable(line, word) } ?: return this
+        return copy(selection = current.copy(words = current.words.adjust(word)))
+    }
+
+    fun clearSelection(): LookupStack = copy(selection = null)
+
+    /** The selected text, from the first selected word's start to the last one's end. */
+    val selectedText: String?
+        get() {
+            val s = selection ?: return null
+            val line = top.doneLines?.getOrNull(s.line) ?: return null
+            val first = line.words[s.words.first].first
+            val last = line.words[s.words.last].last
+            return line.text.substring(first, last + 1).trim(*TRIM_CHARS)
+        }
+
+    /**
+     * A lookup of the selected words: in the language of the line they were selected from, for the
+     * expression and the answer alike, with that line as the passage and the episode as background.
+     */
+    fun nestedRequest(): LookupRequest? {
+        val s = selection ?: return null
+        val line = top.doneLines?.getOrNull(s.line) ?: return null
+        val language = line.language ?: return null
+        val expression = selectedText?.ifEmpty { null } ?: return null
+        return LookupRequest(expression, line.text, top.request.about, source = language, answer = language)
+    }
+
+    private fun selectable(line: Int, word: Int): Boolean {
+        val answer = top.doneLines?.getOrNull(line) ?: return false
+        return answer.language != null && word in answer.words.indices
+    }
+
+    companion object {
+        const val MAX_DEPTH = 20
+
+        /** Punctuation trimmed from both ends of a selection, including the full-width forms used in Japanese and Chinese. */
+        val TRIM_CHARS = charArrayOf(
+            '.', ',', '!', '?', ';', ':', '"', '“', '”', '(', ')', '「', '」', '『', '』', '。', '、', '！', '？', '（', '）',
+        )
+
+        fun of(card: LookupCard): LookupStack = LookupStack(listOf(card))
+    }
+}
+
+/** Fills in [AnswerLine.words] for every line that can be looked up from. */
+fun List<AnswerLine>.withWords(breaker: WordBreaker): List<AnswerLine> =
+    map { line -> line.language?.let { line.copy(words = breaker.words(line.text, it.code)) } ?: line }
+
+/**
+ * The word at character [offset] in [words], or the nearest one when the offset falls between
+ * words (on a space or punctuation), so a finger near a word still selects it. Null without words.
+ */
+fun wordNear(words: List<IntRange>, offset: Int): Int? {
+    if (words.isEmpty()) return null
+    words.indexOfFirst { offset in it }.takeIf { it >= 0 }?.let { return it }
+    return words.indices.minBy { i ->
+        val word = words[i]
+        if (offset < word.first) word.first - offset else offset - word.last
+    }
+}

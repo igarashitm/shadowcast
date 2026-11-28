@@ -26,9 +26,15 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.feed.FeedText
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
+import io.github.igarashitm.shadowcast.lookup.IcuWordBreaker
+import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupEngine
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
+import io.github.igarashitm.shadowcast.lookup.LookupRequest
+import io.github.igarashitm.shadowcast.lookup.LookupStack
+import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.LookupUpdate
+import io.github.igarashitm.shadowcast.lookup.withWords
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
 import io.github.igarashitm.shadowcast.speaker.SherpaSpeakerEmbedder
@@ -94,14 +100,6 @@ val TranscriptStatus.isWorking: Boolean
         this is TranscriptStatus.DownloadingModel ||
         this is TranscriptStatus.Transcribing
 
-sealed interface LookupStatus {
-    data object Loading : LookupStatus
-    data object DownloadingModel : LookupStatus
-    data class DownloadingTranslation(val language: String) : LookupStatus
-    data class Answer(val text: String, val done: Boolean) : LookupStatus
-    data class Unavailable(val message: String) : LookupStatus
-}
-
 sealed interface TranslationStatus {
     data object Downloading : TranslationStatus
     data object Translating : TranslationStatus
@@ -116,12 +114,6 @@ data class TranscriptTranslation(
     val status: TranslationStatus,
 )
 
-data class Lookup(
-    val expression: String,
-    val status: LookupStatus,
-    val language: LookupLanguage = LookupLanguage.ENGLISH,
-)
-
 data class PlayerState(
     val episode: Episode? = null,
     val segments: List<TranscriptSegment> = emptyList(),
@@ -134,7 +126,7 @@ data class PlayerState(
     val loopSegment: Int? = null,
     /** Word indices selected for lookup. */
     val selection: IntRange? = null,
-    val lookup: Lookup? = null,
+    val lookup: LookupStack? = null,
     val playbackError: String? = null,
     /** Full player on screen; otherwise the episode shows in the mini player. */
     val expanded: Boolean = true,
@@ -169,9 +161,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     /** Speaker renames in the open episode (label from the tracker → name), for phrases still to come. */
     private val speakerRenames = HashMap<String, String>()
     private var translationJob: Job? = null
-
-    /** What the open lookup asked, to ask again in another language. */
-    private var lastLookup: Triple<String, String, String?>? = null
 
     private val controllerFuture: ListenableFuture<MediaController> =
         MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync()
@@ -877,7 +866,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         val range = s.selection ?: return
         val selected = s.words.subList(range.first, range.last + 1)
-        val expression = selected.joinToString(" ") { it.text }.trim(*TRIM_CHARS)
+        val expression = selected.joinToString(" ") { it.text }.trim(*LookupStack.TRIM_CHARS)
         val firstSegment = (selected.first().segmentIndex - 1).coerceAtLeast(0)
         val lastSegment = (selected.last().segmentIndex + 1).coerceAtMost(s.segments.lastIndex)
         val context = (firstSegment..lastSegment).joinToString(" ") { i ->
@@ -890,48 +879,88 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
         player?.pause()
         clearSelection()
-        lastLookup = Triple(expression, context, about)
-        lookUp(expression, context, about)
-    }
-
-    /** Shows the open lookup in [language] and remembers it for the next ones. */
-    fun setLookupLanguage(language: LookupLanguage) {
-        settings.update { it.copy(lookupLanguage = language.code) }
-        val (expression, context, about) = lastLookup ?: return
-        lookUp(expression, context, about)
-    }
-
-    private fun lookUp(expression: String, context: String, about: String?) {
         val language = LookupLanguage.of(settings.current.lookupLanguage)
+        val request = LookupRequest(expression, context, about, source = TRANSCRIPT_LANGUAGE, answer = language)
+        lookUp(request) { LookupStack.of(it) }
+    }
+
+    /**
+     * Asks the top card again in [language]. On the first card, from the transcript, this is
+     * also remembered for the next lookups; cards looked up from an answer don't change the setting.
+     */
+    fun setLookupLanguage(language: LookupLanguage) {
+        val stack = _state.value.lookup ?: return
+        if (!stack.canGoBack) settings.update { it.copy(lookupLanguage = language.code) }
+        val request = stack.top.request.copy(answer = language)
+        lookUp(request) { card -> stack.back()?.push(card) ?: LookupStack.of(card) }
+    }
+
+    /** Long-press on word [word] of answer line [line]: starts a selection there. */
+    fun startAnswerSelection(line: Int, word: Int) = updateLookup { it.select(line, word) }
+
+    fun dragAnswerSelection(line: Int, word: Int) = updateLookup { it.dragTo(line, word) }
+
+    fun tapAnswerWord(line: Int, word: Int) = updateLookup { it.adjust(line, word) }
+
+    fun clearAnswerSelection() = updateLookup { it.clearSelection() }
+
+    /** Looks up the words selected in the answer, as a new card on top. */
+    fun lookUpAnswerSelection() {
+        val stack = _state.value.lookup ?: return
+        val request = stack.nestedRequest() ?: return
+        lookUp(request) { stack.push(it) }
+    }
+
+    /** Back to the card below; cancels the top card's lookup if it is still running. */
+    fun lookupBack() {
+        val back = _state.value.lookup?.back() ?: return
         lookupJob?.cancel()
-        _state.update { it.copy(lookup = Lookup(expression, LookupStatus.Loading, language)) }
+        _state.update { it.copy(lookup = back) }
+    }
+
+    /** Back to the card at [index] of the trail. */
+    fun lookupBackTo(index: Int) {
+        val stack = _state.value.lookup ?: return
+        if (index >= stack.cards.lastIndex) return
+        lookupJob?.cancel()
+        _state.update { it.copy(lookup = stack.backTo(index)) }
+    }
+
+    private fun updateLookup(change: (LookupStack) -> LookupStack) {
+        _state.update { s -> s.lookup?.let { s.copy(lookup = change(it)) } ?: s }
+    }
+
+    /**
+     * Shows a card for [request], placed by [place], and streams its answer into it. Only one
+     * lookup runs at a time: a new one cancels the previous, as does going back or closing the sheet.
+     */
+    private fun lookUp(request: LookupRequest, place: (LookupCard) -> LookupStack) {
+        lookupJob?.cancel()
+        _state.update { it.copy(lookup = place(LookupCard(request, LookupStatus.Loading))) }
         lookupJob = viewModelScope.launch {
             try {
-                lookups.lookUp(expression, context, about, language, settings.current.lookupAnswerDirectly)
-                    .collect { update ->
-                        val status = when (update) {
-                            LookupUpdate.DownloadingModel -> LookupStatus.DownloadingModel
+                lookups.lookUp(request, settings.current.lookupAnswerDirectly).collect { update ->
+                    val status = when (update) {
+                        LookupUpdate.DownloadingModel -> LookupStatus.DownloadingModel
 
-                            is LookupUpdate.DownloadingTranslation ->
-                                LookupStatus.DownloadingTranslation(update.language.englishName)
+                        is LookupUpdate.DownloadingTranslation ->
+                            LookupStatus.DownloadingTranslation(update.language.englishName)
 
-                            is LookupUpdate.Text -> LookupStatus.Answer(update.text, update.done)
+                        is LookupUpdate.Answer -> LookupStatus.Answer(
+                            if (update.done) update.lines.withWords(IcuWordBreaker) else update.lines,
+                            update.done,
+                        )
 
-                            is LookupUpdate.Unavailable -> LookupStatus.Unavailable(update.reason)
-                        }
-                        _state.update { it.copy(lookup = it.lookup?.copy(status = status)) }
+                        is LookupUpdate.Unavailable -> LookupStatus.Unavailable(update.reason)
                     }
+                    updateLookup { it.withStatus(request, status) }
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.e("Lookup", "Failed", e)
-                _state.update {
-                    it.copy(
-                        lookup = it.lookup?.copy(
-                            status = LookupStatus.Unavailable("Lookup failed: ${e.message ?: e.javaClass.simpleName}"),
-                        ),
-                    )
-                }
+                val message = "Lookup failed: ${e.message ?: e.javaClass.simpleName}"
+                updateLookup { it.withStatus(request, LookupStatus.Unavailable(message)) }
             }
         }
     }
@@ -1039,7 +1068,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissLookup() {
         lookupJob?.cancel()
-        lastLookup = null
         _state.update { it.copy(lookup = null) }
     }
 
@@ -1055,6 +1083,5 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
         /** Transcripts are English: [MlKitTranscriber] recognizes with an English locale. */
         val TRANSCRIPT_LANGUAGE = LookupLanguage.ENGLISH
-        val TRIM_CHARS = charArrayOf('.', ',', '!', '?', ';', ':', '"', '“', '”', '(', ')')
     }
 }

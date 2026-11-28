@@ -241,7 +241,22 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
         }
     }
 
-    state.lookup?.let { LookupSheet(it, onLanguage = vm::setLookupLanguage, onDismiss = vm::dismissLookup) }
+    state.lookup?.let { stack ->
+        LookupSheet(
+            stack,
+            LookupSheetActions(
+                onLanguage = vm::setLookupLanguage,
+                onBack = vm::lookupBack,
+                onBackTo = vm::lookupBackTo,
+                onWordLongPress = vm::startAnswerSelection,
+                onWordDrag = vm::dragAnswerSelection,
+                onWordTap = vm::tapAnswerWord,
+                onLookUpSelection = vm::lookUpAnswerSelection,
+                onClearSelection = vm::clearAnswerSelection,
+                onDismiss = vm::dismissLookup,
+            ),
+        )
+    }
 }
 
 /** Latest debug log lines, shown live when debug mode is on. */

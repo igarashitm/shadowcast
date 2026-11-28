@@ -16,7 +16,8 @@ sealed interface ExplainUpdate {
 }
 
 /**
- * Explains a selected word or idiom in the context of its sentence, using an on-device [model].
+ * Explains a selected word or idiom, written in a given source language, in the context of its
+ * sentence, using an on-device [model].
  * Shares the model with transcription through [gate]; retries a few times when AICore is busy.
  */
 class Explainer(
@@ -30,6 +31,7 @@ class Explainer(
         expression: String,
         context: String,
         about: String? = null,
+        source: LookupLanguage = LookupLanguage.ENGLISH,
         answerIn: String? = null,
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
@@ -54,7 +56,7 @@ class Explainer(
             }
         }
 
-        val prompt = LookupPrompt.build(expression, context, about, answerIn)
+        val prompt = LookupPrompt.build(expression, context, about, answerIn, source)
         val started = clock()
         for (attempt in 1..MAX_ATTEMPTS) {
             val text = StringBuilder()
@@ -82,8 +84,14 @@ class Explainer(
         )
     }
 
-    private companion object {
-        const val MAX_ATTEMPTS = 3
-        const val BUSY_RETRY_MS = 1_500L
+    companion object {
+        /**
+         * The language Gemini Nano explains in: its Prompt API is validated for English (and
+         * Korean) only, so other answer languages are translated from it ([LookupEngine]).
+         */
+        val LANGUAGE = LookupLanguage.ENGLISH
+
+        private const val MAX_ATTEMPTS = 3
+        private const val BUSY_RETRY_MS = 1_500L
     }
 }

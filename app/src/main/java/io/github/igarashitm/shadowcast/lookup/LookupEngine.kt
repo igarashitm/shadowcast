@@ -6,6 +6,33 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 
+/**
+ * What to look up: [expression], written in [source], as used in [context], explained in [answer].
+ * [about] describes the episode, as background for names and topic terms.
+ *
+ * Lookups from the transcript go from the episode's language into the chosen lookup language; a
+ * lookup of words inside an answer uses the language those words are written in for both.
+ */
+data class LookupRequest(
+    val expression: String,
+    val context: String,
+    val about: String?,
+    val source: LookupLanguage,
+    val answer: LookupLanguage,
+)
+
+/**
+ * One line of an answer as shown: an optional [label] ("Meaning") and its [text], written in
+ * [language], or null for the app's own notes, which aren't looked up. [words] are the character
+ * ranges of the words in [text], filled in once the answer is complete ([WordBreaker]).
+ */
+data class AnswerLine(
+    val label: String?,
+    val text: String,
+    val language: LookupLanguage?,
+    val words: List<IntRange> = emptyList(),
+)
+
 sealed interface LookupUpdate {
     data object DownloadingModel : LookupUpdate
 
@@ -13,114 +40,140 @@ sealed interface LookupUpdate {
     data class DownloadingTranslation(val language: LookupLanguage) : LookupUpdate
 
     /** The answer so far; [done] once it is complete. */
-    data class Text(val text: String, val done: Boolean) : LookupUpdate
+    data class Answer(val lines: List<AnswerLine>, val done: Boolean) : LookupUpdate
     data class Unavailable(val reason: String) : LookupUpdate
 }
 
 /**
- * Explains a selected expression in the user's language: Gemini Nano's English answer, translated
- * on-device field by field when another language is chosen. Without Gemini Nano, a translation of
- * the expression and its sentence is shown instead.
+ * Explains a selected expression in the answer language. Gemini Nano explains in
+ * [Explainer.LANGUAGE] (told which language the expression is in), and the explanation is
+ * translated on-device field by field into any other answer language. Without Gemini Nano, a
+ * translation of the expression and its sentence is shown instead, when the two languages differ.
  *
- * With [answerDirectly] (a debug experiment), Gemini Nano is asked to answer in the language itself,
- * to compare quality with translation on a device.
+ * With [lookUp]'s `answerDirectly` (a debug experiment), Gemini Nano is asked to answer in the
+ * language itself, to compare quality with translation on a device.
  */
 class LookupEngine(
     private val explainer: Explainer,
     private val translator: Translator,
     private val log: Logger = Logger.debugLog("Lookup"),
 ) {
-    fun lookUp(
-        expression: String,
-        context: String,
-        about: String?,
-        language: LookupLanguage,
-        answerDirectly: Boolean = false,
-    ): Flow<LookupUpdate> = flow {
-        if (!language.isEnglish && !answerDirectly && !prepareTranslation(language)) return@flow
-        val answerIn = language.englishName.takeIf { !language.isEnglish && answerDirectly }
-        var english = ""
-        explainer.explain(expression, context, about, answerIn).collect { update ->
-            when (update) {
+    fun lookUp(request: LookupRequest, answerDirectly: Boolean = false): Flow<LookupUpdate> = flow {
+        val explained = Explainer.LANGUAGE
+        val direct = answerDirectly && request.answer != explained
+        val translate = request.answer != explained && !direct
+        if (translate) {
+            for (from in listOf(explained, request.source).distinct()) {
+                if (from != request.answer && !prepare(from, request.answer)) return@flow
+            }
+        }
+        val explanationLanguage = if (direct) request.answer else explained
+        val answerIn = request.answer.englishName.takeIf { direct }
+        var explanation = ""
+        explainer.explain(request.expression, request.context, request.about, request.source, answerIn).collect {
+            when (it) {
                 ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)
 
                 is ExplainUpdate.Text -> {
-                    english = update.text
-                    emit(LookupUpdate.Text(english, done = false))
+                    explanation = it.text
+                    emit(LookupUpdate.Answer(lines(explanation, explanationLanguage, request.source), done = false))
                 }
 
                 is ExplainUpdate.Unavailable -> {
-                    english = ""
-                    if (language.isEnglish || answerDirectly) {
-                        emit(LookupUpdate.Unavailable(update.reason))
-                    } else {
-                        emit(translationOnly(expression, context, language, update.reason))
-                    }
+                    explanation = ""
+                    emit(withoutModel(request, it.reason, direct))
                 }
             }
         }
-        if (english.isEmpty()) return@flow
-        if (language.isEnglish || answerDirectly) {
-            emit(LookupUpdate.Text(english, done = true))
+        if (explanation.isEmpty()) return@flow
+        val answer = if (translate) {
+            translated(request, explanation)
         } else {
-            emit(LookupUpdate.Text(translated(expression, english, language), done = true))
+            lines(explanation, explanationLanguage, request.source)
         }
+        emit(LookupUpdate.Answer(answer, done = true))
     }
 
-    private suspend fun FlowCollector<LookupUpdate>.prepareTranslation(language: LookupLanguage): Boolean {
-        if (translator.isReady(ENGLISH, language.code)) return true
-        emit(LookupUpdate.DownloadingTranslation(language))
+    /** Makes sure [source] can be translated into [target], downloading models on first use. */
+    private suspend fun FlowCollector<LookupUpdate>.prepare(source: LookupLanguage, target: LookupLanguage): Boolean {
+        if (translator.isReady(source.code, target.code)) return true
+        emit(LookupUpdate.DownloadingTranslation(target))
         return try {
-            translator.download(ENGLISH, language.code)
+            translator.download(source.code, target.code)
             true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            log.w("Translation model for ${language.code} failed to download", e)
+            log.w("Translation models ${source.code} → ${target.code} failed to download", e)
             emit(
                 LookupUpdate.Unavailable(
-                    "Couldn't download the ${language.englishName} translation model. " +
-                        "Check your connection and try again, or switch the lookup language to English.",
+                    "Couldn't download the ${target.englishName} translation model. " +
+                        "Check your connection and try again, or switch the lookup language.",
                 ),
             )
             false
         }
     }
 
-    /** The answer with each field translated, and the expression in both languages. */
-    private suspend fun translated(expression: String, english: String, language: LookupLanguage): String {
-        val lines = mutableListOf("「${translator.translate(expression, ENGLISH, language.code)}」 ($expression)")
-        for (field in LookupAnswer.parse(english)) {
-            if (field.label == "Japanese") continue
-            val label = field.label?.let {
-                language.labels?.get(it) ?: translator.translate(it, ENGLISH, language.code)
-            }
-            val value = translator.translate(field.value, ENGLISH, language.code)
-            val text = if (field.label == "Example") "${field.value}\n$value" else value
-            lines += if (label != null) "$label: $text" else text
+    /**
+     * Gemini Nano's answer as lines: explanations in [explanation], the example sentence in the
+     * expression's [source] language, as the prompt asks.
+     */
+    private fun lines(text: String, explanation: LookupLanguage, source: LookupLanguage): List<AnswerLine> =
+        LookupAnswer.parse(text).map { field ->
+            AnswerLine(field.label, field.value, if (field.label == EXAMPLE) source else explanation)
         }
-        return lines.joinToString("\n")
+
+    /** The answer with each field translated, the example kept with its translation below it. */
+    private suspend fun translated(request: LookupRequest, explanation: String): List<AnswerLine> {
+        val answer = request.answer
+        val lines = mutableListOf<AnswerLine>()
+        if (request.source != answer) {
+            lines += AnswerLine(null, "「${translate(request.expression, request.source, answer)}」", answer)
+        }
+        for (field in LookupAnswer.parse(explanation)) {
+            if (field.label == "Japanese") continue
+            val label = field.label?.let { answer.labels?.get(it) ?: translate(it, Explainer.LANGUAGE, answer) }
+            if (field.label == EXAMPLE) {
+                lines += AnswerLine(label, field.value, request.source)
+                if (request.source != answer) {
+                    lines += AnswerLine(null, translate(field.value, request.source, answer), answer)
+                }
+            } else {
+                lines += AnswerLine(label, translate(field.value, Explainer.LANGUAGE, answer), answer)
+            }
+        }
+        return lines
     }
 
-    private suspend fun translationOnly(
-        expression: String,
-        context: String,
-        language: LookupLanguage,
+    private suspend fun translate(text: String, source: LookupLanguage, target: LookupLanguage): String =
+        translator.translate(text, source.code, target.code)
+
+    /**
+     * Without Gemini Nano: a translation of the expression and its sentence into the answer
+     * language. Nothing can be offered when they are in the same language, or in the debug
+     * experiment of answering directly.
+     */
+    private suspend fun FlowCollector<LookupUpdate>.withoutModel(
+        request: LookupRequest,
         reason: String,
+        direct: Boolean,
     ): LookupUpdate {
+        if (direct || request.source == request.answer) return LookupUpdate.Unavailable(reason)
+        if (!prepare(request.source, request.answer)) return LookupUpdate.Unavailable(reason)
         log.i("Gemini Nano unavailable ($reason); showing a translation instead")
-        return LookupUpdate.Text(
+        val answer = request.answer
+        return LookupUpdate.Answer(
             listOf(
-                "「${translator.translate(expression, ENGLISH, language.code)}」 ($expression)",
-                translator.translate(context.trim(), ENGLISH, language.code),
-                "",
-                "Machine translation only: $reason",
-            ).joinToString("\n"),
+                AnswerLine(null, "「${translate(request.expression, request.source, answer)}」", answer),
+                AnswerLine(null, translate(request.context.trim(), request.source, answer), answer),
+                AnswerLine(null, "Machine translation only: $reason", null),
+            ),
             done = true,
         )
     }
 
     private companion object {
-        val ENGLISH = LookupLanguage.ENGLISH.code
+        const val EXAMPLE = "Example"
     }
 }

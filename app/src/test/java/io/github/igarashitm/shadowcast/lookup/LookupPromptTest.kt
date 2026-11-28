@@ -40,4 +40,20 @@ class LookupPromptTest {
         assertFalse(LookupPrompt.build("NHS", "The NHS is busy.", about = " ").contains("The episode is about"))
         assertTrue(prompt.lines().none { it.startsWith(" ") })
     }
+
+    @Test
+    fun namesTheExpressionsLanguageWhenItIsNotEnglish() {
+        val prompt = LookupPrompt.build("支流", "支流は本流に注ぐ川です。", source = LookupLanguage.JAPANESE)
+
+        assertTrue(prompt.lines().first(), prompt.lines().first().contains("language learner"))
+        assertTrue(prompt.contains("Explain the Japanese expression \"支流\" as it is used in this passage:"))
+        assertTrue(prompt.contains("Example: <one short new example sentence in Japanese>"))
+        assertFalse(prompt.contains("learner of English"))
+    }
+
+    @Test
+    fun directAnswerKeepsTheExampleInTheExpressionsLanguage() {
+        val prompt = LookupPrompt.build("支流", "y", answerIn = "Korean", source = LookupLanguage.JAPANESE)
+        assertTrue(prompt.lines().last().endsWith("the example sentence in Japanese."))
+    }
 }

@@ -33,6 +33,7 @@ class LookupEngineTest {
 
     private class FakeTranslator(var ready: Boolean = true, val failDownload: Boolean = false) : Translator {
         val downloads = mutableListOf<String>()
+        val pairs = mutableListOf<Pair<String, String>>()
 
         override suspend fun isReady(source: String, target: String) = ready
 
@@ -42,7 +43,10 @@ class LookupEngineTest {
             ready = true
         }
 
-        override suspend fun translate(text: String, source: String, target: String) = "[$target] $text"
+        override suspend fun translate(text: String, source: String, target: String): String {
+            pairs += source to target
+            return "[$target] $text"
+        }
     }
 
     private val log = RecordingLogger()
@@ -50,40 +54,52 @@ class LookupEngineTest {
     private fun engine(model: FakeModel = FakeModel(), translator: Translator = FakeTranslator()) =
         LookupEngine(Explainer(model, ModelGate(), log, clock = { 0L }), translator, log)
 
+    private fun request(answer: LookupLanguage, source: LookupLanguage = LookupLanguage.ENGLISH) =
+        LookupRequest("get the hang of it", "You'll get the hang of it.", null, source, answer)
+
     private suspend fun lookUp(engine: LookupEngine, language: LookupLanguage, direct: Boolean = false) =
-        engine.lookUp("get the hang of it", "You'll get the hang of it.", null, language, direct).toList()
+        engine.lookUp(request(language), direct).toList()
+
+    private fun LookupUpdate.shown(): List<String> =
+        (this as LookupUpdate.Answer).lines.map { line -> line.label?.let { "$it: ${line.text}" } ?: line.text }
 
     @Test
     fun englishStreamsAndFinishes() = runTest {
         val updates = lookUp(engine(), LookupLanguage.ENGLISH)
 
-        assertEquals(LookupUpdate.Text("Meaning: to learn how to do something.\n", done = false), updates.first())
-        val last = updates.last() as LookupUpdate.Text
+        assertEquals(listOf("Meaning: to learn how to do something."), updates.first().shown())
+        val last = updates.last() as LookupUpdate.Answer
         assertTrue(last.done)
-        assertTrue(last.text.endsWith("You'll get the hang of it soon."))
+        assertEquals("You'll get the hang of it soon.", last.lines.last().text)
+        assertTrue(last.lines.all { it.language == LookupLanguage.ENGLISH })
     }
 
     @Test
     fun japaneseTranslatesEveryFieldWithJapaneseLabels() = runTest {
-        val last = lookUp(engine(), LookupLanguage.JAPANESE).last() as LookupUpdate.Text
+        val last = lookUp(engine(), LookupLanguage.JAPANESE).last() as LookupUpdate.Answer
 
         assertEquals(
             listOf(
-                "「[ja] get the hang of it」 (get the hang of it)",
+                "「[ja] get the hang of it」",
                 "意味: [ja] to learn how to do something.",
                 "ニュアンス: [ja] casual idiom.",
                 "例文: You'll get the hang of it soon.",
                 "[ja] You'll get the hang of it soon.",
             ),
-            last.text.lines(),
+            last.shown(),
         )
+        assertEquals(
+            listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH),
+            last.lines.take(4).map { it.language },
+        )
+        assertEquals(LookupLanguage.JAPANESE, last.lines.last().language)
         assertTrue(last.done)
     }
 
     @Test
     fun otherLanguagesTranslateTheLabelsToo() = runTest {
-        val last = lookUp(engine(), LookupLanguage.of("es")).last() as LookupUpdate.Text
-        assertTrue(last.text, last.text.lines()[1].startsWith("[es] Meaning: [es] to learn"))
+        val last = lookUp(engine(), LookupLanguage.of("es")).last()
+        assertTrue(last.shown()[1], last.shown()[1].startsWith("[es] Meaning: [es] to learn"))
     }
 
     @Test
@@ -93,7 +109,7 @@ class LookupEngineTest {
 
         assertEquals(LookupUpdate.DownloadingTranslation(LookupLanguage.JAPANESE), updates.first())
         assertEquals(listOf("ja"), translator.downloads)
-        assertTrue((updates.last() as LookupUpdate.Text).done)
+        assertTrue((updates.last() as LookupUpdate.Answer).done)
     }
 
     @Test
@@ -110,11 +126,12 @@ class LookupEngineTest {
     fun withoutGeminiNanoShowsATranslation() = runTest {
         val updates = lookUp(engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)), LookupLanguage.JAPANESE)
 
-        val text = (updates.single() as LookupUpdate.Text)
-        assertTrue(text.done)
-        assertEquals("「[ja] get the hang of it」 (get the hang of it)", text.text.lines()[0])
-        assertEquals("[ja] You'll get the hang of it.", text.text.lines()[1])
-        assertTrue(text.text.lines().last().startsWith("Machine translation only:"))
+        val answer = updates.single() as LookupUpdate.Answer
+        assertTrue(answer.done)
+        assertEquals("「[ja] get the hang of it」", answer.lines[0].text)
+        assertEquals("[ja] You'll get the hang of it.", answer.lines[1].text)
+        assertTrue(answer.lines.last().text.startsWith("Machine translation only:"))
+        assertEquals(null, answer.lines.last().language)
     }
 
     @Test
@@ -127,10 +144,49 @@ class LookupEngineTest {
     fun directAnswerAsksGeminiInTheLanguageWithoutTranslating() = runTest {
         val model = FakeModel()
         val translator = FakeTranslator(ready = false)
-        val last = lookUp(engine(model, translator), LookupLanguage.JAPANESE, direct = true).last() as LookupUpdate.Text
+        val last = lookUp(
+            engine(model, translator),
+            LookupLanguage.JAPANESE,
+            direct = true,
+        ).last() as LookupUpdate.Answer
 
         assertTrue(model.prompts.single().contains("Write the explanations in Japanese"))
         assertTrue(translator.downloads.isEmpty())
-        assertTrue(last.text.startsWith("Meaning: to learn"))
+        assertEquals("Meaning", last.lines.first().label)
+        assertEquals(LookupLanguage.JAPANESE, last.lines.first().language)
+        assertEquals(LookupLanguage.ENGLISH, last.lines.last().language)
+    }
+
+    @Test
+    fun japaneseExpressionIsExplainedAsJapaneseAndAnsweredInJapanese() = runTest {
+        val model = FakeModel(chunks = listOf("Meaning: a tributary.\nExample: 川の支流を歩いた。"))
+        val translator = FakeTranslator()
+        val request =
+            LookupRequest("支流", "支流は本流に注ぐ川です。", "About rivers", LookupLanguage.JAPANESE, LookupLanguage.JAPANESE)
+        val last = engine(model, translator).lookUp(request).toList().last() as LookupUpdate.Answer
+
+        assertTrue(model.prompts.single().contains("Explain the Japanese expression \"支流\""))
+        assertEquals(listOf("意味: [ja] a tributary.", "例文: 川の支流を歩いた。"), last.shown())
+        assertEquals(listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE), last.lines.map { it.language })
+        assertEquals(listOf("en" to "ja"), translator.pairs)
+    }
+
+    @Test
+    fun withoutGeminiNanoTranslatesFromTheExpressionsLanguage() = runTest {
+        val translator = FakeTranslator()
+        val request = LookupRequest("支流", "支流は本流に注ぐ。", null, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH)
+        val answer = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE), translator).lookUp(request)
+            .toList().single() as LookupUpdate.Answer
+
+        assertEquals("「[en] 支流」", answer.lines[0].text)
+        assertEquals(listOf("ja" to "en", "ja" to "en"), translator.pairs)
+    }
+
+    @Test
+    fun withoutGeminiNanoTheSameLanguageIsUnavailable() = runTest {
+        val request = LookupRequest("支流", "支流は本流に注ぐ。", null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE)
+        val updates = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)).lookUp(request).toList()
+
+        assertTrue(updates.single() is LookupUpdate.Unavailable)
     }
 }

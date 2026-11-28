@@ -56,6 +56,7 @@ component_management:
         - app/src/main/java/io/github/igarashitm/shadowcast/download/DownloadWorker.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/lookup/GeminiNano.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/lookup/MlKitTranslator.kt
+        - app/src/main/java/io/github/igarashitm/shadowcast/lookup/IcuWordBreaker.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/speaker/SherpaSpeakerEmbedder.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/debug/**
         - app/src/main/java/io/github/igarashitm/shadowcast/ai/ModelDownload.kt
