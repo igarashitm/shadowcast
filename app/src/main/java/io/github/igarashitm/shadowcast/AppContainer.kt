@@ -1,10 +1,15 @@
 package io.github.igarashitm.shadowcast
 
 import android.app.Application
+import android.os.storage.StorageManager
 import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.data.PodcastRepository
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
+import io.github.igarashitm.shadowcast.download.AudioDownloader
+import io.github.igarashitm.shadowcast.download.EpisodeDownloads
 import io.github.igarashitm.shadowcast.feed.FeedFetcher
+import io.github.igarashitm.shadowcast.net.Http
+import okhttp3.OkHttpClient
 
 /**
  * App-wide singletons shared by the view models: one database, one HTTP client. Plain manual
@@ -13,7 +18,15 @@ import io.github.igarashitm.shadowcast.feed.FeedFetcher
 class AppContainer(app: Application) {
     val database: ShadowcastDatabase by lazy { ShadowcastDatabase.create(app) }
     val episodes: EpisodeStore by lazy { EpisodeStore(app, database) }
-    val podcasts: PodcastRepository by lazy { PodcastRepository(database, FeedFetcher(), episodes) }
+    val http: OkHttpClient by lazy { Http.client() }
+    val downloads: EpisodeDownloads by lazy { EpisodeDownloads(app, database) }
+    val downloader: AudioDownloader by lazy {
+        val storage = app.getSystemService(StorageManager::class.java)
+        AudioDownloader(http) { folder ->
+            runCatching { storage.getAllocatableBytes(storage.getUuidForPath(folder)) }.getOrDefault(Long.MAX_VALUE)
+        }
+    }
+    val podcasts: PodcastRepository by lazy { PodcastRepository(database, FeedFetcher(http), episodes, downloads) }
 }
 
 class ShadowcastApplication : Application() {

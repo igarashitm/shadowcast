@@ -63,7 +63,14 @@ data class EpisodeEntity(
     val addedAt: Long,
     /** When the episode was finished or marked played; null while new or in progress. */
     @ColumnInfo(defaultValue = "NULL") val playedAt: Long? = null,
+    /** A download in progress or failed; null when not downloading (done means [localUri] is set). */
+    @ColumnInfo(defaultValue = "NULL") val download: DownloadState? = null,
+    @ColumnInfo(defaultValue = "0") val downloadedBytes: Long = 0L,
+    /** Why the last download attempt failed, shown to the user. */
+    @ColumnInfo(defaultValue = "NULL") val downloadError: String? = null,
 )
+
+enum class DownloadState { Queued, Downloading, Failed }
 
 /** A podcast with the number of episodes its feed lists, for the subscriptions list. */
 data class PodcastWithCount(

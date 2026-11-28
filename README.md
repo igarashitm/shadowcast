@@ -12,7 +12,7 @@ Planned work is on the [Shadowcast board](https://github.com/users/igarashitm/pr
 
 ## Features (prototype)
 
-- **Podcasts**: subscribe by pasting an RSS or Atom feed address; each podcast's page lists its episodes and can be refreshed. Downloading episodes comes next ([#13](https://github.com/igarashitm/shadowcast/issues/13)).
+- **Podcasts**: subscribe by pasting an RSS or Atom feed address; each podcast's page lists its episodes and can be refreshed. Tap an episode to download it (in the background, resumable) into `Android/media/io.github.igarashitm.shadowcast/<podcast>/`; downloaded episodes play and transcribe like local files. Episodes are marked played near the end, or by hand.
 - **Recent**: recently opened episodes and audio files with playback position and transcript progress; reopening resumes where you left off.
 - **Background transcription** with [ML Kit GenAI Speech Recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android): Gemini Nano ("Advanced") where AICore supports it, the classic on-device model ("Basic") on other Android 12+ devices. Saved as it goes, and resumed if interrupted.
 - **Read-along**: the word being spoken is highlighted and the transcript follows playback. Tap any word to jump there.
@@ -47,13 +47,14 @@ each is a direct request to the podcast publisher's or directory's own servers:
 | What | Where it goes | What is sent | Status |
 |---|---|---|---|
 | Feed refresh ([#11](https://github.com/igarashitm/shadowcast/issues/11), [#12](https://github.com/igarashitm/shadowcast/issues/12)) | The feed URL you subscribed to | A plain HTTP GET for the feed | Subscribing and manual refresh; background refresh planned |
-| Episode download ([#13](https://github.com/igarashitm/shadowcast/issues/13)) | The audio URL in the feed (often a hosting or analytics redirect chosen by the publisher) | A plain HTTP GET for the file | Planned |
+| Episode download ([#13](https://github.com/igarashitm/shadowcast/issues/13)) | The audio URL in the feed (often a hosting or analytics redirect chosen by the publisher) | A plain HTTP GET for the file (a Range request when resuming) | Manual downloads; automatic downloads planned |
 | Publisher transcript ([#21](https://github.com/igarashitm/shadowcast/issues/21)) | The `podcast:transcript` URL in the feed | A plain HTTP GET for the file | Planned |
 | Artwork ([#20](https://github.com/igarashitm/shadowcast/issues/20)) | The image URLs in the feed | A plain HTTP GET for the image | Planned |
 | Podcast search ([#24](https://github.com/igarashitm/shadowcast/issues/24)) | [Apple Podcasts Search API](https://performance-partners.apple.com/search-api) (`itunes.apple.com`) | Only the text you type in the search box | Planned |
 
 Episode audio is requested from the enclosure URL exactly as the feed publishes it, following any
-redirects. Publishers often route downloads through an analytics or hosting service to count
+redirects. Every request uses HTTPS: `http://` addresses in feeds and redirects are upgraded, since
+Android blocks unencrypted connections and Shadowcast keeps it that way. Publishers often route downloads through an analytics or hosting service to count
 listeners, which is how many shows get paid, so Shadowcast deliberately doesn't bypass it.
 
 Requests carry no identifier, cookie or account information. As with any podcast app, the
@@ -101,6 +102,8 @@ app/src/main/java/io/github/igarashitm/shadowcast/
 ├── MainActivity.kt
 ├── AppContainer.kt              # app-wide singletons (database, repositories)
 ├── feed/                        # RSS/Atom parsing, feed fetching (OkHttp), URL and date handling
+├── download/                    # resumable episode downloads (WorkManager)
+├── net/                         # shared HTTP client: User-Agent, https-only redirects
 ├── data/                        # Room database, episode store, podcast subscriptions, transcript files
 ├── lookup/                      # Gemini Nano explanations
 ├── audio/

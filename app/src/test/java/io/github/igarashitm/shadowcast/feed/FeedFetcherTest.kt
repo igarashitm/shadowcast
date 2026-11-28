@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.feed
 
+import io.github.igarashitm.shadowcast.net.Http
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -15,7 +16,7 @@ import org.kxml2.io.KXmlParser
 
 class FeedFetcherTest {
     private val server = MockWebServer()
-    private val fetcher = FeedFetcher(parser = FeedParser { KXmlParser() })
+    private val fetcher = FeedFetcher(Http.client(upgrade = { it }), FeedParser { KXmlParser() })
 
     private val feedXml = """
         <rss version="2.0"><channel><title>Test</title>
@@ -43,7 +44,7 @@ class FeedFetcherTest {
         assertEquals(FeedValidators("\"v1\"", "Tue, 25 Nov 2026 06:00:00 GMT"), result.validators)
         assertNull(result.movedTo)
         val request = server.takeRequest()
-        assertEquals(FeedFetcher.USER_AGENT, request.headers["User-Agent"])
+        assertEquals(Http.USER_AGENT, request.headers["User-Agent"])
         assertNull(request.headers["If-None-Match"])
         assertNull(request.headers["Cookie"])
     }

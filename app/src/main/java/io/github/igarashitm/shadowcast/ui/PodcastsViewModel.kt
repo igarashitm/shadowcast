@@ -40,6 +40,7 @@ data class PodcastDetail(
 class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = app.container.podcasts
     private val episodeStore = app.container.episodes
+    private val downloads = app.container.downloads
 
     val podcasts: StateFlow<List<PodcastWithCount>> =
         repository.observePodcasts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -119,6 +120,18 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun dismissMarkOlderPlayed(podcastId: Long) = catalogOffers.update { it - podcastId }
+
+    fun download(episode: Episode) {
+        viewModelScope.launch { downloads.download(episode.id) }
+    }
+
+    fun cancelDownload(episode: Episode) {
+        viewModelScope.launch { downloads.cancel(episode.id) }
+    }
+
+    fun deleteDownload(episode: Episode) {
+        viewModelScope.launch { downloads.delete(episode.id) }
+    }
 
     fun setPlayed(episode: Episode, played: Boolean) {
         viewModelScope.launch { episodeStore.setPlayed(episode.id, played) }

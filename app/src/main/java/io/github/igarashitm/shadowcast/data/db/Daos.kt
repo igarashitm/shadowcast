@@ -69,6 +69,20 @@ interface EpisodeDao {
     @Query("UPDATE episodes SET playedAt = :playedAt, positionMs = 0 WHERE id = :id")
     suspend fun setPlayed(id: String, playedAt: Long?)
 
+    @Query("UPDATE episodes SET download = :state, downloadedBytes = :bytes, downloadError = :error WHERE id = :id")
+    suspend fun setDownload(id: String, state: DownloadState?, bytes: Long, error: String?)
+
+    @Query(
+        "UPDATE episodes SET localUri = :localUri, durationMs = CASE WHEN :durationMs > 0 THEN :durationMs " +
+            "ELSE durationMs END, download = NULL, downloadedBytes = 0, downloadError = NULL WHERE id = :id",
+    )
+    suspend fun finishDownload(id: String, localUri: String, durationMs: Long)
+
+    @Query(
+        "UPDATE episodes SET localUri = NULL, download = NULL, downloadedBytes = 0, downloadError = NULL WHERE id = :id",
+    )
+    suspend fun clearDownload(id: String)
+
     /** Marks every unplayed episode of a podcast played except the [keep] newest. Returns how many. */
     @Query(
         "UPDATE episodes SET playedAt = :now WHERE podcastId = :podcastId AND playedAt IS NULL AND id NOT IN " +

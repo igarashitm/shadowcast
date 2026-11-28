@@ -5,6 +5,7 @@ import io.github.igarashitm.shadowcast.data.db.PodcastEntity
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.download.EpisodeDownloads
 import io.github.igarashitm.shadowcast.feed.FeedException
 import io.github.igarashitm.shadowcast.feed.FeedFetcher
 import io.github.igarashitm.shadowcast.feed.FeedUrls
@@ -19,6 +20,7 @@ class PodcastRepository(
     private val db: ShadowcastDatabase,
     private val fetcher: FeedFetcher,
     private val episodes: EpisodeStore,
+    private val downloads: EpisodeDownloads,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val podcasts = db.podcasts()
@@ -72,9 +74,10 @@ class PodcastRepository(
      */
     suspend fun markOlderPlayed(podcastId: Long, keep: Int): Int = episodeDao.markOlderPlayed(podcastId, keep, clock())
 
-    /** Removes the podcast, its episodes and their transcripts. */
+    /** Removes the podcast, its episodes, their downloads and their transcripts. */
     suspend fun unsubscribe(podcastId: Long) {
         val ids = episodeDao.listForPodcast(podcastId).map { it.id }
+        for (id in ids) downloads.delete(id)
         podcasts.delete(podcastId)
         for (id in ids) episodes.deleteTranscript(id)
         DebugLog.i("Podcasts", "Unsubscribed podcast $podcastId (${ids.size} episodes)")

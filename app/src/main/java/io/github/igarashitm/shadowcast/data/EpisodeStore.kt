@@ -178,4 +178,8 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     audioUrl = audioUrl,
     description = description,
     playedAt = playedAt,
+    download = download,
+    downloadedBytes = downloadedBytes,
+    audioBytes = audioBytes,
+    downloadError = downloadError,
 )

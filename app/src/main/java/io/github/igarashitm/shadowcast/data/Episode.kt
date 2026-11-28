@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.data
 
 import android.net.Uri
+import io.github.igarashitm.shadowcast.data.db.DownloadState
 
 /**
  * An episode, from a local file or a subscribed podcast, with where the user is in it and how far
@@ -23,4 +24,9 @@ data class Episode(
     val description: String? = null,
     /** When it was finished or marked played; null while new or in progress (see [progress]). */
     val playedAt: Long? = null,
+    val download: DownloadState? = null,
+    val downloadedBytes: Long = 0L,
+    /** Size from the feed, if it gave one; used for download progress until the server says. */
+    val audioBytes: Long? = null,
+    val downloadError: String? = null,
 )

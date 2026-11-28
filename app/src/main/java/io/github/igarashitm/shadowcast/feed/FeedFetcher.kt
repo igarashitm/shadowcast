@@ -1,7 +1,7 @@
 package io.github.igarashitm.shadowcast.feed
 
+import io.github.igarashitm.shadowcast.net.Http
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -26,12 +26,11 @@ sealed interface FetchResult {
  * identifiers (see the README's network section). Failures become [FeedException]s whose messages
  * say what went wrong and what to try.
  */
-class FeedFetcher(private val client: OkHttpClient = defaultClient(), private val parser: FeedParser = FeedParser()) {
+class FeedFetcher(private val client: OkHttpClient = Http.client(), private val parser: FeedParser = FeedParser()) {
     suspend fun fetch(url: String, validators: FeedValidators = FeedValidators()): FetchResult =
         withContext(Dispatchers.IO) {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", USER_AGENT)
                 .header("Accept", "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.8")
                 .apply {
                     validators.etag?.let { header("If-None-Match", it) }
@@ -108,14 +107,7 @@ class FeedFetcher(private val client: OkHttpClient = defaultClient(), private va
     }
 
     companion object {
-        const val USER_AGENT = "Shadowcast/0.1 (Android podcast app)"
         private const val MAX_FEED_BYTES = 30L * 1024 * 1024
         private const val TOO_LARGE = "This feed is larger than 30 MB, which Shadowcast can't handle yet."
-
-        fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .callTimeout(90, TimeUnit.SECONDS)
-            .build()
     }
 }

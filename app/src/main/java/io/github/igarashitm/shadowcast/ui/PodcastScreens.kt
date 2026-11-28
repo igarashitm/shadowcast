@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeProgress
+import io.github.igarashitm.shadowcast.data.db.DownloadState
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.data.progress
 import io.github.igarashitm.shadowcast.feed.FeedText
@@ -141,6 +142,9 @@ fun PodcastScreen(
     onUnsubscribe: () -> Unit,
     onOpenEpisode: (Episode) -> Unit,
     onSetPlayed: (Episode, Boolean) -> Unit,
+    onDownload: (Episode) -> Unit,
+    onCancelDownload: (Episode) -> Unit,
+    onDeleteDownload: (Episode) -> Unit,
     onMarkAllPlayed: () -> Unit,
     onMarkOlderPlayed: () -> Unit,
     onDismissMarkOlderPlayed: () -> Unit,
@@ -210,8 +214,16 @@ fun PodcastScreen(
             items(detail.episodes, key = { it.id }) { episode ->
                 EpisodeRow(
                     episode,
-                    onClick = { onOpenEpisode(episode) },
+                    onClick = {
+                        when {
+                            episode.uri != null -> onOpenEpisode(episode)
+                            episode.download == null || episode.download == DownloadState.Failed -> onDownload(episode)
+                        }
+                    },
                     onSetPlayed = { played -> onSetPlayed(episode, played) },
+                    onDownload = { onDownload(episode) },
+                    onCancelDownload = { onCancelDownload(episode) },
+                    onDeleteDownload = { onDeleteDownload(episode) },
                 )
                 HorizontalDivider()
             }
@@ -250,17 +262,42 @@ fun PodcastScreen(
     }
 }
 
+private fun downloadLabel(episode: Episode): String? = when {
+    episode.uri != null -> "Downloaded"
+
+    episode.audioUrl == null -> "No audio"
+
+    else -> when (episode.download) {
+        DownloadState.Queued -> "Waiting to download"
+
+        DownloadState.Downloading -> episode.audioBytes?.takeIf { it > 0 }
+            ?.let { "Downloading ${(100 * episode.downloadedBytes / it).coerceIn(0, 99)}%" }
+            ?: "Downloading ${episode.downloadedBytes / (1024 * 1024)} MB"
+
+        DownloadState.Failed -> "Download failed"
+
+        null -> null
+    }
+}
+
 private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
 @Composable
-private fun EpisodeRow(episode: Episode, onClick: () -> Unit, onSetPlayed: (Boolean) -> Unit) {
+private fun EpisodeRow(
+    episode: Episode,
+    onClick: () -> Unit,
+    onSetPlayed: (Boolean) -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onDeleteDownload: () -> Unit,
+) {
     val playable = episode.uri != null
     val progress = episode.progress
     var menuOpen by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = playable, onClick = onClick)
+            .clickable(enabled = playable || episode.audioUrl != null, onClick = onClick)
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -286,21 +323,55 @@ private fun EpisodeRow(episode: Episode, onClick: () -> Unit, onSetPlayed: (Bool
 
                     else -> episode.durationMs.takeIf { it > 0 }?.let { formatTime(it) }
                 },
-                when {
-                    playable -> null
-                    episode.audioUrl == null -> "No audio"
-                    else -> "Not downloaded"
-                },
+                downloadLabel(episode),
             )
             Text(
                 details.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (episode.download == DownloadState.Downloading) {
+                val total = episode.audioBytes?.takeIf { it > 0 }
+                if (total != null) {
+                    LinearProgressIndicator(
+                        progress = { (episode.downloadedBytes.toFloat() / total).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp),
+                    )
+                } else {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp, end = 8.dp))
+                }
+            }
+            episode.downloadError?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (episode.download == DownloadState.Failed) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
         }
         Box {
             TextButton(onClick = { menuOpen = true }) { Text("⋮") }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                val action: Pair<String, () -> Unit>? = when {
+                    playable -> "Delete download" to onDeleteDownload
+
+                    episode.download == DownloadState.Queued || episode.download == DownloadState.Downloading ->
+                        "Cancel download" to onCancelDownload
+
+                    episode.audioUrl != null -> "Download" to onDownload
+
+                    else -> null
+                }
+                action?.let { (label, run) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                        menuOpen = false
+                        run()
+                    })
+                }
                 val played = progress == EpisodeProgress.Played
                 DropdownMenuItem(
                     text = { Text(if (played) "Mark as unplayed" else "Mark as played") },
