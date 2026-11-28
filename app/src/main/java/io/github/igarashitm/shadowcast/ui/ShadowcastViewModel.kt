@@ -2,15 +2,20 @@ package io.github.igarashitm.shadowcast.ui
 
 import android.Manifest
 import android.app.Application
+import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.net.Uri
+import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
 import io.github.igarashitm.shadowcast.benchmark.TimingReport
@@ -20,7 +25,9 @@ import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.ExplainUpdate
 import io.github.igarashitm.shadowcast.lookup.Explainer
+import io.github.igarashitm.shadowcast.playback.PlaybackService
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
+import io.github.igarashitm.shadowcast.transcript.PhraseNavigation
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.Transcriber
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
@@ -30,6 +37,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -86,16 +94,26 @@ data class PlayerState(
     val playbackError: String? = null,
 )
 
-/** Owns the library, the player and background work, so all of it survives rotation. */
+/**
+ * Owns the player screen's state and background work (transcription, lookup), so it survives
+ * rotation. Playback itself runs in [PlaybackService]; this connects to it with a [MediaController]
+ * and picks up an episode that is still playing when the screen comes back.
+ */
 class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val store = app.container.episodes
+    private val nowPlaying = app.container.nowPlaying
 
     // Transcription and lookups share Gemini Nano, which runs one request at a time.
     private val modelGate = ModelGate()
     private val transcriber: Transcriber = MlKitTranscriber(app, modelGate)
     private val explainer = Explainer(modelGate)
 
-    val player: ExoPlayer = ExoPlayer.Builder(app).build()
+    private val controllerFuture: ListenableFuture<MediaController> =
+        MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync()
+    private val connected = CompletableDeferred<MediaController>()
+
+    /** Null until connected to the playback service (a few milliseconds after start). */
+    private var player: MediaController? = null
 
     private val _library = MutableStateFlow<List<Episode>>(emptyList())
     val library: StateFlow<List<Episode>> = _library.asStateFlow()
@@ -109,28 +127,50 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         DebugLog.init(app)
-        player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _state.update { it.copy(isPlaying = isPlaying, positionMs = player.currentPosition) }
-                if (!isPlaying) savePosition()
+        controllerFuture.addListener({
+            val controller = runCatching { controllerFuture.get() }.getOrElse { e ->
+                DebugLog.e("Player", "Couldn't connect to the playback service", e)
+                return@addListener
             }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) markPlayed()
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                DebugLog.e("Player", "Playback error ${error.errorCodeName}", error)
-                _state.update {
-                    it.copy(
-                        playbackError = "Can't play this file (${error.errorCodeName}). " +
-                            "It may have been moved or deleted.",
-                    )
-                }
-            }
-        })
+            player = controller
+            controller.addListener(listener)
+            connected.complete(controller)
+            viewModelScope.launch { resumePlayingEpisode(controller) }
+        }, ContextCompat.getMainExecutor(app))
         viewModelScope.launch { refreshLibrary() }
         viewModelScope.launch { trackPlayback() }
+        viewModelScope.launch {
+            _state.map { it.segments }.distinctUntilChanged().collect {
+                nowPlaying.segments.value =
+                    it
+            }
+        }
+    }
+
+    private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            _state.update { it.copy(isPlaying = isPlaying, positionMs = player?.currentPosition ?: it.positionMs) }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            DebugLog.e("Player", "Playback error ${error.errorCodeName}", error)
+            _state.update {
+                it.copy(
+                    playbackError = "Can't play this file (${error.errorCodeName}). " +
+                        "It may have been moved or deleted.",
+                )
+            }
+        }
+    }
+
+    /** After the screen was closed while playing in the background, show that episode again. */
+    private suspend fun resumePlayingEpisode(controller: MediaController) {
+        val id = controller.currentMediaItem?.mediaId?.ifEmpty { null } ?: return
+        if (_state.value.episode != null) return
+        val episode = store.get(id) ?: return
+        DebugLog.i("Player", "Reconnected to \"${episode.title}\" playing in the background")
+        open(episode.copy(positionMs = controller.currentPosition), autoPlay = false)
+        _state.update { it.copy(isPlaying = controller.isPlaying, speed = controller.playbackParameters.speed) }
     }
 
     // ---- Library ----
@@ -153,9 +193,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Stops playback; the service saves the position when the player pauses. */
     fun closePlayer() {
-        savePosition()
-        player.stop()
+        player?.run {
+            pause()
+            stop()
+            clearMediaItems()
+        }
         transcription?.cancel()
         lookupJob?.cancel()
         _state.value = PlayerState(speed = _state.value.speed)
@@ -199,9 +243,17 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
 
-        player.setMediaItem(MediaItem.fromUri(uri), startMs)
-        player.setPlaybackSpeed(_state.value.speed)
-        player.prepare()
+        val player = connected.await()
+        if (player.currentMediaItem?.mediaId != episode.id) {
+            val item = MediaItem.Builder()
+                .setMediaId(episode.id)
+                .setUri(uri)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(episode.title).build())
+                .build()
+            player.setMediaItem(item, startMs)
+            player.setPlaybackSpeed(_state.value.speed)
+            player.prepare()
+        }
         if (autoPlay) player.play()
 
         resumeTranscriptionIfNeeded()
@@ -319,11 +371,14 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Playback ----
 
-    /** While playing: publish position every 50 ms, enforce phrase loop, save position every 5 s. */
+    /**
+     * While playing: publish the position every 50 ms and enforce the phrase loop. The playback
+     * service saves the position and marks the episode played.
+     */
     private suspend fun trackPlayback() {
         _state.map { it.isPlaying }.distinctUntilChanged().collectLatest { playing ->
-            var ticks = 0
             while (playing) {
+                val player = player ?: break
                 val pos = player.currentPosition
                 val s = _state.value
                 val loop = s.loopSegment?.let { s.segments.getOrNull(it) }
@@ -333,40 +388,27 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     _state.update { it.copy(positionMs = pos) }
                 }
-                if (++ticks % 100 == 0) savePosition()
                 delay(50)
             }
         }
     }
 
-    private fun savePosition() {
-        val episode = _state.value.episode ?: return
-        val pos = player.currentPosition
-        val durationMs = player.duration.takeIf { it > 0 } ?: episode.durationMs
-        viewModelScope.launch {
-            store.update(episode.id) { it.copy(positionMs = pos) }
-            if (PlayedRules.isNearEnd(pos, durationMs)) store.markPlayedIfNot(episode.id)
-        }
-    }
-
-    private fun markPlayed() {
-        val episode = _state.value.episode ?: return
-        viewModelScope.launch { store.markPlayedIfNot(episode.id) }
-    }
+    private val position: Long get() = player?.currentPosition ?: _state.value.positionMs
 
     fun togglePlay() {
+        val player = player ?: return
         if (player.isPlaying) player.pause() else player.play()
     }
 
-    fun rewind(ms: Long) = seekTo((player.currentPosition - ms).coerceAtLeast(0L))
+    fun rewind(ms: Long) = seekTo((position - ms).coerceAtLeast(0L))
 
     fun setSpeed(speed: Float) {
-        player.setPlaybackSpeed(speed)
+        player?.setPlaybackSpeed(speed)
         _state.update { it.copy(speed = speed) }
     }
 
     private fun seekTo(ms: Long) {
-        player.seekTo(ms)
+        player?.seekTo(ms)
         _state.update { it.copy(positionMs = ms) }
     }
 
@@ -378,23 +420,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.update { s -> s.copy(loopSegment = s.loopSegment?.let { word.segmentIndex }) }
         seekTo(word.startMs)
-        player.play()
+        player?.play()
     }
 
     /** Back to the start of the current phrase, or to the previous one if already near its start. */
     fun previousPhrase() {
-        val s = _state.value
-        val pos = player.currentPosition
-        val i = activeSegmentIndex(s.segments, pos)
-        if (i < 0) return seekTo(0L)
-        val target = if (pos - s.segments[i].startMs > 1_000 || i == 0) i else i - 1
-        goToSegment(target)
+        PhraseNavigation.previous(_state.value.segments, position)?.let(::goToSegment) ?: seekTo(0L)
     }
 
     fun nextPhrase() {
-        val s = _state.value
-        val i = activeSegmentIndex(s.segments, player.currentPosition)
-        if (i + 1 < s.segments.size) goToSegment(i + 1)
+        PhraseNavigation.next(_state.value.segments, position)?.let(::goToSegment)
     }
 
     private fun goToSegment(i: Int) {
@@ -408,7 +443,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             if (s.loopSegment != null) {
                 s.copy(loopSegment = null)
             } else {
-                val i = activeSegmentIndex(s.segments, player.currentPosition)
+                val i = activeSegmentIndex(s.segments, position)
                 if (i < 0) s else s.copy(loopSegment = i)
             }
         }
@@ -444,7 +479,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             s.segments[i].words.joinToString(" ") { it.text }
         }
 
-        player.pause()
+        player?.pause()
         clearSelection()
         lookupJob?.cancel()
         _state.update { it.copy(lookup = Lookup(expression, LookupStatus.Loading)) }
@@ -483,7 +518,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     fun playFrom(positionMs: Long) {
         clearSelection()
         seekTo(positionMs)
-        player.play()
+        player?.play()
     }
 
     /** Throws the saved transcript away and transcribes the episode again from the start. */
@@ -552,9 +587,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(lookup = null) }
     }
 
+    /** Playback keeps going in the service; only this screen's connection to it ends. */
     override fun onCleared() {
         transcription?.cancel()
-        player.release()
+        player?.removeListener(listener)
+        MediaController.releaseFuture(controllerFuture)
     }
 
     private companion object {

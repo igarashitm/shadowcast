@@ -58,9 +58,10 @@ debug key, not a release key, but it still stays out of the repository.
 
 ### Architecture
 - UI is stateless Compose: screens take state and callbacks. View models own state and background
-  jobs: `ShadowcastViewModel` the player, transcription and lookup; `PodcastsViewModel` the
-  subscriptions. Shared singletons (database, repositories) come from `AppContainer`. No business
-  logic in composables.
+  jobs: `ShadowcastViewModel` the player screen, transcription and lookup; `PodcastsViewModel` the
+  subscriptions. Playback runs in `playback/PlaybackService` (Media3 session), which the player
+  screen controls through a `MediaController`; the service also saves positions. Shared singletons
+  (database, repositories) come from `AppContainer`. No business logic in composables.
 - Keep algorithms (audio segmentation, timing estimation, codecs, prompts) in plain Kotlin with no
   Android dependencies, so they are covered by JVM unit tests in `app/src/test`.
 - Coroutines: use `viewModelScope` or structured scopes, never `GlobalScope`. Blocking I/O goes on

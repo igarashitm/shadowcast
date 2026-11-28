@@ -1,0 +1,157 @@
+package io.github.igarashitm.shadowcast.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaSessionService
+import io.github.igarashitm.shadowcast.MainActivity
+import io.github.igarashitm.shadowcast.container
+import io.github.igarashitm.shadowcast.data.PlayedRules
+import io.github.igarashitm.shadowcast.debug.DebugLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Hosts the player so episodes keep playing with the screen off or the app in the background, with
+ * the media notification, lock screen and headset controls. The player screen talks to it through a
+ * `MediaController`.
+ *
+ * The service also saves the position (on pause, every few seconds while playing, and when an
+ * episode is replaced) and marks episodes played near the end, so this works even when the player
+ * screen is gone. Each media item's id is the episode id.
+ */
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaSessionService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var session: MediaSession? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        val exo = ExoPlayer.Builder(this)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setSeekBackIncrementMs(REWIND_MS)
+            .setSeekForwardIncrementMs(FORWARD_MS)
+            .build()
+        val nowPlaying = application.container.nowPlaying
+        val player = PhrasePlayer(exo) { nowPlaying.segments.value }
+        player.addListener(Persistence(player))
+
+        session = MediaSession.Builder(this, player)
+            .setSessionActivity(
+                PendingIntent.getActivity(
+                    this,
+                    0,
+                    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+            .setMediaButtonPreferences(
+                listOf(
+                    button(
+                        CommandButton.ICON_PREVIOUS,
+                        "Previous phrase",
+                        Player.COMMAND_SEEK_TO_PREVIOUS,
+                        CommandButton.SLOT_BACK,
+                    ),
+                    button(
+                        CommandButton.ICON_NEXT,
+                        "Next phrase",
+                        Player.COMMAND_SEEK_TO_NEXT,
+                        CommandButton.SLOT_FORWARD,
+                    ),
+                    button(
+                        CommandButton.ICON_SKIP_BACK,
+                        "Back 3 seconds",
+                        Player.COMMAND_SEEK_BACK,
+                        CommandButton.SLOT_OVERFLOW,
+                    ),
+                ),
+            )
+            .build()
+
+        scope.launch {
+            while (true) {
+                delay(SAVE_INTERVAL_MS)
+                if (player.isPlaying) save(player)
+            }
+        }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+
+    /** Swiping the app away keeps playback going, but a paused or empty player shouldn't linger. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val player = session?.player
+        if (player == null || !player.playWhenReady || player.mediaItemCount == 0) stopSelf()
+    }
+
+    override fun onDestroy() {
+        session?.let { s ->
+            save(s.player)
+            s.player.release()
+            s.release()
+        }
+        session = null
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun button(icon: Int, name: String, command: Int, slot: Int) = CommandButton.Builder(icon)
+        .setDisplayName(name)
+        .setPlayerCommand(command)
+        .setSlots(slot)
+        .build()
+
+    private fun save(player: Player, item: MediaItem? = player.currentMediaItem) {
+        val id = item?.mediaId?.ifEmpty { null } ?: return
+        val position = player.currentPosition
+        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: 0L
+        val container = application.container
+        container.appScope.launch {
+            container.episodes.update(id) { it.copy(positionMs = position) }
+            if (PlayedRules.isNearEnd(position, duration)) container.episodes.markPlayedIfNot(id)
+        }
+    }
+
+    private inner class Persistence(private val player: Player) : Player.Listener {
+        private var current: MediaItem? = null
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) save(player)
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            current = mediaItem
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState != Player.STATE_ENDED) return
+            val id = current?.mediaId?.ifEmpty { null } ?: return
+            DebugLog.i("Playback", "Finished episode $id")
+            val container = application.container
+            container.appScope.launch { container.episodes.markPlayedIfNot(id) }
+        }
+    }
+
+    private companion object {
+        const val REWIND_MS = 3_000L
+        const val FORWARD_MS = 10_000L
+        const val SAVE_INTERVAL_MS = 5_000L
+    }
+}

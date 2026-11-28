@@ -11,7 +11,11 @@ import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
 import io.github.igarashitm.shadowcast.feed.FeedFetcher
 import io.github.igarashitm.shadowcast.net.Http
+import io.github.igarashitm.shadowcast.playback.NowPlaying
 import io.github.igarashitm.shadowcast.settings.AppSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 
 /**
@@ -19,6 +23,9 @@ import okhttp3.OkHttpClient
  * wiring; the app is small enough not to need a dependency injection framework.
  */
 class AppContainer(app: Application) {
+    /** For work that must finish even if the screen or service that started it goes away (e.g. saving). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val nowPlaying = NowPlaying()
     val database: ShadowcastDatabase by lazy { ShadowcastDatabase.create(app) }
     val episodes: EpisodeStore by lazy { EpisodeStore(app, database) }
     val http: OkHttpClient by lazy { Http.client() }
