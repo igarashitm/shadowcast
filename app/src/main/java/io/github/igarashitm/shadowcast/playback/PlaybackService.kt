@@ -146,7 +146,20 @@ class PlaybackService : MediaSessionService() {
             DebugLog.i("Playback", "Finished episode $id")
             val container = application.container
             container.appScope.launch { container.episodes.markPlayedIfNot(id) }
+            if (container.settings.current.continueWithQueue) scope.launch { playNext(player, id) }
         }
+    }
+
+    /** Continues with the first downloaded episode in Up Next, if any. */
+    private suspend fun playNext(player: Player, finishedId: String) {
+        val episodes = application.container.episodes
+        val next = episodes.nextInQueue(finishedId) ?: return
+        val item = PlaybackItems.of(next) ?: return
+        DebugLog.i("Playback", "Up Next: \"${next.title}\"")
+        episodes.markOpened(next.id)
+        player.setMediaItem(item, PlayedRules.startPosition(next.positionMs, next.durationMs, next.playedAt != null))
+        player.prepare()
+        player.play()
     }
 
     private companion object {

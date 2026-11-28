@@ -56,6 +56,20 @@ fun SettingsScreen(settings: Settings, onChange: ((Settings) -> Settings) -> Uni
                 onChange = { on -> onChange { it.copy(refreshUnmeteredOnly = on) } },
             )
             HorizontalDivider()
+            SectionTitle("Up Next")
+            SwitchRow(
+                title = "Add new downloads to Up Next",
+                subtitle = null,
+                checked = settings.queueNewDownloads,
+                onChange = { on -> onChange { it.copy(queueNewDownloads = on) } },
+            )
+            SwitchRow(
+                title = "Continue with Up Next",
+                subtitle = "When an episode ends, play the next one. A phrase loop keeps you where you are.",
+                checked = settings.continueWithQueue,
+                onChange = { on -> onChange { it.copy(continueWithQueue = on) } },
+            )
+            HorizontalDivider()
             SectionTitle("Downloads")
             SwitchRow(
                 title = "Download automatically on Wi-Fi only",

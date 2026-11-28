@@ -168,6 +168,7 @@ fun PodcastScreen(
     onDownload: (Episode) -> Unit,
     onCancelDownload: (Episode) -> Unit,
     onDeleteDownload: (Episode) -> Unit,
+    onSetQueued: (Episode, Boolean) -> Unit,
     onMarkAllPlayed: () -> Unit,
     onSetAutoDownload: (Boolean, Int) -> Unit,
     onMarkOlderPlayed: () -> Unit,
@@ -256,6 +257,7 @@ fun PodcastScreen(
                     onDownload = { onDownload(episode) },
                     onCancelDownload = { onCancelDownload(episode) },
                     onDeleteDownload = { onDeleteDownload(episode) },
+                    onSetQueued = { queued -> onSetQueued(episode, queued) },
                 )
                 HorizontalDivider()
             }
@@ -403,6 +405,7 @@ private fun EpisodeRow(
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
     onDeleteDownload: () -> Unit,
+    onSetQueued: (Boolean) -> Unit,
 ) {
     val playable = episode.uri != null
     val progress = episode.progress
@@ -484,6 +487,16 @@ private fun EpisodeRow(
                         menuOpen = false
                         run()
                     })
+                }
+                val queued = episode.queuePosition != null
+                if (queued || (progress != EpisodeProgress.Played && episode.audioUrl != null)) {
+                    DropdownMenuItem(
+                        text = { Text(if (queued) "Remove from Up Next" else "Add to Up Next") },
+                        onClick = {
+                            menuOpen = false
+                            onSetQueued(!queued)
+                        },
+                    )
                 }
                 val played = progress == EpisodeProgress.Played
                 DropdownMenuItem(

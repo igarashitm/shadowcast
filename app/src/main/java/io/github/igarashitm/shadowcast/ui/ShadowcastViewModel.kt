@@ -10,7 +10,6 @@ import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -25,6 +24,7 @@ import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.ExplainUpdate
 import io.github.igarashitm.shadowcast.lookup.Explainer
+import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
 import io.github.igarashitm.shadowcast.transcript.PhraseNavigation
@@ -92,6 +92,8 @@ data class PlayerState(
     val selection: IntRange? = null,
     val lookup: Lookup? = null,
     val playbackError: String? = null,
+    /** Full player on screen; otherwise the episode shows in the mini player. */
+    val expanded: Boolean = true,
 )
 
 /**
@@ -135,21 +137,25 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             player = controller
             controller.addListener(listener)
             connected.complete(controller)
-            viewModelScope.launch { resumePlayingEpisode(controller) }
+            viewModelScope.launch { followPlayer(controller, expand = true) }
         }, ContextCompat.getMainExecutor(app))
         viewModelScope.launch { refreshLibrary() }
         viewModelScope.launch { trackPlayback() }
         viewModelScope.launch {
-            _state.map { it.segments }.distinctUntilChanged().collect {
-                nowPlaying.segments.value =
-                    it
-            }
+            _state.map {
+                it.segments
+            }.distinctUntilChanged().collect { segments -> nowPlaying.segments.value = segments }
         }
     }
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying, positionMs = player?.currentPosition ?: it.positionMs) }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val controller = player ?: return
+            viewModelScope.launch { followPlayer(controller, expand = false) }
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -163,13 +169,18 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** After the screen was closed while playing in the background, show that episode again. */
-    private suspend fun resumePlayingEpisode(controller: MediaController) {
+    /**
+     * Shows the episode the service is playing when it isn't the one on screen: after the screen was
+     * gone while playing in the background ([expand] reopens the full player), or when Up Next moved
+     * on to the next episode.
+     */
+    private suspend fun followPlayer(controller: MediaController, expand: Boolean) {
         val id = controller.currentMediaItem?.mediaId?.ifEmpty { null } ?: return
-        if (_state.value.episode != null) return
+        if (_state.value.episode?.id == id) return
         val episode = store.get(id) ?: return
-        DebugLog.i("Player", "Reconnected to \"${episode.title}\" playing in the background")
-        open(episode.copy(positionMs = controller.currentPosition), autoPlay = false)
+        DebugLog.i("Player", "Following \"${episode.title}\" from the playback service")
+        val expanded = expand || _state.value.expanded
+        open(episode.copy(positionMs = controller.currentPosition), autoPlay = false, expand = expanded)
         _state.update { it.copy(isPlaying = controller.isPlaying, speed = controller.playbackParameters.speed) }
     }
 
@@ -193,6 +204,15 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun expandPlayer() = _state.update { if (it.episode != null) it.copy(expanded = true) else it }
+
+    /** Leaves the full player; the episode keeps playing in the mini player. */
+    fun minimizePlayer() {
+        clearSelection()
+        _state.update { it.copy(expanded = false) }
+        viewModelScope.launch { refreshLibrary() }
+    }
+
     /** Stops playback; the service saves the position when the player pauses. */
     fun closePlayer() {
         player?.run {
@@ -210,8 +230,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         _library.value = store.list()
     }
 
-    private suspend fun open(episode: Episode, autoPlay: Boolean) {
-        val uri = episode.uri ?: return
+    private suspend fun open(episode: Episode, autoPlay: Boolean, expand: Boolean = true) {
+        if (episode.uri == null) return
         DebugLog.i(
             "Library",
             "Open \"${episode.title}\" (${episode.id}) at ${episode.positionMs} ms; " +
@@ -240,16 +260,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 positionMs = startMs,
                 speed = it.speed,
+                expanded = expand,
             )
         }
 
         val player = connected.await()
         if (player.currentMediaItem?.mediaId != episode.id) {
-            val item = MediaItem.Builder()
-                .setMediaId(episode.id)
-                .setUri(uri)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(episode.title).build())
-                .build()
+            val item = PlaybackItems.of(episode) ?: return
             player.setMediaItem(item, startMs)
             player.setPlaybackSpeed(_state.value.speed)
             player.prepare()

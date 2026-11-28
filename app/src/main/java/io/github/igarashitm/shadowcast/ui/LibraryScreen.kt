@@ -51,7 +51,10 @@ private val PICKABLE_TYPES = arrayOf("audio/*", "video/*", "application/ogg", "a
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
+    tab: LibraryTab,
+    onTabChange: (LibraryTab) -> Unit,
     episodes: List<Episode>,
+    queue: List<Episode>,
     podcasts: List<PodcastWithCount>,
     refreshingPodcasts: Boolean,
     addPodcast: AddPodcastState,
@@ -64,10 +67,10 @@ fun LibraryScreen(
     onRefreshPodcasts: () -> Unit,
     onShowSettings: () -> Unit,
     onShowDebug: () -> Unit,
+    onDequeue: (Episode) -> Unit,
 ) {
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<Episode?>(null) }
-    var tab by rememberSaveable { mutableStateOf(LibraryTab.Podcasts) }
     var adding by rememberSaveable { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -96,13 +99,15 @@ fun LibraryScreen(
                 LibraryTab.Recent -> ExtendedFloatingActionButton(onClick = { picker.launch(PICKABLE_TYPES) }) {
                     Text("Open audio file")
                 }
+
+                LibraryTab.UpNext -> Unit
             }
         },
     ) { scaffoldPadding ->
         Column(Modifier.fillMaxSize().padding(scaffoldPadding)) {
             PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                 for (t in LibraryTab.entries) {
-                    Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label) })
+                    Tab(selected = tab == t, onClick = { onTabChange(t) }, text = { Text(t.label) })
                 }
             }
             when (tab) {
@@ -113,6 +118,8 @@ fun LibraryScreen(
                     PaddingValues(),
                     onOpenPodcast,
                 )
+
+                LibraryTab.UpNext -> UpNext(queue, onOpenEpisode, onDequeue)
 
                 LibraryTab.Recent -> RecentEpisodes(episodes, onOpenEpisode, onDelete = { pendingDelete = it })
             }
@@ -156,9 +163,60 @@ fun LibraryScreen(
     }
 }
 
-private enum class LibraryTab(val label: String) {
+enum class LibraryTab(val label: String) {
     Podcasts("Podcasts"),
+    UpNext("Up Next"),
     Recent("Recent"),
+}
+
+@Composable
+private fun UpNext(queue: List<Episode>, onOpenEpisode: (Episode) -> Unit, onDequeue: (Episode) -> Unit) {
+    if (queue.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+            Text(
+                "Up Next is empty.\n\nNew downloads join it automatically, and you can add any episode from its " +
+                    "menu. When an episode ends, the next one starts.",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(queue, key = { it.id }) { episode ->
+            val ready = episode.uri != null
+            Card(Modifier.fillMaxWidth().clickable(enabled = ready) { onOpenEpisode(episode) }) {
+                Row(
+                    Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            episode.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val left = (episode.durationMs - episode.positionMs).takeIf { episode.durationMs > 0 && it > 0 }
+                        Text(
+                            when {
+                                !ready -> "Waiting for download"
+                                episode.positionMs > 0 && left != null -> "${formatTime(left)} left"
+                                episode.durationMs > 0 -> formatTime(episode.durationMs)
+                                else -> ""
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { onDequeue(episode) }) { Text("Remove") }
+                }
+            }
+        }
+    }
 }
 
 @Composable

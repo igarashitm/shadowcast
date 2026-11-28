@@ -29,4 +29,6 @@ data class Episode(
     /** Size from the feed, if it gave one; used for download progress until the server says. */
     val audioBytes: Long? = null,
     val downloadError: String? = null,
+    /** Place in Up Next, or null when not queued. */
+    val queuePosition: Long? = null,
 )

@@ -1,0 +1,55 @@
+package io.github.igarashitm.shadowcast.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+/** The episode playing while browsing: tap to open the full player, ✕ to stop. */
+@Composable
+fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, onTogglePlay: () -> Unit, onClose: () -> Unit) {
+    val episode = state.episode ?: return
+    Surface(tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.navigationBarsPadding()) {
+            val duration = episode.durationMs
+            if (duration > 0) {
+                LinearProgressIndicator(
+                    progress = { (state.positionMs.toFloat() / duration).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        episode.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        formatTime(state.positionMs) + if (duration > 0) " / ${formatTime(duration)}" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onTogglePlay) { Text(if (state.isPlaying) "Pause" else "Play") }
+                TextButton(onClick = onClose) { Text("✕") }
+            }
+        }
+    }
+}

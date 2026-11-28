@@ -81,11 +81,35 @@ interface EpisodeDao {
     @Query("DELETE FROM episodes WHERE id = :id")
     suspend fun delete(id: String)
 
-    @Query("UPDATE episodes SET playedAt = :playedAt WHERE id = :id AND playedAt IS NULL")
+    /** Played episodes leave the Up Next queue. */
+    @Query("UPDATE episodes SET playedAt = :playedAt, queuePosition = NULL WHERE id = :id AND playedAt IS NULL")
     suspend fun markPlayedIfNot(id: String, playedAt: Long)
 
-    @Query("UPDATE episodes SET playedAt = :playedAt, positionMs = 0 WHERE id = :id")
+    @Query(
+        "UPDATE episodes SET playedAt = :playedAt, positionMs = 0, " +
+            "queuePosition = CASE WHEN :playedAt IS NULL THEN queuePosition ELSE NULL END WHERE id = :id",
+    )
     suspend fun setPlayed(id: String, playedAt: Long?)
+
+    @Query("SELECT * FROM episodes WHERE queuePosition IS NOT NULL ORDER BY queuePosition")
+    fun observeQueue(): Flow<List<EpisodeEntity>>
+
+    /** Adds to the end of Up Next; no-op if already queued. */
+    @Query(
+        "UPDATE episodes SET queuePosition = (SELECT COALESCE(MAX(queuePosition), 0) + 1 FROM episodes) " +
+            "WHERE id = :id AND queuePosition IS NULL",
+    )
+    suspend fun enqueue(id: String)
+
+    @Query("UPDATE episodes SET queuePosition = NULL WHERE id = :id")
+    suspend fun dequeue(id: String)
+
+    /** The first queued episode other than [currentId] whose audio is on the device. */
+    @Query(
+        "SELECT * FROM episodes WHERE queuePosition IS NOT NULL AND localUri IS NOT NULL AND id != :currentId " +
+            "ORDER BY queuePosition LIMIT 1",
+    )
+    suspend fun nextInQueue(currentId: String): EpisodeEntity?
 
     @Query("UPDATE episodes SET download = :state, downloadedBytes = :bytes, downloadError = :error WHERE id = :id")
     suspend fun setDownload(id: String, state: DownloadState?, bytes: Long, error: String?)
@@ -97,7 +121,8 @@ interface EpisodeDao {
     suspend fun finishDownload(id: String, localUri: String, durationMs: Long)
 
     @Query(
-        "UPDATE episodes SET localUri = NULL, download = NULL, downloadedBytes = 0, downloadError = NULL WHERE id = :id",
+        "UPDATE episodes SET localUri = NULL, download = NULL, downloadedBytes = 0, downloadError = NULL, " +
+            "queuePosition = NULL WHERE id = :id",
     )
     suspend fun clearDownload(id: String)
 

@@ -14,6 +14,8 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -90,6 +92,14 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
         }
         deleteTranscript(id)
     }
+
+    fun observeQueue(): Flow<List<Episode>> = dao.observeQueue().map { list -> list.map { it.toEpisode() } }
+
+    suspend fun enqueue(id: String) = withLock { dao.enqueue(id) }
+
+    suspend fun dequeue(id: String) = withLock { dao.dequeue(id) }
+
+    suspend fun nextInQueue(currentId: String): Episode? = withLock { dao.nextInQueue(currentId)?.toEpisode() }
 
     /** Marks the episode played if it isn't already, e.g. when playback reaches the end. */
     suspend fun markPlayedIfNot(id: String) = withLock { dao.markPlayedIfNot(id, System.currentTimeMillis()) }
@@ -182,4 +192,5 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     downloadedBytes = downloadedBytes,
     audioBytes = audioBytes,
     downloadError = downloadError,
+    queuePosition = queuePosition,
 )

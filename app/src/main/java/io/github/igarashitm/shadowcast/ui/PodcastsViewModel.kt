@@ -43,6 +43,10 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val downloads = app.container.downloads
     private val sync = app.container.sync
 
+    /** The Up Next queue, in play order. */
+    val queue: StateFlow<List<Episode>> =
+        episodeStore.observeQueue().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val _refreshingAll = MutableStateFlow(false)
 
     /** Pull-to-refresh of all subscriptions in progress. */
@@ -164,6 +168,14 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteDownload(episode: Episode) {
         viewModelScope.launch { downloads.delete(episode.id) }
+    }
+
+    fun enqueue(episode: Episode) {
+        viewModelScope.launch { episodeStore.enqueue(episode.id) }
+    }
+
+    fun dequeue(episode: Episode) {
+        viewModelScope.launch { episodeStore.dequeue(episode.id) }
     }
 
     fun setPlayed(episode: Episode, played: Boolean) {

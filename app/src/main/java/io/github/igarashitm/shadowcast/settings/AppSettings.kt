@@ -15,6 +15,10 @@ data class Settings(
     val storageLimitGb: Int? = null,
     /** Remove downloads this many days after the episode was played, or null to keep them. */
     val deletePlayedAfterDays: Int? = null,
+    /** New downloads join the end of Up Next. */
+    val queueNewDownloads: Boolean = true,
+    /** When an episode ends, play the next one in Up Next (a phrase loop never reaches the end). */
+    val continueWithQueue: Boolean = true,
 ) {
     companion object {
         val REFRESH_HOURS = listOf(1, 3, 6, 12, 24)
@@ -38,6 +42,8 @@ class AppSettings(context: Context) {
             putBoolean(KEY_DOWNLOAD_UNMETERED, next.downloadUnmeteredOnly)
             putInt(KEY_STORAGE_LIMIT, next.storageLimitGb ?: 0)
             putInt(KEY_DELETE_PLAYED, next.deletePlayedAfterDays ?: 0)
+            putBoolean(KEY_QUEUE_DOWNLOADS, next.queueNewDownloads)
+            putBoolean(KEY_CONTINUE_QUEUE, next.continueWithQueue)
         }
         _settings.value = next
     }
@@ -50,6 +56,8 @@ class AppSettings(context: Context) {
             downloadUnmeteredOnly = prefs.getBoolean(KEY_DOWNLOAD_UNMETERED, defaults.downloadUnmeteredOnly),
             storageLimitGb = prefs.getInt(KEY_STORAGE_LIMIT, 0).takeIf { it > 0 },
             deletePlayedAfterDays = prefs.getInt(KEY_DELETE_PLAYED, 0).takeIf { it > 0 },
+            queueNewDownloads = prefs.getBoolean(KEY_QUEUE_DOWNLOADS, defaults.queueNewDownloads),
+            continueWithQueue = prefs.getBoolean(KEY_CONTINUE_QUEUE, defaults.continueWithQueue),
         )
     }
 
@@ -59,5 +67,7 @@ class AppSettings(context: Context) {
         const val KEY_DOWNLOAD_UNMETERED = "downloadUnmeteredOnly"
         const val KEY_STORAGE_LIMIT = "storageLimitGb"
         const val KEY_DELETE_PLAYED = "deletePlayedAfterDays"
+        const val KEY_QUEUE_DOWNLOADS = "queueNewDownloads"
+        const val KEY_CONTINUE_QUEUE = "continueWithQueue"
     }
 }

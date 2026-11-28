@@ -45,6 +45,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val uri = EpisodeDownloads.fileUri(target)
             val durationMs = runCatching { AudioDecoder.durationMs(applicationContext, uri.toUri()) }.getOrDefault(0L)
             episodes.finishDownload(id, uri, durationMs)
+            if (container.settings.current.queueNewDownloads && episode.playedAt == null) episodes.enqueue(id)
             DebugLog.i("Downloads", "Downloaded \"${episode.title}\" (${target.length() / 1024} KiB, $durationMs ms)")
             Result.success()
         } catch (e: CancellationException) {

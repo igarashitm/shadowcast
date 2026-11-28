@@ -48,7 +48,12 @@ data class PodcastEntity(
             onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("podcastId"), Index(value = ["podcastId", "feedKey"], unique = true), Index("lastOpenedAt")],
+    indices = [
+        Index("podcastId"),
+        Index(value = ["podcastId", "feedKey"], unique = true),
+        Index("lastOpenedAt"),
+        Index("queuePosition"),
+    ],
 )
 data class EpisodeEntity(
     @PrimaryKey val id: String,
@@ -75,6 +80,8 @@ data class EpisodeEntity(
     @ColumnInfo(defaultValue = "0") val downloadedBytes: Long = 0L,
     /** Why the last download attempt failed, shown to the user. */
     @ColumnInfo(defaultValue = "NULL") val downloadError: String? = null,
+    /** Place in the Up Next queue (ascending), or null when not queued. */
+    @ColumnInfo(defaultValue = "NULL") val queuePosition: Long? = null,
 )
 
 enum class DownloadState { Queued, Downloading, Failed }

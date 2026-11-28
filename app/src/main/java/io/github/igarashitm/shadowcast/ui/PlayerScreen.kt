@@ -70,7 +70,7 @@ private val WORD_FONT_SIZE = 20.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowDebug: () -> Unit) {
+fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () -> Unit, onShowDebug: () -> Unit) {
     val debug by DebugLog.enabled.collectAsStateWithLifecycle()
     // The phrase under the playhead, if any (positions between phrases, e.g. music, have none).
     val activeSegment = activeSegmentIndex(state.segments, state.positionMs)
@@ -91,7 +91,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowDebug: () ->
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { TextButton(onClick = vm::closePlayer) { Text("‹ Library") } },
+                navigationIcon = { TextButton(onClick = vm::minimizePlayer) { Text("‹ Library") } },
                 title = {
                     Text(
                         state.episode?.title.orEmpty(),
@@ -103,6 +103,20 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowDebug: () ->
                 actions = {
                     TextButton(onClick = { menuOpen = true }) { Text("⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Up Next") },
+                            onClick = {
+                                menuOpen = false
+                                onShowQueue()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Stop and close") },
+                            onClick = {
+                                menuOpen = false
+                                vm.closePlayer()
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text("Re-transcribe episode") },
                             onClick = {
