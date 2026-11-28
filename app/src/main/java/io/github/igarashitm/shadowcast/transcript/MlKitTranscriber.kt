@@ -43,6 +43,7 @@ class MlKitTranscriber(
     private val context: Context,
     private val gate: ModelGate,
     private val locale: Locale = Locale.US,
+    private val useGeminiNano: () -> Boolean = { true },
 ) : Transcriber {
 
     override fun transcribe(audio: Uri, resume: ResumePoint): Flow<TranscriptionUpdate> = flow {
@@ -103,11 +104,14 @@ class MlKitTranscriber(
 
     /**
      * Prefers Gemini Nano, but falls back to Basic mode explicitly: on devices without Gemini Nano
-     * an Advanced client reports UNAVAILABLE rather than switching modes by itself.
+     * an Advanced client reports UNAVAILABLE rather than switching modes by itself. With Gemini Nano
+     * turned off in Settings, only Basic is tried.
      */
     private suspend fun openRecognizer(): Pair<SpeechRecognizer, Mode> {
         val statuses = mutableListOf<String>()
-        for (mode in Mode.entries) {
+        val modes = if (useGeminiNano()) Mode.entries else listOf(Mode.BASIC)
+        if (modes.size < Mode.entries.size) DebugLog.i(TAG, "Gemini Nano is turned off in Settings")
+        for (mode in modes) {
             val recognizer = newClient(mode)
             val status = runCatching { recognizer.checkStatus() }
                 .onFailure { DebugLog.w(TAG, "checkStatus failed for ${mode.label}", it) }

@@ -56,6 +56,15 @@ fun SettingsScreen(settings: Settings, onChange: ((Settings) -> Settings) -> Uni
                 onChange = { on -> onChange { it.copy(refreshUnmeteredOnly = on) } },
             )
             HorizontalDivider()
+            SectionTitle("On-device AI")
+            SwitchRow(
+                title = "Use Gemini Nano if available",
+                subtitle = "Off: transcribe with the Basic recognizer and don't use Gemini Nano for lookups. " +
+                    "Applies to new transcriptions; use Re-transcribe in the player to redo an episode.",
+                checked = settings.useGeminiNano,
+                onChange = { on -> onChange { it.copy(useGeminiNano = on) } },
+            )
+            HorizontalDivider()
             SectionTitle("Up Next")
             SwitchRow(
                 title = "Add new downloads to Up Next",

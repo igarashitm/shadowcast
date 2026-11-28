@@ -110,8 +110,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     // Transcription and lookups share Gemini Nano, which runs one request at a time.
     private val modelGate = ModelGate()
-    private val transcriber: Transcriber = MlKitTranscriber(app, modelGate)
-    private val explainer = Explainer(GeminiNano(), modelGate)
+    private val transcriber: Transcriber =
+        MlKitTranscriber(app, modelGate, useGeminiNano = { app.container.settings.current.useGeminiNano })
+    private val explainer =
+        Explainer(GeminiNano(), modelGate, enabled = { app.container.settings.current.useGeminiNano })
 
     private val controllerFuture: ListenableFuture<MediaController> =
         MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync()
@@ -352,8 +354,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         is TranscriptionUpdate.Started -> {
                             if (update.totalMs > 0) totalMs = update.totalMs
                             engine = update.engine
+                            store.update(episode.id) { it.copy(transcriptEngine = engine) }
                             _state.update {
-                                it.copy(status = TranscriptStatus.Transcribing(resume.fromMs, totalMs, engine))
+                                it.copy(
+                                    episode = it.episode?.copy(transcriptEngine = engine),
+                                    status = TranscriptStatus.Transcribing(resume.fromMs, totalMs, engine),
+                                )
                             }
                         }
 
@@ -564,7 +570,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             // Wait for the running job to stop so it can't append to the file we're clearing.
             transcription?.cancelAndJoin()
             store.replaceTranscript(episode.id, emptyList())
-            store.update(episode.id) { it.copy(transcribedMs = 0, transcriptComplete = false) }
+            store.update(episode.id) {
+                it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null)
+            }
             _state.update {
                 it.copy(
                     segments = emptyList(),

@@ -237,7 +237,15 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
             Text(it, color = MaterialTheme.colorScheme.error, style = style)
         }
         when (val status = state.status) {
-            TranscriptStatus.Idle, TranscriptStatus.Done -> Unit
+            TranscriptStatus.Idle -> Unit
+
+            TranscriptStatus.Done -> state.episode?.transcriptEngine?.let {
+                Text(
+                    "Transcript: $it",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             TranscriptStatus.Preparing -> Text("Preparing transcription…", style = style)
 

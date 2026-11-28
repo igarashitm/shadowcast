@@ -82,6 +82,8 @@ data class EpisodeEntity(
     @ColumnInfo(defaultValue = "NULL") val downloadError: String? = null,
     /** Place in the Up Next queue (ascending), or null when not queued. */
     @ColumnInfo(defaultValue = "NULL") val queuePosition: Long? = null,
+    /** What made the saved transcript, e.g. "ML Kit Basic"; shown in the player. */
+    @ColumnInfo(defaultValue = "NULL") val transcriptEngine: String? = null,
 )
 
 enum class DownloadState { Queued, Downloading, Failed }

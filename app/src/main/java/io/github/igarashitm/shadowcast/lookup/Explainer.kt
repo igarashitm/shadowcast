@@ -24,9 +24,14 @@ class Explainer(
     private val gate: ModelGate,
     private val log: Logger = Logger.debugLog("Explainer"),
     private val clock: () -> Long = System::currentTimeMillis,
+    private val enabled: () -> Boolean = { true },
 ) {
     fun explain(expression: String, context: String): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
+        if (!enabled()) {
+            emit(ExplainUpdate.Unavailable("Word lookup uses Gemini Nano, which is turned off in Settings."))
+            return@flow
+        }
         when (model.availability()) {
             LanguageModel.Availability.AVAILABLE -> Unit
 

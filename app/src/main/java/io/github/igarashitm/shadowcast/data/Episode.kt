@@ -33,4 +33,6 @@ data class Episode(
     val queuePosition: Long? = null,
     /** The episode's artwork, the podcast's, or a local file's embedded picture. */
     val artworkUrl: String? = null,
+    /** What made the saved transcript, e.g. "ML Kit Basic", or null if there is none yet. */
+    val transcriptEngine: String? = null,
 )

@@ -89,7 +89,15 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
             }
             dao.delete(id)
         } else {
-            dao.upsert(entity.copy(positionMs = 0, lastOpenedAt = null, transcribedMs = 0, transcriptComplete = false))
+            dao.upsert(
+                entity.copy(
+                    positionMs = 0,
+                    lastOpenedAt = null,
+                    transcribedMs = 0,
+                    transcriptComplete = false,
+                    transcriptEngine = null,
+                ),
+            )
             DebugLog.i("Library", "Removed \"${entity.title}\" from Recent; played state kept")
         }
         deleteTranscript(id)
@@ -182,6 +190,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
         transcribedMs = episode.transcribedMs,
         transcriptComplete = episode.transcriptComplete,
         playedAt = episode.playedAt,
+        transcriptEngine = episode.transcriptEngine,
     )
 }
 
@@ -206,4 +215,5 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     downloadError = downloadError,
     queuePosition = queuePosition,
     artworkUrl = artworkUrl,
+    transcriptEngine = transcriptEngine,
 )
