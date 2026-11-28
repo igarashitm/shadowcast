@@ -11,7 +11,10 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface PodcastDao {
     @Query(
-        "SELECT podcasts.*, (SELECT COUNT(*) FROM episodes WHERE episodes.podcastId = podcasts.id) AS episodeCount " +
+        "SELECT podcasts.*, " +
+            "(SELECT COUNT(*) FROM episodes WHERE episodes.podcastId = podcasts.id) AS episodeCount, " +
+            "(SELECT COUNT(*) FROM episodes WHERE episodes.podcastId = podcasts.id AND playedAt IS NULL) " +
+            "AS unplayedCount " +
             "FROM podcasts ORDER BY title COLLATE NOCASE",
     )
     fun observeAll(): Flow<List<PodcastWithCount>>
@@ -21,6 +24,15 @@ interface PodcastDao {
 
     @Query("SELECT * FROM podcasts WHERE id = :id")
     suspend fun get(id: Long): PodcastEntity?
+
+    @Query("SELECT * FROM podcasts")
+    suspend fun listAll(): List<PodcastEntity>
+
+    @Query("UPDATE podcasts SET lastRefreshError = :error WHERE id = :id")
+    suspend fun setRefreshError(id: Long, error: String?)
+
+    @Query("UPDATE podcasts SET autoDownload = :autoDownload, keepLatest = :keepLatest WHERE id = :id")
+    suspend fun setAutoDownload(id: Long, autoDownload: Boolean, keepLatest: Int)
 
     @Query("SELECT * FROM podcasts WHERE feedUrl = :feedUrl")
     suspend fun findByFeedUrl(feedUrl: String): PodcastEntity?
@@ -44,6 +56,12 @@ interface EpisodeDao {
 
     @Query("SELECT * FROM episodes WHERE podcastId = :podcastId")
     suspend fun listForPodcast(podcastId: Long): List<EpisodeEntity>
+
+    @Query("SELECT * FROM episodes WHERE podcastId IS NOT NULL")
+    suspend fun listPodcastEpisodes(): List<EpisodeEntity>
+
+    @Query("SELECT COUNT(*) FROM episodes WHERE podcastId = :podcastId AND playedAt IS NULL")
+    suspend fun unplayedCount(podcastId: Long): Int
 
     @Query("SELECT * FROM episodes WHERE lastOpenedAt IS NOT NULL ORDER BY lastOpenedAt DESC")
     suspend fun listOpened(): List<EpisodeEntity>

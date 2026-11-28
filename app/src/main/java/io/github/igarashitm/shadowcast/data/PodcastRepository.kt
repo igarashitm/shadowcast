@@ -53,12 +53,20 @@ class PodcastRepository(
         return id
     }
 
-    /** Fetches the podcast's feed again and merges new and changed episodes. Returns how many are new. */
+    /**
+     * Fetches the podcast's feed again and merges new and changed episodes. Returns how many are new.
+     * A failure is recorded on the podcast (shown on its page) and rethrown.
+     */
     suspend fun refresh(podcastId: Long): Int {
         val podcast = podcasts.get(podcastId) ?: return 0
-        val result = fetcher.fetch(podcast.feedUrl, FeedValidators(podcast.etag, podcast.lastModified))
+        val result = try {
+            fetcher.fetch(podcast.feedUrl, FeedValidators(podcast.etag, podcast.lastModified))
+        } catch (e: FeedException) {
+            podcasts.setRefreshError(podcastId, e.message)
+            throw e
+        }
         if (result !is FetchResult.Fetched) {
-            podcasts.update(podcast.copy(lastRefreshedAt = clock()))
+            podcasts.update(podcast.copy(lastRefreshedAt = clock(), lastRefreshError = null))
             return 0
         }
         val feedUrl = result.movedTo?.takeIf { podcasts.findByFeedUrl(it) == null } ?: podcast.feedUrl
@@ -73,6 +81,11 @@ class PodcastRepository(
      * downloads only take what comes next. Returns how many episodes were marked.
      */
     suspend fun markOlderPlayed(podcastId: Long, keep: Int): Int = episodeDao.markOlderPlayed(podcastId, keep, clock())
+
+    suspend fun setAutoDownload(podcastId: Long, autoDownload: Boolean, keepLatest: Int) =
+        podcasts.setAutoDownload(podcastId, autoDownload, keepLatest)
+
+    suspend fun unplayedCount(podcastId: Long): Int = episodeDao.unplayedCount(podcastId)
 
     /** Removes the podcast, its episodes, their downloads and their transcripts. */
     suspend fun unsubscribe(podcastId: Long) {

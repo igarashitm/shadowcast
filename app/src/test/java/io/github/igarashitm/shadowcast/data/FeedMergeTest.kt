@@ -112,6 +112,7 @@ class FeedMergeTest {
     @Test
     fun buildsPodcastKeepingIdAndSubscriptionDate() {
         val existing = PodcastEntity(3, "https://old", "Old", null, null, null, null, "e0", null, 100L, 100L)
+            .copy(lastRefreshError = "offline", autoDownload = false, keepLatest = 5)
 
         val podcast = FeedMerge.podcast(
             feed(),
@@ -122,7 +123,8 @@ class FeedMergeTest {
         )
 
         assertEquals(
-            PodcastEntity(3, "https://new", "Show", "Host", "About", null, null, "e1", "lm", 100L, 200L),
+            PodcastEntity(3, "https://new", "Show", "Host", "About", null, null, "e1", "lm", 100L, 200L)
+                .copy(autoDownload = false, keepLatest = 5),
             podcast,
         )
         assertEquals(0L, FeedMerge.podcast(feed(), "https://new", FeedValidators(), 200L, null).id)

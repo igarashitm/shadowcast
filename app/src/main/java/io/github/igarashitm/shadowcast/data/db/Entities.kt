@@ -7,7 +7,11 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-/** A subscribed podcast. [etag] and [lastModified] are the feed's HTTP validators for cheap refreshes. */
+/**
+ * A subscribed podcast. [etag] and [lastModified] are the feed's HTTP validators for cheap refreshes;
+ * [lastRefreshedAt] is the last successful refresh and [lastRefreshError] why the latest one failed.
+ * [autoDownload] keeps the [keepLatest] newest unplayed episodes downloaded.
+ */
 @Entity(tableName = "podcasts", indices = [Index(value = ["feedUrl"], unique = true)])
 data class PodcastEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -21,6 +25,9 @@ data class PodcastEntity(
     val lastModified: String?,
     val subscribedAt: Long,
     val lastRefreshedAt: Long?,
+    @ColumnInfo(defaultValue = "NULL") val lastRefreshError: String? = null,
+    @ColumnInfo(defaultValue = "1") val autoDownload: Boolean = true,
+    @ColumnInfo(defaultValue = "3") val keepLatest: Int = 3,
 )
 
 /**
@@ -72,8 +79,9 @@ data class EpisodeEntity(
 
 enum class DownloadState { Queued, Downloading, Failed }
 
-/** A podcast with the number of episodes its feed lists, for the subscriptions list. */
+/** A podcast with how many episodes its feed lists and how many are unplayed, for the subscriptions list. */
 data class PodcastWithCount(
     @Embedded val podcast: PodcastEntity,
     @ColumnInfo(name = "episodeCount") val episodeCount: Int,
+    @ColumnInfo(name = "unplayedCount") val unplayedCount: Int,
 )

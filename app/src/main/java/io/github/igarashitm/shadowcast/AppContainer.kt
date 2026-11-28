@@ -3,12 +3,15 @@ package io.github.igarashitm.shadowcast
 import android.app.Application
 import android.os.storage.StorageManager
 import io.github.igarashitm.shadowcast.data.EpisodeStore
+import io.github.igarashitm.shadowcast.data.LibrarySync
 import io.github.igarashitm.shadowcast.data.PodcastRepository
+import io.github.igarashitm.shadowcast.data.RefreshWorker
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
 import io.github.igarashitm.shadowcast.feed.FeedFetcher
 import io.github.igarashitm.shadowcast.net.Http
+import io.github.igarashitm.shadowcast.settings.AppSettings
 import okhttp3.OkHttpClient
 
 /**
@@ -27,10 +30,19 @@ class AppContainer(app: Application) {
         }
     }
     val podcasts: PodcastRepository by lazy { PodcastRepository(database, FeedFetcher(http), episodes, downloads) }
+    val settings: AppSettings by lazy { AppSettings(app) }
+    val sync: LibrarySync by lazy { LibrarySync(database, podcasts, downloads, settings) }
 }
 
 class ShadowcastApplication : Application() {
     val container: AppContainer by lazy { AppContainer(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        val settings = container.settings.current
+        RefreshWorker.schedule(this, settings)
+        RefreshWorker.refreshIfStale(this, settings)
+    }
 }
 
 val Application.container: AppContainer get() = (this as ShadowcastApplication).container

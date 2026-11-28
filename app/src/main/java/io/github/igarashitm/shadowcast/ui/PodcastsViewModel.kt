@@ -41,6 +41,12 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = app.container.podcasts
     private val episodeStore = app.container.episodes
     private val downloads = app.container.downloads
+    private val sync = app.container.sync
+
+    private val _refreshingAll = MutableStateFlow(false)
+
+    /** Pull-to-refresh of all subscriptions in progress. */
+    val refreshingAll: StateFlow<Boolean> = _refreshingAll.asStateFlow()
 
     val podcasts: StateFlow<List<PodcastWithCount>> =
         repository.observePodcasts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -64,7 +70,11 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         addJob = viewModelScope.launch {
             _add.value = try {
                 val podcastId = repository.subscribe(address)
-                catalogOffers.update { it + podcastId }
+                if (repository.unplayedCount(podcastId) > KEEP_NEWEST) {
+                    catalogOffers.update { it + podcastId }
+                } else {
+                    sync.applyAutoDownloads()
+                }
                 _openPodcast.value = podcastId
                 AddPodcastState.Idle
             } catch (e: CancellationException) {
@@ -116,10 +126,33 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val marked = repository.markOlderPlayed(podcastId, keep)
             DebugLog.i("Podcasts", "Marked $marked older episodes of $podcastId played")
+            sync.applyAutoDownloads()
         }
     }
 
-    fun dismissMarkOlderPlayed(podcastId: Long) = catalogOffers.update { it - podcastId }
+    fun dismissMarkOlderPlayed(podcastId: Long) {
+        catalogOffers.update { it - podcastId }
+        viewModelScope.launch { sync.applyAutoDownloads() }
+    }
+
+    fun setAutoDownload(podcastId: Long, autoDownload: Boolean, keepLatest: Int) {
+        viewModelScope.launch {
+            repository.setAutoDownload(podcastId, autoDownload, keepLatest)
+            sync.applyAutoDownloads()
+        }
+    }
+
+    fun refreshAll() {
+        if (_refreshingAll.value) return
+        _refreshingAll.value = true
+        viewModelScope.launch {
+            try {
+                sync.refreshAll()
+            } finally {
+                _refreshingAll.value = false
+            }
+        }
+    }
 
     fun download(episode: Episode) {
         viewModelScope.launch { downloads.download(episode.id) }
@@ -143,7 +176,9 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         messages.update { it - podcastId }
         viewModelScope.launch {
             val message = try {
-                when (val added = repository.refresh(podcastId)) {
+                val added = repository.refresh(podcastId)
+                sync.applyAutoDownloads()
+                when (added) {
                     0 -> null
                     1 -> "1 new episode"
                     else -> "$added new episodes"

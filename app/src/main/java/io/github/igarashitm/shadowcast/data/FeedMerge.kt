@@ -21,19 +21,32 @@ object FeedMerge {
         validators: FeedValidators,
         now: Long,
         existing: PodcastEntity?,
-    ): PodcastEntity = PodcastEntity(
-        id = existing?.id ?: 0,
-        feedUrl = feedUrl,
-        title = feed.title,
-        author = feed.author,
-        description = feed.description,
-        link = feed.link,
-        artworkUrl = feed.artworkUrl,
-        etag = validators.etag,
-        lastModified = validators.lastModified,
-        subscribedAt = existing?.subscribedAt ?: now,
-        lastRefreshedAt = now,
-    )
+    ): PodcastEntity {
+        val base = existing ?: PodcastEntity(
+            feedUrl = feedUrl,
+            title = feed.title,
+            author = null,
+            description = null,
+            link = null,
+            artworkUrl = null,
+            etag = null,
+            lastModified = null,
+            subscribedAt = now,
+            lastRefreshedAt = null,
+        )
+        return base.copy(
+            feedUrl = feedUrl,
+            title = feed.title,
+            author = feed.author,
+            description = feed.description,
+            link = feed.link,
+            artworkUrl = feed.artworkUrl,
+            etag = validators.etag,
+            lastModified = validators.lastModified,
+            lastRefreshedAt = now,
+            lastRefreshError = null,
+        )
+    }
 
     fun episodes(podcastId: Long, feed: ParsedFeed, existing: List<EpisodeEntity>, now: Long): EpisodeChanges {
         val byKey = existing.filter { it.feedKey != null }.associateBy { it.feedKey }

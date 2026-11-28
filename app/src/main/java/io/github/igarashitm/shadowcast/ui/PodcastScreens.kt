@@ -20,14 +20,17 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,9 +54,27 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/** The subscriptions list shown in the library's Podcasts tab. */
+/** The subscriptions list shown in the library's Podcasts tab; pull down to check all feeds. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PodcastList(podcasts: List<PodcastWithCount>, contentPadding: PaddingValues, onOpen: (Long) -> Unit) {
+fun PodcastList(
+    podcasts: List<PodcastWithCount>,
+    refreshing: Boolean,
+    onRefresh: () -> Unit,
+    contentPadding: PaddingValues,
+    onOpen: (Long) -> Unit,
+) {
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+        PodcastListContent(podcasts, contentPadding, onOpen)
+    }
+}
+
+@Composable
+private fun PodcastListContent(
+    podcasts: List<PodcastWithCount>,
+    contentPadding: PaddingValues,
+    onOpen: (Long) -> Unit,
+) {
     if (podcasts.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(contentPadding).padding(32.dp), contentAlignment = Alignment.Center) {
             Text(
@@ -79,8 +100,10 @@ fun PodcastList(podcasts: List<PodcastWithCount>, contentPadding: PaddingValues,
                         overflow = TextOverflow.Ellipsis,
                     )
                     val author = item.podcast.author?.let { "$it · " }.orEmpty()
+                    val unplayed = if (item.unplayedCount > 0) " · ${item.unplayedCount} unplayed" else ""
+                    val failed = if (item.podcast.lastRefreshError != null) " · last refresh failed" else ""
                     Text(
-                        "$author${item.episodeCount} episodes",
+                        "$author${item.episodeCount} episodes$unplayed$failed",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -146,12 +169,14 @@ fun PodcastScreen(
     onCancelDownload: (Episode) -> Unit,
     onDeleteDownload: (Episode) -> Unit,
     onMarkAllPlayed: () -> Unit,
+    onSetAutoDownload: (Boolean, Int) -> Unit,
     onMarkOlderPlayed: () -> Unit,
     onDismissMarkOlderPlayed: () -> Unit,
     onDismissMessage: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmUnsubscribe by remember { mutableStateOf(false) }
+    var editAutoDownload by remember { mutableStateOf(false) }
     val podcast = detail.podcast
 
     Scaffold(
@@ -163,6 +188,10 @@ fun PodcastScreen(
                     TextButton(onClick = onRefresh, enabled = !detail.refreshing) { Text("Refresh") }
                     TextButton(onClick = { menuOpen = true }) { Text("⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Automatic downloads…") }, onClick = {
+                            menuOpen = false
+                            editAutoDownload = true
+                        })
                         DropdownMenuItem(text = { Text("Mark all as played") }, onClick = {
                             menuOpen = false
                             onMarkAllPlayed()
@@ -196,6 +225,9 @@ fun PodcastScreen(
                         )
                     }
                     if (detail.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                    podcast?.let {
+                        RefreshStatus(it.lastRefreshedAt, it.lastRefreshError, it.autoDownload, it.keepLatest)
+                    }
                     detail.message?.let { message ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                             Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -230,6 +262,18 @@ fun PodcastScreen(
         }
     }
 
+    if (editAutoDownload && podcast != null) {
+        AutoDownloadDialog(
+            enabled = podcast.autoDownload,
+            keepLatest = podcast.keepLatest,
+            onSave = { on, keep ->
+                editAutoDownload = false
+                onSetAutoDownload(on, keep)
+            },
+            onDismiss = { editAutoDownload = false },
+        )
+    }
+
     if (detail.offerMarkOlderPlayed) {
         val unplayed = detail.episodes.count { it.playedAt == null }
         AlertDialog(
@@ -258,6 +302,75 @@ fun PodcastScreen(
                 }) { Text("Unsubscribe") }
             },
             dismissButton = { TextButton(onClick = { confirmUnsubscribe = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+private val KEEP_LATEST_CHOICES = listOf(1, 3, 5, 10)
+
+@Composable
+private fun AutoDownloadDialog(
+    enabled: Boolean,
+    keepLatest: Int,
+    onSave: (Boolean, Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var on by remember { mutableStateOf(enabled) }
+    var keep by remember { mutableStateOf(keepLatest) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Automatic downloads") },
+        text = {
+            Column {
+                Row(
+                    Modifier.fillMaxWidth().clickable { on = !on },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Download new episodes", modifier = Modifier.weight(1f))
+                    Switch(checked = on, onCheckedChange = { on = it })
+                }
+                Text(
+                    "Keep the newest unplayed episodes downloaded:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Row {
+                    for (n in KEEP_LATEST_CHOICES) {
+                        FilterChip(
+                            selected = keep == n,
+                            onClick = { keep = n },
+                            enabled = on,
+                            label = { Text("$n") },
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(on, keep) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+private val timeFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+
+@Composable
+private fun RefreshStatus(lastRefreshedAt: Long?, error: String?, autoDownload: Boolean, keepLatest: Int) {
+    val updated = lastRefreshedAt?.let {
+        "Updated " + Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(timeFormat)
+    }
+    val downloads = if (autoDownload) "keeps the newest $keepLatest downloaded" else "automatic downloads off"
+    Text(
+        listOfNotNull(updated, downloads).joinToString(" · "),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    error?.let {
+        Text(
+            "Last refresh failed: $it",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
         )
     }
 }

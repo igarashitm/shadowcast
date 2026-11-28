@@ -53,6 +53,7 @@ private val PICKABLE_TYPES = arrayOf("audio/*", "video/*", "application/ogg", "a
 fun LibraryScreen(
     episodes: List<Episode>,
     podcasts: List<PodcastWithCount>,
+    refreshingPodcasts: Boolean,
     addPodcast: AddPodcastState,
     onOpenFile: (Uri) -> Unit,
     onOpenEpisode: (Episode) -> Unit,
@@ -60,6 +61,8 @@ fun LibraryScreen(
     onOpenPodcast: (Long) -> Unit,
     onSubscribe: (String) -> Unit,
     onCancelAdd: () -> Unit,
+    onRefreshPodcasts: () -> Unit,
+    onShowSettings: () -> Unit,
     onShowDebug: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -80,7 +83,10 @@ fun LibraryScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Shadowcast") },
-                actions = { TextButton(onClick = onShowDebug) { Text("Debug") } },
+                actions = {
+                    TextButton(onClick = onShowSettings) { Text("Settings") }
+                    TextButton(onClick = onShowDebug) { Text("Debug") }
+                },
             )
         },
         floatingActionButton = {
@@ -100,7 +106,14 @@ fun LibraryScreen(
                 }
             }
             when (tab) {
-                LibraryTab.Podcasts -> PodcastList(podcasts, PaddingValues(), onOpenPodcast)
+                LibraryTab.Podcasts -> PodcastList(
+                    podcasts,
+                    refreshingPodcasts,
+                    onRefreshPodcasts,
+                    PaddingValues(),
+                    onOpenPodcast,
+                )
+
                 LibraryTab.Recent -> RecentEpisodes(episodes, onOpenEpisode, onDelete = { pendingDelete = it })
             }
         }

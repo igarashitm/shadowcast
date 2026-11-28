@@ -15,13 +15,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
  * open, and the debug log on top of any of them. Closing the player returns to where it was opened from.
  */
 @Composable
-fun ShadowcastApp(vm: ShadowcastViewModel = viewModel(), podcastsVm: PodcastsViewModel = viewModel()) {
+fun ShadowcastApp(
+    vm: ShadowcastViewModel = viewModel(),
+    podcastsVm: PodcastsViewModel = viewModel(),
+    settingsVm: SettingsViewModel = viewModel(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
     val podcasts by podcastsVm.podcasts.collectAsStateWithLifecycle()
     val addPodcast by podcastsVm.add.collectAsStateWithLifecycle()
     val openPodcast by podcastsVm.openPodcast.collectAsStateWithLifecycle()
     val podcastId = openPodcast
+    val refreshingPodcasts by podcastsVm.refreshingAll.collectAsStateWithLifecycle()
+    val settings by settingsVm.settings.collectAsStateWithLifecycle()
+    var showSettings by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
 
     when {
@@ -36,6 +43,11 @@ fun ShadowcastApp(vm: ShadowcastViewModel = viewModel(), podcastsVm: PodcastsVie
                 },
                 onTimingReport = vm::timingReport,
             )
+        }
+
+        showSettings -> {
+            BackHandler { showSettings = false }
+            SettingsScreen(settings = settings, onChange = settingsVm::update, onBack = { showSettings = false })
         }
 
         state.episode != null -> {
@@ -63,6 +75,7 @@ fun ShadowcastApp(vm: ShadowcastViewModel = viewModel(), podcastsVm: PodcastsVie
                 onCancelDownload = podcastsVm::cancelDownload,
                 onDeleteDownload = podcastsVm::deleteDownload,
                 onMarkAllPlayed = { podcastsVm.markOlderPlayed(podcastId, keep = 0) },
+                onSetAutoDownload = { on, keep -> podcastsVm.setAutoDownload(podcastId, on, keep) },
                 onMarkOlderPlayed = { podcastsVm.markOlderPlayed(podcastId) },
                 onDismissMarkOlderPlayed = { podcastsVm.dismissMarkOlderPlayed(podcastId) },
                 onDismissMessage = { podcastsVm.dismissMessage(podcastId) },
@@ -72,6 +85,7 @@ fun ShadowcastApp(vm: ShadowcastViewModel = viewModel(), podcastsVm: PodcastsVie
         else -> LibraryScreen(
             episodes = library,
             podcasts = podcasts,
+            refreshingPodcasts = refreshingPodcasts,
             addPodcast = addPodcast,
             onOpenFile = vm::openFile,
             onOpenEpisode = vm::openEpisode,
@@ -79,6 +93,8 @@ fun ShadowcastApp(vm: ShadowcastViewModel = viewModel(), podcastsVm: PodcastsVie
             onOpenPodcast = podcastsVm::openPodcast,
             onSubscribe = podcastsVm::subscribe,
             onCancelAdd = podcastsVm::cancelAdd,
+            onRefreshPodcasts = podcastsVm::refreshAll,
+            onShowSettings = { showSettings = true },
             onShowDebug = { showDebug = true },
         )
     }
