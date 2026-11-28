@@ -1,14 +1,11 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
 }
 
 android {
     namespace = "io.github.igarashitm.shadowcast"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "io.github.igarashitm.shadowcast"
@@ -55,7 +52,7 @@ android {
 
     sourceSets {
         // Debug builds bundle the synthetic test podcast (scripts/test-podcast) for on-device benchmarks.
-        getByName("debug").assets.srcDir("src/test/resources/test-podcast")
+        getByName("debug").assets.directories += "src/test/resources/test-podcast"
     }
 
     lint {
@@ -63,16 +60,10 @@ android {
         warningsAsErrors = true
         abortOnError = true
         checkDependencies = false
-        // Version-bump nags are handled by Dependabot, not lint.
+        // Version-bump nags are handled by Renovate, not lint.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
         textReport = true
         textOutput = file("build/reports/lint-results.txt")
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 

@@ -19,12 +19,6 @@
       "automerge": false
     },
     {
-      "description": "Android Gradle Plugin: majors change the build DSL; review by hand.",
-      "matchPackageNames": ["com.android.application", "com.android.tools.build:**"],
-      "groupName": "Android Gradle Plugin",
-      "automerge": false
-    },
-    {
       "description": "ML Kit GenAI is alpha/beta: API changes can break transcription and lookup without failing the build.",
       "matchPackageNames": ["com.google.mlkit:**"],
       "groupName": "ML Kit",
@@ -33,6 +27,17 @@
     {
       "matchPackageNames": ["androidx.**"],
       "groupName": "AndroidX"
+    },
+    {
+      "description": "AGP, Compose and Gradle move together: a Compose BOM can require a newer AGP and compileSdk, and AGP sets the minimum Gradle version, so separate PRs fail on their own (#6, #10). AGP majors also change the build DSL; review by hand.",
+      "matchPackageNames": ["com.android.application", "com.android.tools.build:**", "androidx.compose**"],
+      "groupName": "Android build toolchain",
+      "automerge": false
+    },
+    {
+      "matchManagers": ["gradle-wrapper"],
+      "groupName": "Android build toolchain",
+      "automerge": false
     },
     {
       "matchManagers": ["github-actions"],
