@@ -77,4 +77,59 @@ class NameCorrectorTest {
         assertEquals("", NameCorrector.phoneticKey("123"))
         assertEquals(3, NameCorrector.distance("kitten", "sitting"))
     }
+
+    /** The bundled list, as the app loads it. */
+    private val common = CommonWords.parse(java.io.File("src/main/assets/${CommonWords.ASSET}").readText())
+
+    /** Show notes like the Soft Skills Engineering episode's that caused the false matches on the TB336FU (#45). */
+    private val softSkills = """
+        Should I stay at a startup or join one of the big Tech Company teams? Jamison and Dave answer
+        listener questions. Shield your time from meetings.
+    """.trimIndent()
+
+    private val careful = NameCorrector(NameCorrector.namesIn(listOf(softSkills)), common)
+
+    private fun fixed(c: NameCorrector, text: String) = c.correct(segment(text)).first.words.joinToString(" ") {
+        it.text
+    }
+
+    @Test
+    fun theBundledListHasOrdinaryWordsButNotNames() {
+        assertTrue(common.size > 30_000)
+        assertTrue("should" in common && "shield" in common && "company" in common)
+        assertTrue("jamison" !in common && "baldwin" !in common)
+    }
+
+    @Test
+    fun ordinaryWordsAreNoLongerReplacedWithCapitalizedShowNotesWords() {
+        assertEquals("Shield your calendar from the boss", fixed(careful, "Shield your calendar from the boss"))
+        assertEquals("Tech companies hire a lot", fixed(careful, "Tech companies hire a lot"))
+    }
+
+    @Test
+    fun realNamesAreStillCorrected() {
+        val (corrected, changes) = careful.correct(segment("Jameson thinks so"))
+        assertEquals("Jamison thinks so", corrected.words.joinToString(" ") { it.text })
+        assertEquals(listOf(NameCorrector.Change("Jameson", "Jamison")), changes)
+        val withList = NameCorrector(NameCorrector.namesIn(listOf(notes)), common)
+        assertEquals("from Baldwin Hardware today", fixed(withList, "from Baldone Hardware today"))
+    }
+
+    @Test
+    fun namesMadeOfCommonWordsLeaveTheVocabulary() {
+        val withShould = NameCorrector(listOf("Should"), common)
+        assertTrue(withShould.isEmpty)
+        assertTrue(!NameCorrector(listOf("Should"), emptySet()).isEmpty)
+    }
+
+    @Test
+    fun onlyAChangeOfNumberIsNoCorrection() {
+        assertTrue(NameCorrector.onlyNumberDiffers("tech companies", "tech company"))
+        assertTrue(NameCorrector.onlyNumberDiffers("boxes", "box"))
+        assertTrue(NameCorrector.onlyNumberDiffers("hosts", "host"))
+        assertTrue(!NameCorrector.onlyNumberDiffers("baldone hardware", "baldwin hardware"))
+        assertTrue(!NameCorrector.onlyNumberDiffers("glass", "glas"))
+        val plural = NameCorrector(listOf("Tech Company"))
+        assertEquals("Tech companies hire", fixed(plural, "Tech companies hire"))
+    }
 }

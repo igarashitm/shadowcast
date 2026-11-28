@@ -61,6 +61,7 @@ import io.github.igarashitm.shadowcast.transcript.TimedWord
 import io.github.igarashitm.shadowcast.transcript.Transcriber
 import io.github.igarashitm.shadowcast.transcript.TranscriberSampler
 import io.github.igarashitm.shadowcast.transcript.TranscriptAligner
+import io.github.igarashitm.shadowcast.transcript.TranscriptCorrector
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptSource
 import io.github.igarashitm.shadowcast.transcript.TranscriptSources
@@ -661,7 +662,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val view = if (decision.show == TranscriptSource.PUBLISHER) {
             syncedView(episode, store.loadTranscript(episode.id, TranscriptSource.PUBLISHER))
         } else {
-            SyncedView(store.loadTranscript(episode.id), null, null)
+            SyncedView(correctedByPublisherText(episode, store.loadTranscript(episode.id)), null, null)
         }
         timeMap = view.map
         val segments = view.segments
@@ -689,6 +690,30 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 publisherNote = note,
             )
         }
+    }
+
+    /**
+     * The on-device transcript with words corrected against the episode's untimed publisher text
+     * ([TranscriptCorrector]), when it has one fetched already: for the on-device view and for a
+     * publisher text that couldn't be timed. Only what's shown changes; the saved transcript stays
+     * as recognized, and each correction goes to the debug log, like the name corrections.
+     */
+    private suspend fun correctedByPublisherText(
+        episode: Episode,
+        segments: List<TranscriptSegment>,
+    ): List<TranscriptSegment> {
+        if (episode.textTranscriptUrl == null || segments.isEmpty()) return segments
+        val paragraphs = store.loadTextTranscript(episode.id) ?: return segments
+        val (corrected, changes) = withContext(Dispatchers.Default) {
+            TranscriptCorrector.correct(segments, paragraphs)
+        }
+        if (changes.isNotEmpty()) {
+            DebugLog.i("Transcription", "Corrected ${changes.size} words against the publisher's text")
+            for (change in changes.take(MAX_LOGGED_CORRECTIONS)) {
+                DebugLog.i("Transcription", "  transcript: \"${change.from}\" → \"${change.to}\"")
+            }
+        }
+        return corrected
     }
 
     /**
@@ -1430,6 +1455,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val ABOUT_CHARS = 300
+        const val MAX_LOGGED_CORRECTIONS = 50
         const val TIMING_PUBLISHER =
             "Timing the publisher transcript with the audio; showing the on-device one meanwhile."
         const val SYNC_FAILED = "Couldn't sync this transcript with the audio; tap Transcribe on device instead."

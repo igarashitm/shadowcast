@@ -103,6 +103,8 @@ The build downloads the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) And
 
 Third-party models: the default speaker model is WeSpeaker ResNet34-LM, trained on VoxCeleb (CC BY 4.0), as converted by sherpa-onnx.
 
+Bundled data: `app/src/main/assets/common-words.txt`, the common English words that keep name correction away from ordinary words, comes from [SCOWL](http://wordlist.aspell.net/) 2020.12.07 (sizes 10 to 35, English and American) by Kevin Atkinson, under its permissive licence, whose notice ships beside it as `common-words-LICENSE.txt`.
+
 Unit test coverage (JaCoCo) is tracked on [Codecov](https://app.codecov.io/gh/igarashitm/shadowcast); the HTML report of each run is under its **coverage** artifact.
 
 ## Measuring accuracy

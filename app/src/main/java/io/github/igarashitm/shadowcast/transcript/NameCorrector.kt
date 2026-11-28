@@ -9,18 +9,24 @@ package io.github.igarashitm.shadowcast.transcript
  * To avoid changing ordinary words, only runs that contain a capitalized word are considered, single
  * words need at least [MIN_SINGLE_LENGTH] letters, and the names themselves must look like names
  * (capitalized and not a common word).
+ *
+ * The recognizer capitalizes a phrase's first word and show notes capitalize sentence starts, so
+ * capitalization alone let ordinary words through (device report, #45: "shield" became "Should",
+ * "tech companies" became "Tech Company"). With [common] English words (a bundled word list):
+ * names made only of common words are left out of the vocabulary, a recognized run of common words
+ * needs a near-identical spelling ([MAX_COMMON_SPELLING_RATIO]) to be replaced, and a replacement
+ * that would only change a word's number (plural or singular) is never made.
  */
-class NameCorrector(names: Collection<String>) {
+class NameCorrector(names: Collection<String>, private val common: Set<String> = emptySet()) {
     private class Name(val words: List<String>, val key: String, val plain: String)
 
     private val names: Map<Int, List<Name>> = names
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .distinct()
-        .map { name ->
-            val words = name.split(' ').filter { it.isNotEmpty() }
-            Name(words, phoneticKey(words.joinToString("")), plain(words.joinToString(" ")))
-        }
+        .map { name -> name.split(' ').filter { it.isNotEmpty() } }
+        .filter { words -> !words.all { plain(it) in common } }
+        .map { words -> Name(words, phoneticKey(words.joinToString("")), plain(words.joinToString(" "))) }
         .groupBy { it.words.size }
 
     val isEmpty: Boolean get() = names.isEmpty()
@@ -71,11 +77,13 @@ class NameCorrector(names: Collection<String>) {
         if (n == 1 && joined.length < MIN_SINGLE_LENGTH) return null
         val heard = plain(run.joinToString(" "))
         val key = phoneticKey(joined)
+        val ordinary = run.all { plain(it) in common }
+        val maxRatio = if (ordinary) MAX_COMMON_SPELLING_RATIO else MAX_SPELLING_RATIO
         return candidates
-            .filter { it.plain != heard }
-            .filter { distance(it.key, key) <= (if (key.length >= LONG_KEY) 1 else 0) }
+            .filter { it.plain != heard && !onlyNumberDiffers(it.plain, heard) }
+            .filter { distance(it.key, key) <= (if (key.length >= LONG_KEY && !ordinary) 1 else 0) }
             .map { it to distance(it.plain, heard).toDouble() / maxOf(it.plain.length, heard.length) }
-            .filter { (_, ratio) -> ratio <= MAX_SPELLING_RATIO }
+            .filter { (_, ratio) -> ratio <= maxRatio }
             .minByOrNull { it.second }
             ?.first
     }
@@ -85,6 +93,9 @@ class NameCorrector(names: Collection<String>) {
         private const val MIN_SINGLE_LENGTH = 5
         private const val LONG_KEY = 5
         private const val MAX_SPELLING_RATIO = 0.4
+
+        /** A run of common words is replaced only when it is spelled almost like the name. */
+        private const val MAX_COMMON_SPELLING_RATIO = 0.15
         private val SENTENCE_BREAK = Regex("[.!?:;\\n()\\[\\]\"“”|•]+")
         private val WORD_BREAK = Regex("[\\s,/]+")
 
@@ -143,6 +154,25 @@ class NameCorrector(names: Collection<String>) {
         }
 
         private fun plain(text: String) = text.lowercase().filter { it.isLetterOrDigit() || it == ' ' }
+
+        /** [a] and [b] are the same words except for a plural or singular ending ("companies", "company"). */
+        internal fun onlyNumberDiffers(a: String, b: String): Boolean {
+            val wa = a.split(' ')
+            val wb = b.split(' ')
+            return wa.size == wb.size && wa != wb && wa.zip(wb).all { (x, y) -> singular(x) == singular(y) }
+        }
+
+        private fun singular(word: String): String = when {
+            word.length > 4 && word.endsWith("ies") -> word.dropLast(3) + "y"
+
+            word.length > 4 &&
+                (word.endsWith("ses") || word.endsWith("xes") || word.endsWith("ches") || word.endsWith("shes")) ->
+                word.dropLast(2)
+
+            word.length > 3 && word.endsWith("s") && !word.endsWith("ss") -> word.dropLast(1)
+
+            else -> word
+        }
 
         /**
          * A rough sound-alike key: letters only, common spellings of the same sound merged, vowels
