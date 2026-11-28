@@ -191,3 +191,21 @@ fun Phrase.splitAtQuietest(
     )
     return first to second
 }
+
+/**
+ * The part of this phrase between [fromMs] and [toMs] (clamped to the phrase), for recognizing a
+ * piece of it again; the voiced span is clamped the same way.
+ */
+fun Phrase.slice(fromMs: Long, toMs: Long, sampleRate: Int = LinearResampler.TARGET_SAMPLE_RATE): Phrase {
+    val start = fromMs.coerceIn(startMs, endMs)
+    val end = toMs.coerceIn(start, endMs)
+    val from = ((start - startMs) * sampleRate / 1000).toInt().coerceIn(0, samples.size)
+    val to = ((end - startMs) * sampleRate / 1000).toInt().coerceIn(from, samples.size)
+    return Phrase(
+        startMs = start,
+        endMs = end,
+        voicedStartMs = voicedStartMs.coerceIn(start, end),
+        voicedEndMs = voicedEndMs.coerceIn(start, end),
+        samples = samples.copyOfRange(from, to),
+    )
+}

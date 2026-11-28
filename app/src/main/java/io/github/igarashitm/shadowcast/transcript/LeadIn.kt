@@ -85,8 +85,22 @@ enum class OverlapMatch {
     UNCERTAIN,
 }
 
-/** The words of a lead-in recognition split into the [dropped] lead-in prefix and the [kept] rest. */
-data class Overlap(val dropped: List<String>, val kept: List<String>, val match: OverlapMatch)
+/**
+ * The words of a lead-in recognition split into the [dropped] lead-in prefix and the [kept] rest.
+ * [match] is how the text lined up and [textDropped] what the text alone would drop; [timed] is how
+ * many words the timing put in the lead-in, or null without enough partials ([LeadInTiming]).
+ */
+data class Overlap(
+    val dropped: List<String>,
+    val kept: List<String>,
+    val match: OverlapMatch,
+    val timed: Int? = null,
+    val textDropped: Int = dropped.size,
+) {
+    /** Text and timing found different lead-in words, which is worth a look in the debug log. */
+    val disagree: Boolean
+        get() = timed != null && (if (match == OverlapMatch.MATCHED) textDropped != timed else timed > 0)
+}
 
 /**
  * Removes the words at the start of a recognition that repeat the lead-in ([LeadIn]).
@@ -100,6 +114,11 @@ data class Overlap(val dropped: List<String>, val kept: List<String>, val match:
  * it, so a weak alignment keeps everything ([OverlapMatch.UNCERTAIN]): it takes [MIN_MATCHES]
  * matching words, or a single one that is both the first recognized and the last known word, and
  * at least half of the dropped words must match.
+ *
+ * Text alone misses lead-in words that were never recognized before (the previous piece lost
+ * them), and would credit them to the piece. So when the partial results tell how many words were
+ * heard during the lead-in ([LeadInTiming]), those are dropped too: the larger cut wins when the
+ * text matched, and the timing decides when it didn't.
  */
 object LeadInOverlap {
     const val MIN_MATCHES = 2
@@ -107,6 +126,15 @@ object LeadInOverlap {
     private const val MISMATCH = -1
     private const val GAP = -1
     private const val FUZZY_MIN_LENGTH = 4
+
+    /** Splits [recognized] by the text alignment against [known] and, when given, the [timed] count. */
+    fun strip(recognized: List<String>, known: List<String>, timed: Int?): Overlap {
+        val text = strip(recognized, known)
+        if (timed == null) return text
+        val byTiming = timed.coerceIn(0, recognized.size)
+        val drop = if (text.match == OverlapMatch.MATCHED) maxOf(text.dropped.size, byTiming) else byTiming
+        return Overlap(recognized.take(drop), recognized.drop(drop), text.match, byTiming, text.dropped.size)
+    }
 
     fun strip(recognized: List<String>, known: List<String>): Overlap {
         if (known.isEmpty()) return Overlap(emptyList(), recognized, OverlapMatch.NOTHING_KNOWN)
@@ -168,4 +196,44 @@ object LeadInOverlap {
             short.substring(i) == long.substring(i + 1)
         }
     }
+}
+
+/**
+ * When words were heard, from the partial results: each rise in the word count marks where its
+ * first new word starts ([WordTimingEstimator.checkpoints], corrected for the recognizer's lag).
+ * Both functions return null when the result had too few partials to tell.
+ */
+object LeadInTiming {
+    /**
+     * Less than the lag's ±0.5 s noise: a word counts as heard in the lead-in only when it started
+     * this long before the piece, so a piece's first word isn't dropped for arriving early.
+     */
+    const val MARGIN_MS = 300L
+
+    /** How many words started before [boundaryMs], the end of the lead-in. */
+    fun wordsBefore(
+        progress: List<RecognitionProgress>,
+        processingMs: Long,
+        audioStartMs: Long,
+        audioEndMs: Long,
+        boundaryMs: Long,
+        lagMs: Long,
+    ): Int? {
+        val checkpoints = WordTimingEstimator.checkpoints(progress, processingMs, audioStartMs, audioEndMs, lagMs)
+        if (checkpoints.isEmpty()) return null
+        return checkpoints.firstOrNull { it.ms > boundaryMs - MARGIN_MS }?.wordIndex ?: progress.maxOf { it.wordCount }
+    }
+
+    /**
+     * Where the words heard so far end, as far as timing can tell: the start of the last batch of
+     * words to appear. Cutting there is safe for a retry of the rest, because the words after it
+     * are known text and get stripped from the retry's lead-in again.
+     */
+    fun lastWordStart(
+        progress: List<RecognitionProgress>,
+        processingMs: Long,
+        audioStartMs: Long,
+        audioEndMs: Long,
+        lagMs: Long,
+    ): Long? = WordTimingEstimator.checkpoints(progress, processingMs, audioStartMs, audioEndMs, lagMs).lastOrNull()?.ms
 }

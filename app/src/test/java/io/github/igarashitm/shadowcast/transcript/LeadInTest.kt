@@ -2,6 +2,8 @@ package io.github.igarashitm.shadowcast.transcript
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LeadInTest {
@@ -142,5 +144,70 @@ class LeadInTest {
         assertEquals(tokens("two"), apart.tokens)
         assertArrayEquals(ShortArray(8_000) { 2 }, apart.samples)
         assertEquals(tokens("two"), fresh.tokens)
+    }
+
+    private fun progress(vararg points: Pair<Long, Int>) = points.map { (at, count) -> RecognitionProgress(at, count) }
+
+    @Test
+    fun timingDropsLeadInWordsTheTextNeverSaw() {
+        val overlap = LeadInOverlap.strip(
+            tokens("Play shop is easier. Valley of Apple devices"),
+            emptyList(),
+            timed = 4,
+        )
+
+        assertEquals(OverlapMatch.NOTHING_KNOWN, overlap.match)
+        assertEquals(tokens("Play shop is easier."), overlap.dropped)
+        assertEquals(tokens("Valley of Apple devices"), overlap.kept)
+        assertTrue(overlap.disagree)
+    }
+
+    @Test
+    fun withAMatchTheLargerCutWins() {
+        val recognized = tokens("and I love it. Like, I have to say this")
+        val known = tokens("Out of control, and I love it.")
+
+        val moreByTiming = LeadInOverlap.strip(recognized, known, timed = 5)
+        assertEquals(tokens("I have to say this"), moreByTiming.kept)
+        assertEquals(4, moreByTiming.textDropped)
+        assertTrue(moreByTiming.disagree)
+
+        val lessByTiming = LeadInOverlap.strip(recognized, known, timed = 2)
+        assertEquals(tokens("Like, I have to say this"), lessByTiming.kept)
+
+        val agreeing = LeadInOverlap.strip(recognized, known, timed = 4)
+        assertFalse(agreeing.disagree)
+    }
+
+    @Test
+    fun withoutTimingTheTextDecidesAsBefore() {
+        val overlap = LeadInOverlap.strip(
+            tokens("the show starts now"),
+            tokens("we talked to the guests"),
+            timed = null,
+        )
+
+        assertEquals(OverlapMatch.UNCERTAIN, overlap.match)
+        assertEquals(4, overlap.kept.size)
+        assertFalse(overlap.disagree)
+        assertFalse(LeadInOverlap.strip(tokens("the show"), tokens("x"), timed = 0).disagree)
+    }
+
+    @Test
+    fun wordsBeforeTheBoundaryCountWithAMargin() {
+        val points = progress(1_300L to 1, 2_300L to 3, 3_300L to 5, 4_300L to 7)
+
+        assertEquals(3, LeadInTiming.wordsBefore(points, 5_000, 0, 5_000, boundaryMs = 2_000, lagMs = 1_200))
+        assertEquals(1, LeadInTiming.wordsBefore(points, 5_000, 0, 5_000, boundaryMs = 1_200, lagMs = 1_200))
+        assertEquals(7, LeadInTiming.wordsBefore(points, 5_000, 0, 5_000, boundaryMs = 9_000, lagMs = 1_200))
+        assertEquals(null, LeadInTiming.wordsBefore(points.take(2), 5_000, 0, 5_000, 2_000, 1_200))
+    }
+
+    @Test
+    fun lastWordStartIsTheLastRise() {
+        val points = progress(1_300L to 1, 1_800L to 3, 2_400L to 5, 3_000L to 5)
+
+        assertEquals(1_200L, LeadInTiming.lastWordStart(points, 4_000, 0, 4_000, lagMs = 1_200))
+        assertEquals(null, LeadInTiming.lastWordStart(emptyList(), 4_000, 0, 4_000, 1_200))
     }
 }

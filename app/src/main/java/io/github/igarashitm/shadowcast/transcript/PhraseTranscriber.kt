@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.transcript
 
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.audio.Phrase
+import io.github.igarashitm.shadowcast.audio.slice
 import io.github.igarashitm.shadowcast.audio.splitAtQuietest
 import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
@@ -18,7 +19,7 @@ interface PhraseRecognizer {
 }
 
 /** What the recognizer returned for one phrase. */
-class RecognitionResult(
+data class RecognitionResult(
     val text: String,
     val error: String?,
     val responses: String,
@@ -35,11 +36,20 @@ class RecognitionResult(
      * [OnsetCalibrator]: their first kept word follows speech, so its delay isn't the onset lag.
      */
     val leadInMs: Long = 0,
+    /** Real audio sent after the phrase, because a retry cut the phrase short; [progress] spans it too. */
+    val tailMs: Long = 0,
 ) {
     val noSpeech: Boolean get() = error?.contains("NO_SPEECH") == true
 
     /** The model was busy or the recognizer broken by that; retrying with a new one helps. */
     val transient: Boolean get() = error?.let { it.contains("BUSY") || it.contains("INVALID_REQUEST") } == true
+
+    val wordCount: Int get() = WordTimingEstimator.tokenize(text).size
+
+    /** The audio [progress] spans for [phrase]: padding, lead-in and tail included. */
+    fun audioStartMs(phrase: Phrase): Long = phrase.startMs - padMs - leadInMs
+
+    fun audioEndMs(phrase: Phrase): Long = phrase.endMs + padMs + tailMs
 }
 
 /**
@@ -50,6 +60,12 @@ class RecognitionResult(
  * - text too sparse for the voiced span, when the Basic recognizer silently dropped most of a long
  *   phrase: recognize again in halves (see [SparseSplit]), each half first with a lead-in, since
  *   a half usually starts mid-sentence, which Basic handles worst;
+ * - a retried piece is recognized both with and without its lead-in, keeping the result with more
+ *   words (plain on a tie, its timing being more reliable);
+ * - a phrase that ended in NO_SPEECH after some words: the rest is recognized again with the words
+ *   heard as its lead-in ("remainder"); a phrase whose first word came well after its voiced start
+ *   ("head"): the start is recognized again with the audio before it. At most one of each per
+ *   phrase, and neither splits further, which bounds the cost;
  * - a busy model (e.g. a lookup running): wait, recreate the recognizer and try again;
  * - errors in a row: stop instead of saving an empty transcript as complete.
  *
@@ -83,7 +99,7 @@ class PhraseTranscriber(
     /** Recognizes [phrase] and returns its segments: usually one, more when it had to be split. */
     suspend fun transcribe(phrase: Phrase): List<TranscriptSegment> {
         val before = previous?.takeIf { it.endMs == phrase.startMs }
-        val parts = recognizeSplittingSparse(phrase, depth = 0, label = "", before)
+        val parts = recovered(recognizeSplittingSparse(phrase, depth = 0, label = "", before), before)
         previous = leadInAfter(before, phrase, parts.joinToString(" ") { it.second.text })
         return parts.map { (part, result) -> labelled(part, corrected(segment(part, result))) }
     }
@@ -161,12 +177,13 @@ class PhraseTranscriber(
         leadIn: LeadIn?,
         piece: Boolean,
     ): List<Pair<Phrase, RecognitionResult>> {
-        if (piece && leadIn != null) {
-            val led = recognizeLogged(phrase, label = "$label (lead-in)", padMs = 0, leadIn = leadIn)
-            if (led.text.isNotEmpty()) return listOf(phrase to led)
+        val result = if (piece && leadIn != null) {
+            val led =
+                recognizeLogged(phrase, label = "$label (lead-in)", padMs = 0, leadIn = leadIn, reason = "both-choice")
+            better(phrase, led, recognizeLogged(phrase, label = label, padMs = 0))
+        } else {
+            recognizeLogged(phrase, label = label, padMs = 0)
         }
-
-        val result = recognizeLogged(phrase, label = label, padMs = 0)
         if (result.text.isNotEmpty()) return listOf(phrase to result)
 
         if (!piece && leadIn != null && result.noSpeech) {
@@ -184,19 +201,136 @@ class PhraseTranscriber(
     }
 
     private suspend fun recognizeHalf(half: Phrase, label: String, before: LeadIn?): RecognitionResult {
-        if (before != null) {
-            val led = recognizeLogged(half, "$label (lead-in)", padMs = 0, leadIn = before)
-            if (led.text.isNotEmpty()) return led
-        }
-        return recognizeLogged(half, label, RETRY_PAD_MS)
+        val padded = recognizeLogged(half, label, RETRY_PAD_MS)
+        if (before == null) return padded
+        val led = recognizeLogged(half, "$label (lead-in)", padMs = 0, leadIn = before, reason = "both-choice")
+        return better(half, led, padded)
     }
 
-    /** Recognizes [phrase], with [leadIn] sent ahead of it when given and its words removed again. */
+    /** The result with more words after stripping, [plain] on a tie (its timing needs no lead-in). */
+    private fun better(phrase: Phrase, led: RecognitionResult, plain: RecognitionResult): RecognitionResult {
+        val useLed = led.wordCount > plain.wordCount
+        log.i(
+            "  both-choice ${phrase.startMs}-${phrase.endMs} ms: lead-in ${led.wordCount} words, " +
+                "plain ${plain.wordCount} words; using ${if (useLed) "lead-in" else "plain"}",
+        )
+        return if (useLed) led else plain
+    }
+
+    /**
+     * Recovers speech the recognizer dropped at the edges of [parts]: a missed head ([head]) and the
+     * rest after a NO_SPEECH that kept some words ([remainder]), each at most once per phrase.
+     * [before] is the audio right before the phrase; each part extends it for the next.
+     */
+    private suspend fun recovered(
+        parts: List<Pair<Phrase, RecognitionResult>>,
+        before: LeadIn?,
+    ): List<Pair<Phrase, RecognitionResult>> {
+        if (leadInMs <= 0) return parts
+        var context = before
+        var headTried = false
+        var remainderTried = false
+        val out = mutableListOf<Pair<Phrase, RecognitionResult>>()
+        for ((part, result) in parts) {
+            var pieces = listOf(part to result)
+            val headContext = context
+            if (!headTried && headContext != null && result.wordCount > 0) {
+                head(part, result, headContext)?.let { (found, attempted) ->
+                    headTried = attempted
+                    pieces = found ?: pieces
+                }
+            }
+            if (!remainderTried && result.salvaged) {
+                val (last, lastResult) = pieces.last()
+                val contextBeforeLast = pieces.dropLast(1).fold(context) { c, (p, r) -> leadInAfter(c, p, r.text) }
+                remainder(last, lastResult, contextBeforeLast)?.let { (found, attempted) ->
+                    remainderTried = attempted
+                    if (found != null) pieces = pieces.dropLast(1) + found
+                }
+            }
+            out += pieces
+            context = pieces.fold(context) { c, (p, r) -> leadInAfter(c, p, r.text) }
+        }
+        return out
+    }
+
+    /**
+     * When the first word of [result] came well after [part]'s voiced start, Basic probably missed
+     * the start: recognizes [part] up to that word again, with [context] as its lead-in. Returns the
+     * head and the rest as two pieces, or null pieces when nothing was found; null when not tried.
+     */
+    private suspend fun head(
+        part: Phrase,
+        result: RecognitionResult,
+        context: LeadIn,
+    ): Pair<List<Pair<Phrase, RecognitionResult>>?, Boolean>? {
+        val firstMs = firstWordAnchor(part, result) ?: return null
+        if (firstMs - part.voicedStartMs < MIN_RECOVERY_MS) return null
+        val head = part.slice(part.startMs, firstMs)
+        val found = recognizeLogged(head, " (head)", padMs = 0, leadIn = context, reason = "head")
+        if (found.text.isEmpty()) return null to true
+        val rest = part.slice(firstMs, part.endMs)
+        val restResult = result.copy(leadInMs = result.leadInMs + (firstMs - part.startMs))
+        return listOf(head to found, rest to restResult) to true
+    }
+
+    /** Where [result]'s first word was anchored after a gap, if it was ([WordTimingEstimator.estimate]). */
+    private fun firstWordAnchor(part: Phrase, result: RecognitionResult): Long? {
+        val checkpoints = WordTimingEstimator.checkpoints(
+            result.progress,
+            result.processingMs,
+            result.audioStartMs(part),
+            result.audioEndMs(part),
+            onsets.lagMs,
+        )
+        return WordTimingEstimator.estimate(
+            result.text,
+            part.startMs,
+            part.voicedStartMs,
+            part.voicedEndMs,
+            checkpoints,
+        )
+            .anchors.firstOrNull { it.wordIndex == 0 }?.ms
+    }
+
+    /**
+     * After NO_SPEECH kept some words, recognizes the rest of [part] from where they end, with the
+     * audio up to there as the lead-in: its words are known exactly, so stripping them is reliable.
+     * Returns the kept words and the recovered rest as two pieces, or null pieces when nothing was
+     * found; null when there was no voiced rest worth trying.
+     */
+    private suspend fun remainder(
+        part: Phrase,
+        result: RecognitionResult,
+        context: LeadIn?,
+    ): Pair<List<Pair<Phrase, RecognitionResult>>?, Boolean>? {
+        val cutMs = LeadInTiming.lastWordStart(
+            result.progress,
+            result.processingMs,
+            result.audioStartMs(part),
+            result.audioEndMs(part),
+            onsets.lagMs,
+        )?.coerceIn(part.startMs, part.endMs) ?: return null
+        if (part.voicedEndMs - maxOf(cutMs, part.voicedStartMs) < MIN_RECOVERY_MS) return null
+        val kept = part.slice(part.startMs, cutMs)
+        val rest = part.slice(cutMs, part.endMs)
+        val leadIn = leadInAfter(context, kept, result.text) ?: return null
+        val found = recognizeLogged(rest, " (remainder)", padMs = 0, leadIn = leadIn, reason = "remainder")
+        if (found.text.isEmpty()) return null to true
+        val keptResult = result.copy(tailMs = result.tailMs + (part.endMs - cutMs))
+        return listOf(kept to keptResult, rest to found) to true
+    }
+
+    /**
+     * Recognizes [phrase], with [leadIn] sent ahead of it when given and its words removed again;
+     * [reason] tags the lead-in log line (both-choice, remainder, head).
+     */
     private suspend fun recognizeLogged(
         phrase: Phrase,
         label: String,
         padMs: Long,
         leadIn: LeadIn? = null,
+        reason: String? = null,
     ): RecognitionResult {
         val sent = leadIn?.let {
             Phrase(
@@ -243,16 +377,33 @@ class PhraseTranscriber(
                 }
             }
         }
-        return if (leadIn == null) result else withoutLeadIn(phrase, result, leadIn)
+        return if (leadIn == null) result else withoutLeadIn(phrase, result, leadIn, reason)
     }
 
-    /** Drops the words [result] recognized for [leadIn], logging what was dropped and kept. */
-    private fun withoutLeadIn(phrase: Phrase, result: RecognitionResult, leadIn: LeadIn): RecognitionResult {
-        val overlap = LeadInOverlap.strip(WordTimingEstimator.tokenize(result.text), leadIn.tokens)
+    /**
+     * Drops the words [result] recognized for [leadIn], by text and by timing ([LeadInOverlap]),
+     * logging what was dropped and kept.
+     */
+    private fun withoutLeadIn(
+        phrase: Phrase,
+        result: RecognitionResult,
+        leadIn: LeadIn,
+        reason: String?,
+    ): RecognitionResult {
+        val timed = LeadInTiming.wordsBefore(
+            result.progress,
+            result.processingMs,
+            phrase.startMs - result.padMs - leadIn.durationMs,
+            phrase.endMs + result.padMs,
+            phrase.startMs,
+            onsets.lagMs,
+        )
+        val overlap = LeadInOverlap.strip(WordTimingEstimator.tokenize(result.text), leadIn.tokens, timed)
         if (result.error == null) {
             val known = leadIn.tokens.joinToString(" ")
             log.i(
-                "  lead-in ${leadIn.durationMs} ms before ${phrase.startMs} ms: raw \"${result.text}\", " +
+                "  lead-in ${leadIn.durationMs} ms before ${phrase.startMs} ms" +
+                    (reason?.let { " ($it)" } ?: "") + ": raw \"${result.text}\", " +
                     "stripped ${overlap.dropped.size} words \"${overlap.dropped.joinToString(" ")}\", " +
                     "kept ${overlap.kept.size} words \"${overlap.kept.joinToString(" ")}\"" +
                     when (overlap.match) {
@@ -260,7 +411,9 @@ class PhraseTranscriber(
                         OverlapMatch.NOTHING_KNOWN -> " (no known words before it)"
                         OverlapMatch.NOT_FOUND -> " (no overlap with \"$known\", kept all)"
                         OverlapMatch.UNCERTAIN -> " (uncertain overlap with \"$known\", kept all)"
-                    },
+                    } +
+                    (overlap.timed?.let { " [timing: $it words in the lead-in]" } ?: " [no timing]") +
+                    if (overlap.disagree) " (text and timing disagree: text ${overlap.textDropped})" else "",
             )
         }
         return RecognitionResult(
@@ -272,6 +425,7 @@ class PhraseTranscriber(
             padMs = result.padMs,
             salvaged = result.salvaged,
             leadInMs = leadIn.durationMs,
+            tailMs = result.tailMs,
         )
     }
 
@@ -291,8 +445,8 @@ class PhraseTranscriber(
     }
 
     private fun estimateWords(phrase: Phrase, result: RecognitionResult): List<Pair<String, Long>> {
-        val audioStartMs = phrase.startMs - result.padMs - result.leadInMs
-        val audioEndMs = phrase.endMs + result.padMs
+        val audioStartMs = result.audioStartMs(phrase)
+        val audioEndMs = result.audioEndMs(phrase)
         val lagMs = onsets.lagMs
         val checkpoints = WordTimingEstimator.checkpoints(
             result.progress,
@@ -332,6 +486,9 @@ class PhraseTranscriber(
 
         /** Audio sent ahead of a piece in a lead-in retry. */
         const val LEAD_IN_MS = 3_000L
+
+        /** Voiced audio a head or remainder retry needs to be worth a recognition. */
+        const val MIN_RECOVERY_MS = 1_000L
 
         /** Known words kept per this much lead-in: a fast speaker's rate, so the lead-in's words all fit. */
         private const val MS_PER_KNOWN_TOKEN = 200L

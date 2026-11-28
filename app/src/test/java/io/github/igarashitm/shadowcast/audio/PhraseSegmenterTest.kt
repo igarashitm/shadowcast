@@ -89,4 +89,23 @@ class PhraseSegmenterTest {
     fun shortPhraseIsNotSplit() {
         assertEquals(null, Phrase(0, 2_000, 0, 2_000, tone(2_000)).splitAtQuietest())
     }
+
+    @Test
+    fun sliceKeepsTheSamplesAndClampsTheVoicedSpan() {
+        val phrase = Phrase(1_000, 3_000, 1_200, 2_800, ShortArray(32_000) { (it / 16).toShort() })
+        val middle = phrase.slice(1_500, 2_000)
+
+        assertEquals(1_500L, middle.startMs)
+        assertEquals(2_000L, middle.endMs)
+        assertEquals(1_500L, middle.voicedStartMs)
+        assertEquals(2_000L, middle.voicedEndMs)
+        assertEquals(8_000, middle.samples.size)
+        assertEquals(500.toShort(), middle.samples.first())
+
+        val clamped = phrase.slice(0, 9_000)
+        assertEquals(1_000L, clamped.startMs)
+        assertEquals(3_000L, clamped.endMs)
+        assertEquals(1_200L, clamped.voicedStartMs)
+        assertEquals(32_000, clamped.samples.size)
+    }
 }
