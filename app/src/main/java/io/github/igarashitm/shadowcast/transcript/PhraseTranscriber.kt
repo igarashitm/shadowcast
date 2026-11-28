@@ -152,7 +152,7 @@ class PhraseTranscriber(
             "Phrase #$phrases$label ${phrase.startMs}-${phrase.endMs} ms " +
                 "(voiced ${phrase.voicedStartMs}-${phrase.voicedEndMs}), " +
                 "recognized in $elapsed ms for ${phrase.endMs - phrase.startMs} ms audio: " +
-                (result.error?.let { "ERROR $it" } ?: "\"${result.text.take(80)}\"") +
+                (result.error?.let { "ERROR $it" } ?: "\"${result.text}\"") +
                 (if (result.salvaged) " (kept partial text after NO_SPEECH)" else "") +
                 " [responses: ${result.responses}]",
         )
