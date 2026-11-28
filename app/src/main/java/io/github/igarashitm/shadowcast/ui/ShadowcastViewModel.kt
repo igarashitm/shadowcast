@@ -32,6 +32,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupUpdate
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
+import io.github.igarashitm.shadowcast.transcript.NameCorrector
 import io.github.igarashitm.shadowcast.transcript.PhraseNavigation
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.Transcriber
@@ -536,6 +537,20 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Proper nouns from the episode's and its podcast's metadata (see [NameCorrector]). */
+    private suspend fun namesFor(episode: Episode): List<String> {
+        val podcast = episode.podcastId?.let { getApplication<Application>().container.database.podcasts().get(it) }
+        return NameCorrector.namesIn(
+            listOfNotNull(
+                podcast?.title,
+                podcast?.author,
+                episode.title,
+                FeedText.plain(episode.description),
+                FeedText.plain(podcast?.description),
+            ),
+        )
+    }
+
     private val hasMicPermission: Boolean
         get() = getApplication<Application>()
             .checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -589,7 +604,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val resume = resumeAfter(segments)
         DebugLog.i("Transcription", "Transcribing \"${episode.title}\" ahead from ${resume.fromMs} ms")
         try {
-            transcriber.transcribe(audio, resume).collect { persist(episode.id, it) }
+            transcriber.transcribe(audio, resume, namesFor(episode)).collect { persist(episode.id, it) }
             DebugLog.i("Transcription", "Transcribed \"${episode.title}\" ahead of playback")
         } catch (e: CancellationException) {
             DebugLog.i("Transcription", "Paused transcribing \"${episode.title}\" ahead")
@@ -630,7 +645,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             var totalMs = episode.durationMs
             var engine = ""
             try {
-                transcriber.transcribe(audio, resume).collect { update ->
+                transcriber.transcribe(audio, resume, namesFor(episode)).collect { update ->
                     persist(episode.id, update)
                     when (update) {
                         TranscriptionUpdate.DownloadingModel ->

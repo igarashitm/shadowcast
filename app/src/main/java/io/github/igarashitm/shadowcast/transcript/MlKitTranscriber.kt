@@ -46,7 +46,7 @@ class MlKitTranscriber(
     private val useGeminiNano: () -> Boolean = { true },
 ) : Transcriber {
 
-    override fun transcribe(audio: Uri, resume: ResumePoint): Flow<TranscriptionUpdate> = flow {
+    override fun transcribe(audio: Uri, resume: ResumePoint, names: List<String>): Flow<TranscriptionUpdate> = flow {
         DebugLog.i(TAG, "Transcribe $audio from ${resume.fromMs} ms (segment ${resume.nextSegmentIndex})")
         val (client, mode) = openRecognizer()
         val recognizer = Recognizer(client, mode)
@@ -57,7 +57,9 @@ class MlKitTranscriber(
             emit(TranscriptionUpdate.Started(durationMs, engine = "ML Kit ${mode.label}"))
 
             val segmenter = PhraseSegmenter(startMs = resume.fromMs)
-            val phrases = PhraseTranscriber(recognizer, gate, resume, Logger.debugLog(TAG))
+            val corrector = NameCorrector(names).takeIf { !it.isEmpty }
+            if (corrector != null) DebugLog.i(TAG, "Watching for ${names.size} names from the episode's metadata")
+            val phrases = PhraseTranscriber(recognizer, gate, resume, Logger.debugLog(TAG), corrector = corrector)
             AudioDecoder.decode(context, audio, resume.fromMs).collect { pcm ->
                 for (phrase in segmenter.feed(pcm)) emitPhrase(phrases, phrase)
             }

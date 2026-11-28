@@ -12,7 +12,12 @@ import kotlinx.coroutines.flow.Flow
  * Failures are thrown from the flow.
  */
 interface Transcriber {
-    fun transcribe(audio: Uri, resume: ResumePoint = ResumePoint.START): Flow<TranscriptionUpdate>
+    /** [names] are proper nouns from the episode's metadata, used to fix misrecognized names. */
+    fun transcribe(
+        audio: Uri,
+        resume: ResumePoint = ResumePoint.START,
+        names: List<String> = emptyList(),
+    ): Flow<TranscriptionUpdate>
 }
 
 /** Where to continue an interrupted transcription, so indices keep counting up. */

@@ -52,6 +52,7 @@ class PhraseTranscriber(
     resume: ResumePoint,
     private val log: Logger,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val corrector: NameCorrector? = null,
 ) {
     private var segments = resume.nextSegmentIndex
     private var words = resume.nextWordIndex
@@ -66,7 +67,15 @@ class PhraseTranscriber(
 
     /** Recognizes [phrase] and returns its segments: usually one, more when it had to be split. */
     suspend fun transcribe(phrase: Phrase): List<TranscriptSegment> =
-        recognizeSplittingSparse(phrase, depth = 0, label = "").map { (part, result) -> segment(part, result) }
+        recognizeSplittingSparse(phrase, depth = 0, label = "").map { (part, result) ->
+            corrected(segment(part, result))
+        }
+
+    private fun corrected(segment: TranscriptSegment): TranscriptSegment {
+        val (fixed, changes) = corrector?.correct(segment) ?: return segment
+        for (change in changes) log.i("  name: \"${change.from}\" → \"${change.to}\" (from the episode's metadata)")
+        return fixed
+    }
 
     private suspend fun recognizeSplittingSparse(
         phrase: Phrase,
