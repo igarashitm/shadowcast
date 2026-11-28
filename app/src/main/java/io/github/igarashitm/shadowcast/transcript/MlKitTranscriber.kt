@@ -151,7 +151,7 @@ class MlKitTranscriber(
         phrase: Phrase,
         counters: Counters,
     ) {
-        for ((part, result) in recognizeWithRetry(session, phrase, counters)) {
+        for ((part, result) in recognizeSplittingSparse(session, phrase, counters, depth = 0, label = "")) {
             emitSegment(part, result, counters)
         }
         // Report progress for every phrase, including empty or failed ones, so problems are visible.
@@ -164,6 +164,34 @@ class MlKitTranscriber(
     }
 
     /**
+     * Recognizes [phrase] and, when the text is too sparse for its voiced span, again in halves:
+     * the Basic recognizer can silently drop most of a long phrase (see [SparseSplit]).
+     */
+    private suspend fun recognizeSplittingSparse(
+        session: Session,
+        phrase: Phrase,
+        counters: Counters,
+        depth: Int,
+        label: String,
+    ): List<Pair<Phrase, RecognitionResult>> {
+        val whole = recognizeWithRetry(session, phrase, counters, label)
+        val single = whole.singleOrNull()?.second ?: return whole
+        if (!SparseSplit.shouldSplit(single.text, phrase.voicedStartMs, phrase.voicedEndMs, depth)) return whole
+        val halves = phrase.splitAtQuietest() ?: return whole
+        val parts = recognizeSplittingSparse(session, halves.first, counters, depth + 1, "$label (sparse 1/2)") +
+            recognizeSplittingSparse(session, halves.second, counters, depth + 1, "$label (sparse 2/2)")
+        val wholeWords = WordTimingEstimator.tokenize(single.text).size
+        val partWords = parts.sumOf { WordTimingEstimator.tokenize(it.second.text).size }
+        val useParts = SparseSplit.preferParts(single.text, parts.map { it.second.text })
+        DebugLog.i(
+            TAG,
+            "  sparse split ${phrase.startMs}-${phrase.endMs} ms: whole $wholeWords words, halves $partWords words; " +
+                "using ${if (useParts) "halves" else "whole"}",
+        )
+        return if (useParts) parts else whole
+    }
+
+    /**
      * The Basic recognizer sometimes reports NO_SPEECH_DETECTED for phrases that clearly contain speech.
      * Retry with silence around the audio (recognizers often need a moment of silence to start
      * listening), then as two padded halves.
@@ -172,17 +200,18 @@ class MlKitTranscriber(
         session: Session,
         phrase: Phrase,
         counters: Counters,
+        label: String,
     ): List<Pair<Phrase, RecognitionResult>> {
-        val result = recognizeLogged(session, phrase, counters, label = "", padMs = 0)
+        val result = recognizeLogged(session, phrase, counters, label = label, padMs = 0)
         if (result.text.isNotEmpty()) return listOf(phrase to result)
 
-        val padded = recognizeLogged(session, phrase, counters, label = " (retry, padded)", padMs = RETRY_PAD_MS)
+        val padded = recognizeLogged(session, phrase, counters, label = "$label (retry, padded)", padMs = RETRY_PAD_MS)
         if (padded.text.isNotEmpty()) return listOf(phrase to padded)
 
         val halves = phrase.splitAtQuietest() ?: return listOf(phrase to padded)
         return listOf(
-            halves.first to recognizeLogged(session, halves.first, counters, " (retry 1/2)", RETRY_PAD_MS),
-            halves.second to recognizeLogged(session, halves.second, counters, " (retry 2/2)", RETRY_PAD_MS),
+            halves.first to recognizeLogged(session, halves.first, counters, "$label (retry 1/2)", RETRY_PAD_MS),
+            halves.second to recognizeLogged(session, halves.second, counters, "$label (retry 2/2)", RETRY_PAD_MS),
         )
     }
 

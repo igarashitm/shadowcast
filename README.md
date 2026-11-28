@@ -32,7 +32,7 @@ ML Kit only gives per-word timestamps in streaming mode, which has to be fed at 
 4. Estimate word start times within the phrase by word length (`transcript/WordTimingEstimator`). Errors stay within the phrase, typically a few hundred ms at most.
 5. Catch music the voice detector counts as speech (an intro, a jingle, an intermission bed): ML Kit's partial results show roughly when each word was heard. A word that shows up well after where the length-based estimate puts it (corrected for ML Kit's learned latency, `transcript/OnsetCalibrator`) starts there instead, and the words before it keep only the time a slow speaker would need, so the highlight waits through the music instead of running ahead.
 
-When ML Kit reports "no speech" for a phrase, Shadowcast keeps any partial text it had already produced, then retries with silence padding, then as two halves; anything still unrecognized shows as a "no speech recognized" row.
+When ML Kit reports "no speech" for a phrase, Shadowcast keeps any partial text it had already produced, then retries with silence padding, then as two halves; anything still unrecognized shows as a "no speech recognized" row. When a long phrase comes back with far fewer words than its speech could hold (the recognizer sometimes keeps only the last sentence), it is recognized again in halves, down to quarters, and the halves are used if they recover more words.
 
 ## Privacy and network access
 
