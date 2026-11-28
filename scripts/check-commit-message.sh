@@ -30,9 +30,12 @@ check_subject() {
 
 if [[ "${1:-}" == "--range" ]]; then
   status=0
-  while read -r sha subject; do
+  # Dependency bots (Renovate, Dependabot) write their own Conventional Commits subjects,
+  # which can exceed the length limit with long package names.
+  while IFS=$'\t' read -r sha author subject; do
+    [[ "$author" == *"[bot]" ]] && continue
     check_subject "$subject" "${sha:0:7}" || status=1
-  done < <(git log --format='%H %s' --no-merges "$2")
+  done < <(git log --format=$'%H\t%an\t%s' --no-merges "$2")
   exit $status
 fi
 

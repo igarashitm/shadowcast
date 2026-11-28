@@ -28,6 +28,9 @@ ML Kit only gives per-word timestamps in streaming mode, which has to be fed at 
 2. Cut it into phrases at pauses with an energy-based voice detector (`audio/PhraseSegmenter`). Each phrase's start time is measured from the audio, so it is exact.
 3. Recognize each phrase in one-shot mode (`transcript/MlKitTranscriber`).
 4. Estimate word start times within the phrase by word length (`transcript/WordTimingEstimator`). Errors stay within the phrase, typically a few hundred ms at most.
+5. Catch music or jingles at the start of a phrase, which the voice detector counts as speech: if the first word shows up in ML Kit's partial results well after the detected start (corrected for ML Kit's learned latency), words start there instead (`transcript/OnsetCalibrator`).
+
+When ML Kit reports "no speech" for a phrase, Shadowcast keeps any partial text it had already produced, then retries with silence padding, then as two halves; anything still unrecognized shows as a "no speech recognized" row.
 
 ## Building
 
@@ -42,6 +45,13 @@ Requirements: JDK 17 and the Android SDK (Android Studio installs both). Minimum
 Or open the folder in [Android Studio](https://developer.android.com/studio) and press Run.
 
 Every push to `main` is built by GitHub Actions. The debug APK is attached to each run under **Actions → Build → Artifacts**, so you can sideload it without building locally.
+
+## Measuring accuracy
+
+`scripts/test-podcast/` generates a synthetic two-person podcast (piper TTS plus procedurally
+generated music) with known sentence timings. CI checks the phrase segmenter against it, and in
+debug builds *Debug → Open test podcast* followed by *Timing report* measures, per sentence, how
+far the first highlighted word is from where speech really starts.
 
 ## Contributing
 
