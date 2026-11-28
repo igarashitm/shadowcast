@@ -28,6 +28,8 @@ data class PodcastEntity(
     @ColumnInfo(defaultValue = "NULL") val lastRefreshError: String? = null,
     @ColumnInfo(defaultValue = "1") val autoDownload: Boolean = true,
     @ColumnInfo(defaultValue = "3") val keepLatest: Int = 3,
+    /** The feed's iTunes categories, comma-separated. */
+    @ColumnInfo(defaultValue = "NULL") val categories: String? = null,
 )
 
 /**
@@ -87,6 +89,8 @@ data class EpisodeEntity(
     /** The publisher's transcript chosen from the feed (see `PublisherTranscript.choose`), if any. */
     @ColumnInfo(defaultValue = "NULL") val transcriptUrl: String? = null,
     @ColumnInfo(defaultValue = "NULL") val transcriptType: String? = null,
+    /** A Podcasting 2.0 chapters file, shown on the episode page. */
+    @ColumnInfo(defaultValue = "NULL") val chaptersUrl: String? = null,
 )
 
 enum class DownloadState { Queued, Downloading, Failed }

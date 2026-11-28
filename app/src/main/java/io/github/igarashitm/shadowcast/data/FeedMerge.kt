@@ -46,6 +46,7 @@ object FeedMerge {
             lastModified = validators.lastModified,
             lastRefreshedAt = now,
             lastRefreshError = null,
+            categories = feed.categories.joinToString(", ").ifEmpty { null },
         )
     }
 
@@ -100,6 +101,7 @@ object FeedMerge {
             durationMs = measured ?: item.durationMs ?: base.durationMs,
             transcriptUrl = transcript?.url,
             transcriptType = transcript?.type,
+            chaptersUrl = item.chaptersUrl,
         )
     }
 

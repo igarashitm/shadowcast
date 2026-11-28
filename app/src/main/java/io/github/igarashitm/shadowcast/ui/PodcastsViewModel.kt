@@ -9,6 +9,7 @@ import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.db.PodcastEntity
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.feed.Chapter
 import io.github.igarashitm.shadowcast.feed.FeedException
 import io.github.igarashitm.shadowcast.feed.OpmlParser
 import kotlinx.coroutines.CancellationException
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -54,12 +56,19 @@ data class PodcastDetail(
     val offerMarkOlderPlayed: Boolean = false,
 )
 
+sealed interface ChaptersState {
+    data object Loading : ChaptersState
+    data class Loaded(val chapters: List<Chapter>) : ChaptersState
+    data object Failed : ChaptersState
+}
+
 /** Subscriptions: the podcast list, adding a feed, and each podcast's episodes. */
 class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val repository = app.container.podcasts
     private val episodeStore = app.container.episodes
     private val downloads = app.container.downloads
     private val sync = app.container.sync
+    private val chapters = app.container.chapters
 
     /** The Up Next queue, in play order. */
     val queue: StateFlow<List<Episode>> =
@@ -83,6 +92,11 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The podcast whose page is showing, if any. Kept here so it survives rotation. */
     val openPodcast: StateFlow<Long?> = _openPodcast.asStateFlow()
+
+    private val _openEpisode = MutableStateFlow<String?>(null)
+
+    /** The episode whose page is showing on top of its podcast, if any. */
+    val openEpisode: StateFlow<String?> = _openEpisode.asStateFlow()
 
     private val refreshing = MutableStateFlow<Set<Long>>(emptySet())
     private val messages = MutableStateFlow<Map<Long, String>>(emptyMap())
@@ -126,7 +140,30 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closePodcast() {
+        _openEpisode.value = null
         _openPodcast.value = null
+    }
+
+    fun openEpisodePage(episode: Episode) {
+        _openEpisode.value = episode.id
+    }
+
+    fun closeEpisodePage() {
+        _openEpisode.value = null
+    }
+
+    /** Loads an episode's chapters file once per call; failures only hide the chapter list. */
+    fun chapters(url: String): Flow<ChaptersState> = flow {
+        emit(ChaptersState.Loading)
+        val state = try {
+            ChaptersState.Loaded(chapters.load(url))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugLog.w("Podcasts", "Chapters $url failed", e)
+            ChaptersState.Failed
+        }
+        emit(state)
     }
 
     fun detail(podcastId: Long): Flow<PodcastDetail> = combine(

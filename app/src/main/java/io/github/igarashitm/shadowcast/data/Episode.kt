@@ -38,4 +38,5 @@ data class Episode(
     /** A timed transcript the publisher links from the feed, used instead of transcribing on device. */
     val transcriptUrl: String? = null,
     val transcriptType: String? = null,
+    val chaptersUrl: String? = null,
 )

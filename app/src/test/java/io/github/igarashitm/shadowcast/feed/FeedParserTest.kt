@@ -24,6 +24,7 @@ class FeedParserTest {
         assertEquals("https://example.com/shadow-practice", feed.link)
         assertEquals("https://example.com/art.jpg", feed.artworkUrl)
         assertEquals(3, feed.episodes.size)
+        assertEquals(listOf("Education", "Language Learning"), feed.categories)
     }
 
     @Test
@@ -31,7 +32,8 @@ class FeedParserTest {
         val episode = parse("rss-podcast.xml").episodes[0]
         assertEquals("sp-0042", episode.guid)
         assertEquals("Idioms at work", episode.title)
-        assertEquals("Short notes", episode.description)
+        assertEquals("<p>Long <i>notes</i></p>", episode.description)
+        assertEquals("https://example.com/ep42-chapters.json", episode.chaptersUrl)
         assertEquals(millis("2026-11-25T06:00:00Z"), episode.publishedAt)
         assertEquals(3_723_000L, episode.durationMs)
         assertEquals(Enclosure("https://cdn.example.com/ep42.mp3", "audio/mpeg", 12_345_678L), episode.enclosure)

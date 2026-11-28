@@ -26,7 +26,7 @@ class Explainer(
     private val clock: () -> Long = System::currentTimeMillis,
     private val enabled: () -> Boolean = { true },
 ) {
-    fun explain(expression: String, context: String): Flow<ExplainUpdate> = flow {
+    fun explain(expression: String, context: String, about: String? = null): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
         if (!enabled()) {
             emit(ExplainUpdate.Unavailable("Word lookup uses Gemini Nano, which is turned off in Settings."))
@@ -49,7 +49,7 @@ class Explainer(
             }
         }
 
-        val prompt = LookupPrompt.build(expression, context)
+        val prompt = LookupPrompt.build(expression, context, about)
         val started = clock()
         for (attempt in 1..MAX_ATTEMPTS) {
             val text = StringBuilder()

@@ -14,6 +14,7 @@ import io.github.igarashitm.shadowcast.data.RefreshWorker
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
+import io.github.igarashitm.shadowcast.feed.Chapters
 import io.github.igarashitm.shadowcast.feed.FeedFetcher
 import io.github.igarashitm.shadowcast.net.Http
 import io.github.igarashitm.shadowcast.playback.NowPlaying
@@ -45,6 +46,7 @@ class AppContainer(app: Application) {
     val podcasts: PodcastRepository by lazy { PodcastRepository(database, FeedFetcher(http), episodes, downloads) }
     val settings: AppSettings by lazy { AppSettings(app) }
     val publisherTranscripts: PublisherTranscripts by lazy { PublisherTranscripts(http) }
+    val chapters: Chapters by lazy { Chapters(http) }
     val sync: LibrarySync by lazy { LibrarySync(database, podcasts, downloads, settings) }
 }
 

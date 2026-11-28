@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Screens: the library (podcasts, Up Next, recent episodes), a podcast's page, the full player, and
@@ -33,6 +34,7 @@ fun ShadowcastApp(
     val addPodcast by podcastsVm.add.collectAsStateWithLifecycle()
     val import by podcastsVm.import.collectAsStateWithLifecycle()
     val openPodcast by podcastsVm.openPodcast.collectAsStateWithLifecycle()
+    val openEpisodePage by podcastsVm.openEpisode.collectAsStateWithLifecycle()
     val refreshingPodcasts by podcastsVm.refreshingAll.collectAsStateWithLifecycle()
     val settings by settingsVm.settings.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -93,6 +95,28 @@ fun ShadowcastApp(
                         .collectAsStateWithLifecycle(
                             PodcastDetail(null, emptyList(), refreshing = false, message = null),
                         )
+                    val episodePage = openEpisodePage?.let { id -> detail.episodes.firstOrNull { it.id == id } }
+                    if (episodePage != null) {
+                        val chaptersUrl = episodePage.chaptersUrl
+                        val chapters by remember(chaptersUrl) {
+                            chaptersUrl?.let { podcastsVm.chapters(it) } ?: flowOf(null)
+                        }.collectAsStateWithLifecycle(null)
+                        BackHandler { podcastsVm.closeEpisodePage() }
+                        EpisodeScreen(
+                            episode = episodePage,
+                            podcastTitle = detail.podcast?.title.orEmpty(),
+                            chapters = chapters,
+                            onBack = podcastsVm::closeEpisodePage,
+                            onPlay = { vm.openEpisode(episodePage) },
+                            onPlayFrom = { ms -> vm.playEpisodeFrom(episodePage, ms) },
+                            onDownload = { podcastsVm.download(episodePage) },
+                            onCancelDownload = { podcastsVm.cancelDownload(episodePage) },
+                            onSetQueued = { queued ->
+                                if (queued) podcastsVm.enqueue(episodePage) else podcastsVm.dequeue(episodePage)
+                            },
+                        )
+                        return@Box
+                    }
                     BackHandler { podcastsVm.closePodcast() }
                     PodcastScreen(
                         detail = detail,
@@ -100,6 +124,7 @@ fun ShadowcastApp(
                         onRefresh = { podcastsVm.refresh(podcastId) },
                         onUnsubscribe = { podcastsVm.unsubscribe(podcastId) },
                         onOpenEpisode = vm::openEpisode,
+                        onShowEpisode = podcastsVm::openEpisodePage,
                         onSetPlayed = podcastsVm::setPlayed,
                         onDownload = podcastsVm::download,
                         onCancelDownload = podcastsVm::cancelDownload,

@@ -23,6 +23,7 @@ import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.data.TranscribeAhead
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.feed.FeedText
 import io.github.igarashitm.shadowcast.lookup.ExplainUpdate
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
@@ -690,7 +691,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         lookupJob = viewModelScope.launch {
             var lastText = ""
             try {
-                explainer.explain(expression, context).collect { update ->
+                val about = s.episode?.let { e ->
+                    listOf(e.title, FeedText.plain(e.description).take(ABOUT_CHARS)).filter { it.isNotBlank() }
+                        .joinToString(": ")
+                }
+                explainer.explain(expression, context, about).collect { update ->
                     val status = when (update) {
                         ExplainUpdate.DownloadingModel -> LookupStatus.DownloadingModel
                         is ExplainUpdate.Text -> LookupStatus.Answer(update.text.also { lastText = it }, done = false)
@@ -715,6 +720,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
+        }
+    }
+
+    /** Opens [episode] and plays it from [positionMs], e.g. from a chapter on the episode page. */
+    fun playEpisodeFrom(episode: Episode, positionMs: Long) {
+        if (episode.uri == null) return
+        viewModelScope.launch {
+            val opened = store.markOpened(episode.id) ?: return@launch
+            open(opened, autoPlay = false)
+            playFrom(positionMs)
         }
     }
 
@@ -815,6 +830,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val MAX_SELECTION_WORDS = 12
+        const val ABOUT_CHARS = 300
         val TRIM_CHARS = charArrayOf('.', ',', '!', '?', ';', ':', '"', '“', '”', '(', ')')
     }
 }

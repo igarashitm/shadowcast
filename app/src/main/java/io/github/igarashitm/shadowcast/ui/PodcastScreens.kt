@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +52,7 @@ import io.github.igarashitm.shadowcast.data.db.DownloadState
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.data.progress
 import io.github.igarashitm.shadowcast.feed.FeedText
+import io.github.igarashitm.shadowcast.feed.ShowNotes
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -246,6 +248,7 @@ fun PodcastScreen(
     onRefresh: () -> Unit,
     onUnsubscribe: () -> Unit,
     onOpenEpisode: (Episode) -> Unit,
+    onShowEpisode: (Episode) -> Unit,
     onSetPlayed: (Episode, Boolean) -> Unit,
     onDownload: (Episode) -> Unit,
     onCancelDownload: (Episode) -> Unit,
@@ -260,7 +263,10 @@ fun PodcastScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var confirmUnsubscribe by remember { mutableStateOf(false) }
     var editAutoDownload by remember { mutableStateOf(false) }
+    var notesExpanded by rememberSaveable { mutableStateOf(false) }
     val podcast = detail.podcast
+    val notes = remember(podcast?.description) { ShowNotes.parse(podcast?.description) }
+    val uriHandler = LocalUriHandler.current
 
     Scaffold(
         topBar = {
@@ -296,23 +302,38 @@ fun PodcastScreen(
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Artwork(podcast?.artworkUrl, 96.dp, Modifier.padding(end = 16.dp))
-                        podcast?.author?.let {
-                            Text(
-                                it,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                        Column {
+                            podcast?.author?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            podcast?.categories?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            podcast?.link?.let { ShowNotes.safeUrl(it) }?.let { url ->
+                                TextButton(onClick = { uriHandler.openUri(url) }) { Text("Website") }
+                            }
                         }
                     }
-                    val description = FeedText.plain(podcast?.description)
-                    if (description.isNotEmpty()) {
-                        Text(
-                            description,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp),
+                    if (notes.isNotEmpty()) {
+                        val shown = if (notesExpanded) notes else notes.take(1)
+                        ShowNotesText(
+                            shown,
+                            Modifier.padding(top = 4.dp),
+                            maxLines = if (notesExpanded) Int.MAX_VALUE else COLLAPSED_NOTES_LINES,
                         )
+                        if (notes.size > 1 || notes.first().text.length > COLLAPSED_NOTES_CHARS || notesExpanded) {
+                            TextButton(onClick = { notesExpanded = !notesExpanded }) {
+                                Text(if (notesExpanded) "Less" else "More")
+                            }
+                        }
                     }
                     if (detail.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                     podcast?.let {
@@ -343,6 +364,7 @@ fun PodcastScreen(
                             episode.download == null || episode.download == DownloadState.Failed -> onDownload(episode)
                         }
                     },
+                    onShowDetails = { onShowEpisode(episode) },
                     onSetPlayed = { played -> onSetPlayed(episode, played) },
                     onDownload = { onDownload(episode) },
                     onCancelDownload = { onCancelDownload(episode) },
@@ -399,6 +421,8 @@ fun PodcastScreen(
 }
 
 private val KEEP_LATEST_CHOICES = listOf(1, 3, 5, 10)
+private const val COLLAPSED_NOTES_CHARS = 200
+private const val COLLAPSED_NOTES_LINES = 4
 
 @Composable
 private fun AutoDownloadDialog(
@@ -467,7 +491,7 @@ private fun RefreshStatus(lastRefreshedAt: Long?, error: String?, autoDownload: 
     }
 }
 
-private fun downloadLabel(episode: Episode): String? = when {
+internal fun downloadLabel(episode: Episode): String? = when {
     episode.uri != null -> "Downloaded"
 
     episode.audioUrl == null -> "No audio"
@@ -487,11 +511,14 @@ private fun downloadLabel(episode: Episode): String? = when {
 
 private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
 
+internal fun formatDate(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dateFormat)
+
 @Composable
 private fun EpisodeRow(
     episode: Episode,
     podcastArtwork: String?,
     onClick: () -> Unit,
+    onShowDetails: () -> Unit,
     onSetPlayed: (Boolean) -> Unit,
     onDownload: () -> Unit,
     onCancelDownload: () -> Unit,
@@ -524,7 +551,7 @@ private fun EpisodeRow(
                 },
             )
             val details = listOfNotNull(
-                episode.publishedAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(dateFormat) },
+                episode.publishedAt?.let(::formatDate),
                 when (progress) {
                     EpisodeProgress.Played -> "Played"
 
@@ -566,6 +593,10 @@ private fun EpisodeRow(
         Box {
             TextButton(onClick = { menuOpen = true }) { Text("⋮") }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(text = { Text("Episode details") }, onClick = {
+                    menuOpen = false
+                    onShowDetails()
+                })
                 val action: Pair<String, () -> Unit>? = when {
                     playable -> "Delete download" to onDeleteDownload
 

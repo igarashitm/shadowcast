@@ -25,6 +25,7 @@
       <enclosure url="https://cdn.example.com/ep42.mp3" type="audio/mpeg" length="12345678"/>
       <podcast:transcript url="https://example.com/ep42.vtt" type="text/vtt" language="en"/>
       <podcast:transcript url="https://example.com/ep42.srt" type="application/x-subrip" rel="captions"/>
+      <podcast:chapters url="https://example.com/ep42-chapters.json" type="application/json+chapters"/>
     </item>
     <item>
       <title>No GUID here</title>

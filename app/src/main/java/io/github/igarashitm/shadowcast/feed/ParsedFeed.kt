@@ -8,6 +8,8 @@ data class ParsedFeed(
     val link: String?,
     val artworkUrl: String?,
     val episodes: List<ParsedEpisode>,
+    /** iTunes categories, subcategories after their parent, e.g. ["Education", "Language Learning"]. */
+    val categories: List<String> = emptyList(),
 )
 
 data class ParsedEpisode(
@@ -19,6 +21,8 @@ data class ParsedEpisode(
     val enclosure: Enclosure?,
     val artworkUrl: String?,
     val transcripts: List<TranscriptLink>,
+    /** A Podcasting 2.0 `<podcast:chapters>` JSON file. */
+    val chaptersUrl: String? = null,
 ) {
     /**
      * Identity used to recognize the same episode across refreshes: the GUID when the feed has one,

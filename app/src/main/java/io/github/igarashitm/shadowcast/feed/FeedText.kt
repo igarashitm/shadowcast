@@ -30,6 +30,9 @@ object FeedText {
             .trim()
     }
 
+    /** Replaces HTML entities such as `&amp;` and `&#8217;` with the characters they stand for. */
+    fun decodeEntities(text: String): String = text.replace(entity) { decode(it) }
+
     private fun decode(match: MatchResult): String {
         val name = match.groupValues[1]
         val code = when {

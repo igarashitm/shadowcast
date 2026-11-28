@@ -218,4 +218,5 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     transcriptEngine = transcriptEngine,
     transcriptUrl = transcriptUrl,
     transcriptType = transcriptType,
+    chaptersUrl = chaptersUrl,
 )
