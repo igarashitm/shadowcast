@@ -9,7 +9,7 @@ import okhttp3.Request
 import org.json.JSONObject
 
 /**
- * A podcast found by name: enough to show it, filter it ([SearchFilters]) and subscribe to its
+ * A podcast found by name: enough to show it, filter it ([ShowFilters]) and subscribe to its
  * feed. [genres] are Apple's, the primary one first; [releasedAt] is its latest episode.
  */
 data class SearchResult(

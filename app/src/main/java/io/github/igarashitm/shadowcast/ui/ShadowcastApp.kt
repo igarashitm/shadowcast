@@ -49,6 +49,7 @@ fun ShadowcastApp(
     val state by vm.state.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
     val podcasts by podcastsVm.podcasts.collectAsStateWithLifecycle()
+    val podcastLibrary by podcastsVm.library.collectAsStateWithLifecycle()
     val queue by podcastsVm.queue.collectAsStateWithLifecycle()
     val addPodcast by podcastsVm.add.collectAsStateWithLifecycle()
     val import by podcastsVm.import.collectAsStateWithLifecycle()
@@ -226,6 +227,8 @@ fun ShadowcastApp(
                     queue = queue,
                     transcribingAhead = transcribingAhead,
                     podcasts = podcasts,
+                    library = podcastLibrary,
+                    onLibraryFilters = podcastsVm::setLibraryFilters,
                     refreshingPodcasts = refreshingPodcasts,
                     addPodcast = addPodcast,
                     import = import,

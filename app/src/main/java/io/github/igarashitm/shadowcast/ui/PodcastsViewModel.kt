@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.LibraryPage
 import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.Retranscribe
 import io.github.igarashitm.shadowcast.data.db.PodcastEntity
@@ -20,9 +21,9 @@ import io.github.igarashitm.shadowcast.feed.LanguageGuess
 import io.github.igarashitm.shadowcast.feed.OpmlFeed
 import io.github.igarashitm.shadowcast.feed.OpmlParser
 import io.github.igarashitm.shadowcast.feed.OpmlWriter
-import io.github.igarashitm.shadowcast.feed.SearchFilters
 import io.github.igarashitm.shadowcast.feed.SearchPage
 import io.github.igarashitm.shadowcast.feed.SearchResult
+import io.github.igarashitm.shadowcast.feed.ShowFilters
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -109,6 +110,15 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     val podcasts: StateFlow<List<PodcastWithCount>> =
         repository.observePodcasts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** The Podcasts tab: subscriptions with the filters the user chose, kept in settings across restarts. */
+    val library: StateFlow<LibraryPage> = combine(podcasts, app.container.settings.settings) { list, settings ->
+        LibraryPage(list, settings.libraryFilters, settings.studyLanguage)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryPage(emptyList(), ShowFilters(), "en"))
+
+    fun setLibraryFilters(filters: ShowFilters) {
+        getApplication<Application>().container.settings.update { it.withLibraryFilters(filters) }
+    }
+
     private val _add = MutableStateFlow<AddPodcastState>(AddPodcastState.Idle)
     val add: StateFlow<AddPodcastState> = _add.asStateFlow()
 
@@ -175,7 +185,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 query = query.trim(),
                 results = results,
                 languages = languageGuesses.filterKeys { key -> results.any { it.feedUrl == key } },
-                filters = SearchFilters(language = previous?.language ?: study),
+                filters = ShowFilters(language = previous?.language ?: study),
                 studyLanguage = study,
                 nowMs = System.currentTimeMillis(),
                 detecting = results.any { it.feedUrl !in languageGuesses },
@@ -203,7 +213,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Changes the search filters; the results stay as they are. */
-    fun setSearchFilters(filters: SearchFilters) = updatePage { it.copy(filters = filters) }
+    fun setSearchFilters(filters: ShowFilters) = updatePage { it.copy(filters = filters) }
 
     private fun updatePage(change: (SearchPage) -> SearchPage) {
         _add.update { state ->

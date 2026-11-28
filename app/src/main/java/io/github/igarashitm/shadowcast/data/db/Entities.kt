@@ -105,4 +105,6 @@ data class PodcastWithCount(
     @Embedded val podcast: PodcastEntity,
     @ColumnInfo(name = "episodeCount") val episodeCount: Int,
     @ColumnInfo(name = "unplayedCount") val unplayedCount: Int,
+    /** Some episode links a publisher transcript; a query, not a column (about 1 ms per 30,000 episodes). */
+    @ColumnInfo(name = "hasTranscripts") val hasTranscripts: Boolean = false,
 )

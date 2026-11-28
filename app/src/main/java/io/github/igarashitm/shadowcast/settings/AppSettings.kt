@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.settings
 
 import android.content.Context
 import androidx.core.content.edit
+import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,9 +42,27 @@ data class Settings(
      * English for now; #44 can let the user choose it.
      */
     val studyLanguage: String = "en",
+    /** The Podcasts tab's filters (#55): a base language code and a category, empty for any. */
+    val libraryLanguage: String = "",
+    val libraryCategory: String = "",
+    val libraryTranscripts: Boolean = false,
     /** The notification permission was asked for once (on the first download); never ask again. */
     val askedNotificationPermission: Boolean = false,
 ) {
+    /** The library filters as [ShowFilters]. */
+    val libraryFilters: ShowFilters
+        get() = ShowFilters(
+            language = libraryLanguage.ifEmpty { null },
+            category = libraryCategory.ifEmpty { null },
+            hasTranscripts = libraryTranscripts,
+        )
+
+    fun withLibraryFilters(filters: ShowFilters) = copy(
+        libraryLanguage = filters.language.orEmpty(),
+        libraryCategory = filters.category.orEmpty(),
+        libraryTranscripts = filters.hasTranscripts,
+    )
+
     companion object {
         val REFRESH_HOURS = listOf(1, 3, 6, 12, 24)
         val STORAGE_LIMITS_GB = listOf(null, 1, 2, 5, 10, 20)
@@ -77,6 +96,9 @@ class AppSettings(context: Context) {
             putString(KEY_SPEAKER_MODEL, next.speakerModel.name)
             putBoolean(KEY_ASKED_NOTIFICATIONS, next.askedNotificationPermission)
             putString(KEY_STUDY_LANGUAGE, next.studyLanguage)
+            putString(KEY_LIBRARY_LANGUAGE, next.libraryLanguage)
+            putString(KEY_LIBRARY_CATEGORY, next.libraryCategory)
+            putBoolean(KEY_LIBRARY_TRANSCRIPTS, next.libraryTranscripts)
         }
         _settings.value = next
     }
@@ -104,6 +126,9 @@ class AppSettings(context: Context) {
                 defaults.askedNotificationPermission,
             ),
             studyLanguage = prefs.getString(KEY_STUDY_LANGUAGE, null) ?: defaults.studyLanguage,
+            libraryLanguage = prefs.getString(KEY_LIBRARY_LANGUAGE, null) ?: defaults.libraryLanguage,
+            libraryCategory = prefs.getString(KEY_LIBRARY_CATEGORY, null) ?: defaults.libraryCategory,
+            libraryTranscripts = prefs.getBoolean(KEY_LIBRARY_TRANSCRIPTS, defaults.libraryTranscripts),
         )
     }
 
@@ -124,5 +149,8 @@ class AppSettings(context: Context) {
         const val KEY_SPEAKER_MODEL = "speakerModel"
         const val KEY_ASKED_NOTIFICATIONS = "askedNotificationPermission"
         const val KEY_STUDY_LANGUAGE = "studyLanguage"
+        const val KEY_LIBRARY_LANGUAGE = "libraryLanguage"
+        const val KEY_LIBRARY_CATEGORY = "libraryCategory"
+        const val KEY_LIBRARY_TRANSCRIPTS = "libraryTranscripts"
     }
 }

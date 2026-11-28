@@ -15,7 +15,9 @@ interface PodcastDao {
         "SELECT podcasts.*, " +
             "(SELECT COUNT(*) FROM episodes WHERE episodes.podcastId = podcasts.id) AS episodeCount, " +
             "(SELECT COUNT(*) FROM episodes WHERE episodes.podcastId = podcasts.id AND playedAt IS NULL) " +
-            "AS unplayedCount " +
+            "AS unplayedCount, " +
+            "EXISTS (SELECT 1 FROM episodes WHERE episodes.podcastId = podcasts.id AND transcriptUrl IS NOT NULL) " +
+            "AS hasTranscripts " +
             "FROM podcasts ORDER BY title COLLATE NOCASE",
     )
     fun observeAll(): Flow<List<PodcastWithCount>>

@@ -50,8 +50,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.LibraryPage
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
-import io.github.igarashitm.shadowcast.feed.SearchFilters
+import io.github.igarashitm.shadowcast.feed.ShowFilters
 
 /**
  * Downloaded podcast files are often not labelled as audio: M4A/MP4 frequently shows up as
@@ -73,6 +74,8 @@ fun LibraryScreen(
     queue: List<Episode>,
     transcribingAhead: String?,
     podcasts: List<PodcastWithCount>,
+    library: LibraryPage,
+    onLibraryFilters: (ShowFilters) -> Unit,
     refreshingPodcasts: Boolean,
     addPodcast: AddPodcastState,
     import: ImportState,
@@ -82,7 +85,7 @@ fun LibraryScreen(
     onOpenPodcast: (Long) -> Unit,
     onSubscribe: (String) -> Unit,
     onSearch: (String) -> Unit,
-    onSearchFilters: (SearchFilters) -> Unit,
+    onSearchFilters: (ShowFilters) -> Unit,
     onCancelAdd: () -> Unit,
     onRefreshPodcasts: () -> Unit,
     onShowSettings: () -> Unit,
@@ -137,11 +140,12 @@ fun LibraryScreen(
             }
             when (tab) {
                 LibraryTab.Podcasts -> PodcastList(
-                    podcasts,
+                    library,
                     refreshingPodcasts,
                     onRefreshPodcasts,
                     PaddingValues(),
                     onOpenPodcast,
+                    onLibraryFilters,
                 )
 
                 LibraryTab.UpNext -> UpNext(

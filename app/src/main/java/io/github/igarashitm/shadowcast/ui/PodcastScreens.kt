@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeProgress
+import io.github.igarashitm.shadowcast.data.LibraryPage
 import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.db.DownloadState
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
@@ -59,8 +60,8 @@ import io.github.igarashitm.shadowcast.data.progress
 import io.github.igarashitm.shadowcast.feed.FeedText
 import io.github.igarashitm.shadowcast.feed.FeedUrls
 import io.github.igarashitm.shadowcast.feed.PodcastSearch
-import io.github.igarashitm.shadowcast.feed.SearchFilters
 import io.github.igarashitm.shadowcast.feed.SearchPage
+import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.feed.ShowNotes
 import java.time.Instant
 import java.time.ZoneId
@@ -71,14 +72,37 @@ import java.time.format.FormatStyle
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PodcastList(
-    podcasts: List<PodcastWithCount>,
+    library: LibraryPage,
     refreshing: Boolean,
     onRefresh: () -> Unit,
     contentPadding: PaddingValues,
     onOpen: (Long) -> Unit,
+    onFilters: (ShowFilters) -> Unit,
 ) {
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-        PodcastListContent(podcasts, contentPadding, onOpen)
+        Column {
+            if (library.podcasts.size > 1) {
+                Column(Modifier.padding(horizontal = 16.dp)) {
+                    ShowFilterChips(
+                        library.filters,
+                        library.languageChoices,
+                        library.categories,
+                        onFilters,
+                        transcriptsToggle = library.anyTranscripts || library.filters.hasTranscripts,
+                    )
+                }
+            }
+            if (library.hiddenByFilters) {
+                FilteredOut(
+                    library.podcasts.size,
+                    library.filters,
+                    onClear = { onFilters(ShowFilters()) },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            } else {
+                PodcastListContent(library.shown, contentPadding, onOpen)
+            }
+        }
     }
 }
 
@@ -135,7 +159,7 @@ fun AddPodcastDialog(
     subscribedFeeds: Set<String>,
     onSubscribe: (String) -> Unit,
     onSearch: (String) -> Unit,
-    onSearchFilters: (SearchFilters) -> Unit,
+    onSearchFilters: (ShowFilters) -> Unit,
     onImportOpml: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -196,7 +220,7 @@ private fun SearchResults(
     page: SearchPage,
     subscribedFeeds: Set<String>,
     onSubscribe: (String) -> Unit,
-    onFilters: (SearchFilters) -> Unit,
+    onFilters: (ShowFilters) -> Unit,
 ) {
     if (page.results.isEmpty()) {
         Text(
@@ -206,14 +230,16 @@ private fun SearchResults(
         )
         return
     }
-    SearchFilterChips(page, onFilters)
+    ShowFilterChips(
+        page.filters,
+        page.languageChoices,
+        page.categories,
+        onFilters,
+        detecting = page.detecting,
+        searchToggles = true,
+    )
     if (page.hiddenByFilters) {
-        Text(
-            "None of the ${page.results.size} results match: ${page.filters.describe(SearchPage::languageName)}.",
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        TextButton(onClick = { onFilters(SearchFilters()) }) { Text("Clear filters") }
+        FilteredOut(page.results.size, page.filters, onClear = { onFilters(ShowFilters()) })
         return
     }
     LazyColumn(Modifier.padding(top = 8.dp).heightIn(max = 360.dp)) {
@@ -254,45 +280,78 @@ private fun SearchResults(
     }
 }
 
-/** Language, category, Active and Hide explicit chips; each change replaces [SearchPage.filters]. */
+/**
+ * Filter chips for a list of shows, shared by search and the library: languages (with All),
+ * then the toggles that apply to the list, then [categories]. Each change replaces [filters].
+ */
 @Composable
-private fun SearchFilterChips(page: SearchPage, onFilters: (SearchFilters) -> Unit) {
-    val filters = page.filters
+private fun ShowFilterChips(
+    filters: ShowFilters,
+    languages: List<String>,
+    categories: List<String>,
+    onFilters: (ShowFilters) -> Unit,
+    detecting: Boolean = false,
+    searchToggles: Boolean = false,
+    transcriptsToggle: Boolean = false,
+) {
     Row(
         Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for (language in page.languageChoices) {
+        for (language in languages) {
             FilterChip(
                 selected = filters.language == language,
                 onClick = { onFilters(filters.copy(language = language)) },
-                label = { Text(SearchPage.languageName(language)) },
+                label = { Text(ShowFilters.languageName(language)) },
             )
         }
         FilterChip(
             selected = filters.language == null,
             onClick = { onFilters(filters.copy(language = null)) },
-            label = { Text(if (page.detecting) "All (detecting…)" else "All") },
+            label = { Text(if (detecting) "All (detecting…)" else "All") },
         )
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(
-            selected = filters.activeOnly,
-            onClick = { onFilters(filters.copy(activeOnly = !filters.activeOnly)) },
-            label = { Text("Active") },
-        )
-        FilterChip(
-            selected = filters.hideExplicit,
-            onClick = { onFilters(filters.copy(hideExplicit = !filters.hideExplicit)) },
-            label = { Text("Hide explicit") },
-        )
-        for (category in page.categories) {
+        if (transcriptsToggle) {
+            FilterChip(
+                selected = filters.hasTranscripts,
+                onClick = { onFilters(filters.copy(hasTranscripts = !filters.hasTranscripts)) },
+                label = { Text("Has transcripts") },
+            )
+        }
+        if (searchToggles) {
+            FilterChip(
+                selected = filters.activeOnly,
+                onClick = { onFilters(filters.copy(activeOnly = !filters.activeOnly)) },
+                label = { Text("Active") },
+            )
+            FilterChip(
+                selected = filters.hideExplicit,
+                onClick = { onFilters(filters.copy(hideExplicit = !filters.hideExplicit)) },
+                label = { Text("Hide explicit") },
+            )
+        }
+        for (category in categories) {
             FilterChip(
                 selected = filters.category == category,
                 onClick = { onFilters(filters.copy(category = category.takeIf { filters.category != it })) },
                 label = { Text(category) },
             )
         }
+    }
+}
+
+/** What to say when filters hide every show in a list of [total]. */
+@Composable
+private fun FilteredOut(total: Int, filters: ShowFilters, onClear: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(
+            "None of the $total ${if (total == 1) "podcast matches" else "podcasts match"}: " +
+                "${filters.describe(ShowFilters::languageName)}.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        TextButton(onClick = onClear) { Text("Clear filters") }
     }
 }
 
