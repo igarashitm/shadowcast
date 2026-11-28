@@ -78,6 +78,8 @@ Or open the folder in [Android Studio](https://developer.android.com/studio) and
 
 Every push to `main` is built by GitHub Actions and published as the `latest-debug` pre-release, so the newest debug APK is always at the same link: [shadowcast-debug.apk](https://github.com/igarashitm/shadowcast/releases/download/latest-debug/shadowcast-debug.apk). It's signed with a stable debug key, so it installs as an update over the previous build. Each run (including pull requests) also attaches its own `shadowcast-0.1.<run>-debug.apk` under **Actions → Build → Artifacts** for 14 days. While the repository is private, both need a GitHub login.
 
+Unit test coverage (JaCoCo) is tracked on [Codecov](https://app.codecov.io/gh/igarashitm/shadowcast); the HTML report of each run is under its **coverage** artifact.
+
 ## Measuring accuracy
 
 `scripts/test-podcast/` generates a synthetic two-person podcast (piper TTS plus procedurally

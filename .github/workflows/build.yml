@@ -92,7 +92,14 @@ jobs:
         run: cat app/build/reports/lint-results.txt
 
       - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest
+        run: ./gradlew :app:testDebugUnitTest :app:createDebugUnitTestCoverageReport
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: app/build/reports/coverage/test/debug/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
@@ -118,6 +125,28 @@ jobs:
           path: ${{ steps.apk.outputs.name }}
           archive: false
           retention-days: 14
+
+  coverage:
+    name: Upload coverage
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: coverage
+          path: coverage
+
+      - uses: codecov/codecov-action@v7
+        with:
+          use_oidc: true
+          files: coverage/report.xml
+          disable_search: true
+          fail_ci_if_error: true
 
   publish:
     name: Publish latest-debug
