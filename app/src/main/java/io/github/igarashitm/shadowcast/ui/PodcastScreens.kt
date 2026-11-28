@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -43,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.data.Episode
@@ -52,6 +52,8 @@ import io.github.igarashitm.shadowcast.data.db.DownloadState
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.data.progress
 import io.github.igarashitm.shadowcast.feed.FeedText
+import io.github.igarashitm.shadowcast.feed.FeedUrls
+import io.github.igarashitm.shadowcast.feed.PodcastSearch
 import io.github.igarashitm.shadowcast.feed.ShowNotes
 import java.time.Instant
 import java.time.ZoneId
@@ -123,30 +125,35 @@ private fun PodcastListContent(
 @Composable
 fun AddPodcastDialog(
     state: AddPodcastState,
+    subscribedFeeds: Set<String>,
     onSubscribe: (String) -> Unit,
+    onSearch: (String) -> Unit,
     onImportOpml: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var address by rememberSaveable { mutableStateOf("") }
-    val working = state == AddPodcastState.Working
+    var input by rememberSaveable { mutableStateOf("") }
+    val busy = state == AddPodcastState.Working || state == AddPodcastState.Searching
+    val isAddress = PodcastSearch.isAddress(input)
+    val submit = { if (input.isNotBlank()) (if (isAddress) onSubscribe(input) else onSearch(input)) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add podcast") },
         text = {
             Column {
                 OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it },
-                    label = { Text("RSS feed address") },
-                    placeholder = { Text("https://example.com/feed.xml") },
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text("Search by name, or paste a feed address") },
+                    placeholder = { Text("Around the House") },
                     singleLine = true,
-                    enabled = !working,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) onSubscribe(address) }),
+                    enabled = !busy,
+                    keyboardOptions = KeyboardOptions(imeAction = if (isAddress) ImeAction.Go else ImeAction.Search),
+                    keyboardActions = KeyboardActions(onGo = { submit() }, onSearch = { submit() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 when (state) {
-                    AddPodcastState.Working -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    AddPodcastState.Working, AddPodcastState.Searching ->
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
 
                     is AddPodcastState.Failed -> Text(
                         state.message,
@@ -155,20 +162,70 @@ fun AddPodcastDialog(
                         modifier = Modifier.padding(top = 12.dp),
                     )
 
+                    is AddPodcastState.Results -> SearchResults(state, subscribedFeeds, onSubscribe)
+
                     AddPodcastState.Idle -> Unit
                 }
-                TextButton(onClick = onImportOpml, enabled = !working, modifier = Modifier.padding(top = 8.dp)) {
-                    Text("Import OPML file from another app…")
+                if (state !is AddPodcastState.Results) {
+                    TextButton(onClick = onImportOpml, enabled = !busy, modifier = Modifier.padding(top = 8.dp)) {
+                        Text("Import OPML file from another app…")
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubscribe(address) }, enabled = !working && address.isNotBlank()) {
-                Text("Subscribe")
+            TextButton(onClick = submit, enabled = !busy && input.isNotBlank()) {
+                Text(if (isAddress) "Subscribe" else "Search")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+private fun SearchResults(state: AddPodcastState.Results, subscribedFeeds: Set<String>, onSubscribe: (String) -> Unit) {
+    if (state.results.isEmpty()) {
+        Text(
+            "No podcasts found for “${state.query}”. Try other words, or paste the feed address.",
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        return
+    }
+    LazyColumn(Modifier.padding(top = 8.dp).heightIn(max = 360.dp)) {
+        items(state.results, key = { it.feedUrl }) { result ->
+            val subscribed = FeedUrls.normalize(result.feedUrl) in subscribedFeeds
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !subscribed) { onSubscribe(result.feedUrl) }
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Artwork(result.artworkUrl, ListArtworkSize, Modifier.padding(end = 12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        result.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val details = listOfNotNull(
+                        result.author,
+                        result.episodeCount?.let { "$it episodes" },
+                        if (subscribed) "Subscribed" else null,
+                    )
+                    Text(
+                        details.joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
 }
 
 /** Progress and outcome of an OPML import. */

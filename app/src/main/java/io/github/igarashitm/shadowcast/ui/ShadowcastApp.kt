@@ -157,6 +157,7 @@ fun ShadowcastApp(
                     onDelete = vm::deleteEpisode,
                     onOpenPodcast = podcastsVm::openPodcast,
                     onSubscribe = podcastsVm::subscribe,
+                    onSearch = podcastsVm::search,
                     onCancelAdd = podcastsVm::cancelAdd,
                     onRefreshPodcasts = podcastsVm::refreshAll,
                     onShowSettings = { showSettings = true },

@@ -69,6 +69,7 @@ fun LibraryScreen(
     onDelete: (Episode) -> Unit,
     onOpenPodcast: (Long) -> Unit,
     onSubscribe: (String) -> Unit,
+    onSearch: (String) -> Unit,
     onCancelAdd: () -> Unit,
     onRefreshPodcasts: () -> Unit,
     onShowSettings: () -> Unit,
@@ -145,7 +146,9 @@ fun LibraryScreen(
     if (adding) {
         AddPodcastDialog(
             state = addPodcast,
+            subscribedFeeds = podcasts.map { it.podcast.feedUrl }.toSet(),
             onSubscribe = onSubscribe,
+            onSearch = onSearch,
             onImportOpml = { opmlPicker.launch(OPML_TYPES) },
             onDismiss = {
                 adding = false

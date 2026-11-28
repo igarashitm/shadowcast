@@ -12,6 +12,7 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.feed.Chapter
 import io.github.igarashitm.shadowcast.feed.FeedException
 import io.github.igarashitm.shadowcast.feed.OpmlParser
+import io.github.igarashitm.shadowcast.feed.SearchResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -35,6 +36,8 @@ import kotlinx.coroutines.withContext
 sealed interface AddPodcastState {
     data object Idle : AddPodcastState
     data object Working : AddPodcastState
+    data object Searching : AddPodcastState
+    data class Results(val query: String, val results: List<SearchResult>) : AddPodcastState
     data class Failed(val message: String) : AddPodcastState
 }
 
@@ -69,6 +72,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val downloads = app.container.downloads
     private val sync = app.container.sync
     private val chapters = app.container.chapters
+    private val podcastSearch = app.container.podcastSearch
 
     /** The Up Next queue, in play order. */
     val queue: StateFlow<List<Episode>> =
@@ -126,6 +130,23 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 AddPodcastState.Failed(
                     "Couldn't add this podcast (${e.javaClass.simpleName}). Check the address and try again.",
                 )
+            }
+        }
+    }
+
+    /** Searches the podcast directory by name; the dialog then lists the results to subscribe to. */
+    fun search(query: String) {
+        if (query.isBlank()) return
+        addJob?.cancel()
+        _add.value = AddPodcastState.Searching
+        addJob = viewModelScope.launch {
+            _add.value = try {
+                AddPodcastState.Results(query.trim(), podcastSearch.search(query))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w("Podcasts", "Search failed", e)
+                AddPodcastState.Failed(e.message ?: "Search failed. Try again.")
             }
         }
     }
