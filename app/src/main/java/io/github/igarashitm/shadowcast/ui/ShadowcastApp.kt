@@ -3,7 +3,12 @@ package io.github.igarashitm.shadowcast.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +20,10 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.flowOf
+
+/** The navigation bar (or a desktop-mode taskbar), which the mini player pads for the screen above it. */
+private val BottomBars: WindowInsets
+    @Composable get() = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
 
 /**
  * Screens: the library (podcasts, Up Next, recent episodes), a podcast's page, the full player, and
@@ -48,8 +57,9 @@ fun ShadowcastApp(
     val podcastId = openPodcast
     val fullPlayer = state.episode != null && state.expanded
 
+    val showMiniPlayer = state.episode != null && !fullPlayer && !showDebug && !showSettings
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).then(if (showMiniPlayer) Modifier.consumeWindowInsets(BottomBars) else Modifier)) {
             when {
                 showDebug -> {
                     BackHandler { showDebug = false }
@@ -187,7 +197,7 @@ fun ShadowcastApp(
                 )
             }
         }
-        if (!fullPlayer && !showDebug && !showSettings) {
+        if (showMiniPlayer) {
             MiniPlayer(state, onExpand = vm::expandPlayer, onTogglePlay = vm::togglePlay, onClose = vm::closePlayer)
         }
     }
