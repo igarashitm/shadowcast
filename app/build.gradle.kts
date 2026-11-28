@@ -83,8 +83,6 @@ android {
         checkDependencies = false
         // Version-bump nags are handled by Renovate, not lint.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
-        textReport = true
-        textOutput = file("build/reports/lint-results.txt")
     }
 }
 
@@ -106,14 +104,21 @@ abstract class FetchVerifiedFile : DefaultTask() {
     @TaskAction
     fun fetch() {
         val target = output.get().asFile
-        if (target.exists() && digest(target) == sha256.get()) return
+        if (target.exists() && digest(target) == sha256.get()) {
+            logger.lifecycle("${target.name}: using the verified copy in ${target.parent}")
+            return
+        }
+        logger.lifecycle("${target.name}: downloading ${url.get()}")
         target.parentFile.mkdirs()
         val part = File(target.path + ".part")
         URI(url.get()).toURL().openStream().use { input -> part.outputStream().use { input.copyTo(it) } }
         val actual = digest(part)
         if (actual != sha256.get()) {
             part.delete()
-            throw GradleException("${url.get()} has SHA-256 $actual, expected ${sha256.get()}")
+            throw GradleException(
+                "${url.get()} has SHA-256 $actual, expected ${sha256.get()}. After a version update, set the " +
+                    "new release's SHA-256 in app/build.gradle.kts (see AGENTS.md); otherwise the download is corrupt.",
+            )
         }
         part.renameTo(target)
     }
@@ -133,8 +138,9 @@ abstract class FetchVerifiedFile : DefaultTask() {
 }
 
 /**
- * sherpa-onnx (speaker embeddings, #36) is only published as an AAR on its GitHub releases. Updating
- * it is manual: change the version in the catalog and the hash here.
+ * sherpa-onnx (speaker embeddings, #36) is only published as an AAR on its GitHub releases. Renovate
+ * proposes new versions in the catalog (a custom regex manager in renovate.json); this hash has to
+ * be updated by hand in the same PR, so until it is, the PR fails here and waits for review.
  */
 val fetchSherpaOnnx = tasks.register<FetchVerifiedFile>("fetchSherpaOnnx") {
     val version = libs.versions.sherpaOnnx.get()

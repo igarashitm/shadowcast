@@ -6,6 +6,17 @@
   "labels": ["dependencies"],
   "minimumReleaseAge": "3 days",
   "platformAutomerge": false,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "sherpa-onnx has no Maven artifact: the build fetches its GitHub release AAR by the catalog version (fetchSherpaOnnx in app/build.gradle.kts).",
+      "managerFilePatterns": ["/^gradle/libs\\.versions\\.toml$/"],
+      "matchStrings": ["sherpaOnnx = \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "k2-fsa/sherpa-onnx",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ],
   "packageRules": [
     {
       "description": "Minor and patch updates merge themselves once CI is green.",
@@ -42,6 +53,15 @@
     {
       "matchManagers": ["github-actions"],
       "groupName": "GitHub Actions"
+    },
+    {
+      "description": "The pinned SHA-256 in app/build.gradle.kts must change with the version, so CI fails until someone updates it; never automerge.",
+      "matchDepNames": ["k2-fsa/sherpa-onnx"],
+      "groupName": "sherpa-onnx",
+      "automerge": false,
+      "prBodyNotes": [
+        "CI fails at `fetchSherpaOnnx` until the release AAR's SHA-256 is updated in `app/build.gradle.kts`: download the AAR from the release, run `sha256sum` on it and commit the hash to this branch (see AGENTS.md)."
+      ]
     }
   ]
 }

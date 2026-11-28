@@ -14,7 +14,9 @@ spoken, lets the user tap a word to jump there, and explains selected words/idio
 - Single module `:app`, package `io.github.igarashitm.shadowcast`
 - Dependencies and versions live only in `gradle/libs.versions.toml`. Exception: sherpa-onnx (speaker
   labels) has no Maven artifact; `app/build.gradle.kts` fetches its release AAR with a pinned SHA-256
-  (`fetchSherpaOnnx`), so updating it means changing the catalog version and the hash by hand
+  (`fetchSherpaOnnx`). Renovate opens a reviewed PR for new releases (custom regex manager), which
+  fails CI until the hash matches: download `sherpa-onnx-<version>.aar` from the release, run
+  `sha256sum` on it, and commit that hash on the PR branch
 
 ## Commands
 

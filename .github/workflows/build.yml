@@ -89,7 +89,7 @@ jobs:
 
       - name: Print lint report
         if: failure() && steps.lint.outcome == 'failure'
-        run: cat app/build/reports/lint-results.txt
+        run: cat app/build/reports/lint-results-debug.txt
 
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest :app:createDebugUnitTestCoverageReport
