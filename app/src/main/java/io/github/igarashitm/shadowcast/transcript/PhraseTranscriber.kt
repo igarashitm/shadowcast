@@ -6,7 +6,6 @@ import io.github.igarashitm.shadowcast.audio.slice
 import io.github.igarashitm.shadowcast.audio.splitAtQuietest
 import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
-import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 import kotlinx.coroutines.delay
 
 /** Recognizes one phrase at a time; implemented by the speech engine (see [MlKitTranscriber]). */
@@ -79,8 +78,8 @@ class PhraseTranscriber(
     resume: ResumePoint,
     private val log: Logger,
     private val clock: () -> Long = System::currentTimeMillis,
-    private val corrector: NameCorrector? = null,
-    private val speakers: SpeakerLabeling? = null,
+    corrector: NameCorrector? = null,
+    speakers: SpeakerLabeling? = null,
     private val leadInMs: Long = LEAD_IN_MS,
 ) {
     private var segments = resume.nextSegmentIndex
@@ -91,6 +90,7 @@ class PhraseTranscriber(
     private var consecutiveErrors = 0
     private var lastError: String? = null
     private val onsets = OnsetCalibrator()
+    private val finisher = SegmentFinisher(corrector, speakers, log, clock)
     private val leadInTokens = (leadInMs / MS_PER_KNOWN_TOKEN).toInt().coerceAtLeast(1)
     private var previous: LeadIn? = null
 
@@ -101,39 +101,13 @@ class PhraseTranscriber(
         val before = previous?.takeIf { it.endMs == phrase.startMs }
         val parts = recovered(recognizeSplittingSparse(phrase, depth = 0, label = "", before), before)
         previous = leadInAfter(before, phrase, parts.joinToString(" ") { it.second.text })
-        return parts.map { (part, result) -> labelled(part, corrected(segment(part, result))) }
+        return parts.map { (part, result) -> finisher.finish(part, segment(part, result)) }
     }
 
     private fun leadInAfter(before: LeadIn?, phrase: Phrase, text: String): LeadIn? = if (leadInMs <= 0) {
         null
     } else {
         LeadIn.after(before, phrase.samples, phrase.startMs, phrase.endMs, text, leadInMs, leadInTokens)
-    }
-
-    /** Gives [segment] the speaker of its audio, when speaker labels are on (see [SpeakerTracker]). */
-    private fun labelled(phrase: Phrase, segment: TranscriptSegment): TranscriptSegment {
-        val labeling = speakers ?: return segment
-        if (segment.words.isEmpty()) return segment
-        val started = clock()
-        val embedding = try {
-            labeling.embedder.embed(phrase.samples)
-        } catch (e: Exception) {
-            log.w("Speaker embedding failed for phrase at ${phrase.startMs} ms", e)
-            null
-        }
-        val assignment = labeling.tracker.assign(embedding, phrase.endMs - phrase.startMs)
-        log.i(
-            "  speaker ${assignment.speaker ?: "-"} of ${labeling.tracker.count}" +
-                (assignment.similarity?.let { " (similarity %.2f)".format(it) } ?: "") +
-                " in ${clock() - started} ms",
-        )
-        return assignment.speaker?.let { segment.copy(speaker = SpeakerTracker.label(it)) } ?: segment
-    }
-
-    private fun corrected(segment: TranscriptSegment): TranscriptSegment {
-        val (fixed, changes) = corrector?.correct(segment) ?: return segment
-        for (change in changes) log.i("  name: \"${change.from}\" → \"${change.to}\" (from the episode's metadata)")
-        return fixed
     }
 
     private suspend fun recognizeSplittingSparse(
