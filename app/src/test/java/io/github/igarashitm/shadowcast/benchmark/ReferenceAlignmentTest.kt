@@ -128,4 +128,28 @@ class ReferenceAlignmentTest {
             ),
         )
     }
+
+    @Test
+    fun anUntimedTranscriptIsAlignedByWordsAndMatchedAudio() {
+        val untimed = transcript.map { it.text }
+        val withAd = listOf(PhraseTiming(60_000, 3_000, ad, startMs = 0)) + phrases(spoken(100..219), startMs = 60_000)
+        val report = AsrBenchmarkReport("episode", 300_000, Reference.Untimed(untimed), listOf(run(withAd)), "device")
+
+        val span = report.span!!
+        assertEquals(100, span.first)
+        assertEquals(219, span.last)
+        assertNull(span.offsetMs)
+        assertEquals(60_000L, span.audioStartMs)
+        assertEquals(WordErrorRate(0, 0, 40, 120), report.werOf(report.runs.single()))
+        val text = report.format()
+        assertTrue(
+            text,
+            text.contains(
+                "Reference: publisher transcript (untimed), aligned by text (words 101–220, matched audio 1:00–1:55), 120 words",
+            ),
+        )
+        val nothing =
+            AsrBenchmarkReport("e", 1, Reference.Untimed(untimed), listOf(run(listOf(PhraseTiming(1, 1, ad)))), "d")
+        assertTrue(nothing.format().contains("publisher transcript (untimed), but no part of it matched"))
+    }
 }

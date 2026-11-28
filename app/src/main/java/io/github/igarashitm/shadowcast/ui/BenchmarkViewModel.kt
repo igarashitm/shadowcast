@@ -15,6 +15,7 @@ import io.github.igarashitm.shadowcast.benchmark.BenchmarkSources
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.transcript.TextTranscript
 import io.github.igarashitm.shadowcast.transcript.TimedWord
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -78,7 +79,14 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
                 )
                     .takeIf { hasTestPodcast },
             ) + BenchmarkSources.order(
-                episodes.map { BenchmarkSource(it.id, it.title, hasReference = it.transcriptUrl != null) },
+                episodes.map {
+                    BenchmarkSource(
+                        it.id,
+                        it.title,
+                        hasReference = it.transcriptUrl != null || it.textTranscriptUrl != null,
+                        untimed = it.transcriptUrl == null && it.textTranscriptUrl != null,
+                    )
+                },
             )
             _state.update { s ->
                 s.copy(
@@ -160,11 +168,22 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         val limitMs = minutes * 60_000L
         val url = episode.transcriptUrl
         val type = episode.transcriptType
-        val reference = if (url != null && type != null) {
-            val words = container.publisherTranscripts.load(url, type).segments.flatMap { it.words }
-            AsrBenchmarkReport.Reference.Transcript(words.map { TimedWord(it.text, it.startMs) })
-        } else {
-            null
+        val textUrl = episode.textTranscriptUrl
+        val textType = episode.textTranscriptType
+        val reference = when {
+            url != null && type != null -> {
+                val words = container.publisherTranscripts.load(url, type).segments.flatMap { it.words }
+                AsrBenchmarkReport.Reference.Transcript(words.map { TimedWord(it.text, it.startMs) })
+            }
+
+            textUrl != null && textType != null -> {
+                val paragraphs = container.episodes.loadTextTranscript(episode.id)
+                    ?: container.publisherTranscripts.loadText(textUrl, textType)
+                        .also { container.episodes.saveTextTranscript(episode.id, it) }
+                AsrBenchmarkReport.Reference.Untimed(TextTranscript.text(paragraphs).split(Regex("\\s+")))
+            }
+
+            else -> null
         }
         return BenchmarkAudio("\"${episode.title}\", first $minutes min", uri, limitMs, reference)
     }

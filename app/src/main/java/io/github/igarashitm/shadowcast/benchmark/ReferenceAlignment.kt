@@ -4,11 +4,21 @@ import io.github.igarashitm.shadowcast.transcript.TextAnchors
 import io.github.igarashitm.shadowcast.transcript.TimedWord
 
 /**
- * The part of a reference transcript that the benchmarked audio covers, words [first]..[last].
- * [offsetMs] is transcript time minus audio time at the first anchor: negative when the audio
- * runs ahead, e.g. -60 000 after a one-minute ad inserted at the start that the transcript lacks.
+ * The part of a reference transcript that the benchmarked audio covers, words [first]..[last],
+ * at [startMs]..[endMs] in a timed transcript. [offsetMs] is transcript time minus audio time at
+ * the first anchor: negative when the audio runs ahead, e.g. -60 000 after a one-minute ad
+ * inserted at the start that the transcript lacks; null for an untimed transcript.
+ * [audioStartMs]..[audioEndMs] is the audio the best-matching engine's anchors cover.
  */
-data class ReferenceSpan(val first: Int, val last: Int, val startMs: Long, val endMs: Long, val offsetMs: Long?)
+data class ReferenceSpan(
+    val first: Int,
+    val last: Int,
+    val startMs: Long,
+    val endMs: Long,
+    val offsetMs: Long?,
+    val audioStartMs: Long = 0,
+    val audioEndMs: Long = 0,
+)
 
 /**
  * Finds which part of a whole publisher transcript some audio covers, by text, for the ASR
@@ -23,7 +33,8 @@ object ReferenceAlignment {
     /** Fewer anchors than this don't establish an alignment. */
     const val MIN_ANCHORS = 4
 
-    fun span(reference: List<TimedWord>, outputs: List<List<TimedWord>>): ReferenceSpan? {
+    /** The span of [reference] that [outputs] cover; [timed] false for a transcript without times (all zero). */
+    fun span(reference: List<TimedWord>, outputs: List<List<TimedWord>>, timed: Boolean = true): ReferenceSpan? {
         val index = TextAnchors.index(reference)
         val ref = index.tokens
         if (ref.size < TextAnchors.N) return null
@@ -39,10 +50,18 @@ object ReferenceAlignment {
             if (chain.size > (best?.first?.size ?: 0)) best = chain to hyp
         }
         val (chain, hyp) = best ?: return null
-        val offset = ref[chain.first().ref].startMs - hyp[chain.first().hyp].startMs
+        val offset = (ref[chain.first().ref].startMs - hyp[chain.first().hyp].startMs).takeIf { timed }
         val first = ref[firstRef].word
         val last = ref[lastRef].word
-        return ReferenceSpan(first, last, reference[first].startMs, reference[last].startMs, offset)
+        return ReferenceSpan(
+            first,
+            last,
+            reference[first].startMs,
+            reference[last].startMs,
+            offset,
+            hyp[chain.first().hyp].startMs,
+            hyp[chain.last().hyp].startMs,
+        )
     }
 
     /** The reference words of [span] as one text. */

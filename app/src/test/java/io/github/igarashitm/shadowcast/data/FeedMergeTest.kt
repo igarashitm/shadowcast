@@ -153,8 +153,20 @@ class FeedMergeTest {
 
         assertEquals("https://x/a.vtt", stored.transcriptUrl)
         assertEquals("text/vtt", stored.transcriptType)
+        assertEquals(null, stored.textTranscriptUrl)
 
         val removed = FeedMerge.episodes(7, feed(item("a")), listOf(stored), now = 9L).updated.single()
         assertEquals(null, removed.transcriptUrl)
+    }
+
+    @Test
+    fun keepsAnUntimedTranscriptOnlyWithoutATimedOne() {
+        val html = TranscriptLink("https://changelog.com/podcast/600/transcript", "text/html", null, null)
+        val stored = FeedMerge.episodes(7, feed(item("a").copy(transcripts = listOf(html))), emptyList(), now = 5L)
+            .inserted.single()
+
+        assertEquals(null, stored.transcriptUrl)
+        assertEquals(html.url, stored.textTranscriptUrl)
+        assertEquals("text/html", stored.textTranscriptType)
     }
 }

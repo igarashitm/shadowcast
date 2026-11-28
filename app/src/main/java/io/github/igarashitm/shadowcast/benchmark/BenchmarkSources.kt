@@ -1,8 +1,13 @@
 package io.github.igarashitm.shadowcast.benchmark
 
 /** An episode the ASR benchmark can run on, and whether a publisher transcript can serve as its reference. */
-data class BenchmarkSource(val id: String, val title: String, val hasReference: Boolean) {
-    val label: String get() = if (hasReference && !isTestPodcast) "$title (publisher transcript)" else title
+data class BenchmarkSource(val id: String, val title: String, val hasReference: Boolean, val untimed: Boolean = false) {
+    val label: String
+        get() = when {
+            !hasReference || isTestPodcast -> title
+            untimed -> "$title (publisher transcript, untimed)"
+            else -> "$title (publisher transcript)"
+        }
 
     /** The bundled test podcast is short and transcribed whole; episodes take a number of minutes. */
     val isTestPodcast: Boolean get() = id == BenchmarkSources.TEST_PODCAST_ID

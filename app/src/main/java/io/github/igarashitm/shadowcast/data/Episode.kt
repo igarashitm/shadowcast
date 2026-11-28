@@ -38,6 +38,9 @@ data class Episode(
     /** A timed transcript the publisher links from the feed, used instead of transcribing on device. */
     val transcriptUrl: String? = null,
     val transcriptType: String? = null,
+    /** An untimed publisher transcript (HTML or text), when the feed has no timed one. */
+    val textTranscriptUrl: String? = null,
+    val textTranscriptType: String? = null,
     val chaptersUrl: String? = null,
     /** The publisher transcript's sync with this file's audio (#56), as `AlignmentCodec` JSON; null until synced. */
     val alignment: String? = null,

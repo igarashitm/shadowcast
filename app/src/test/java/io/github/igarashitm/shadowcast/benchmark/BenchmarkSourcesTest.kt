@@ -17,4 +17,13 @@ class BenchmarkSourcesTest {
         assertEquals("alpha show (publisher transcript)", ordered.first().label)
         assertEquals("zebra talk", ordered.last().label)
     }
+
+    @Test
+    fun untimedReferencesAreLabelled() {
+        assertEquals(
+            "Changelog 600 (publisher transcript, untimed)",
+            BenchmarkSource("1", "Changelog 600", hasReference = true, untimed = true).label,
+        )
+        assertEquals("Test", BenchmarkSource(BenchmarkSources.TEST_PODCAST_ID, "Test", hasReference = true).label)
+    }
 }

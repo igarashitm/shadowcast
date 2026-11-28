@@ -94,6 +94,12 @@ data class EpisodeEntity(
     /** The publisher's transcript chosen from the feed (see `PublisherTranscript.choose`), if any. */
     @ColumnInfo(defaultValue = "NULL") val transcriptUrl: String? = null,
     @ColumnInfo(defaultValue = "NULL") val transcriptType: String? = null,
+    /**
+     * An untimed (HTML or plain text) transcript from the feed, kept only when the item has no
+     * timed one; the ASR benchmark's reference (#40) and later a transcript synced by text (#57).
+     */
+    @ColumnInfo(defaultValue = "NULL") val textTranscriptUrl: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val textTranscriptType: String? = null,
     /** A Podcasting 2.0 chapters file, shown on the episode page. */
     @ColumnInfo(defaultValue = "NULL") val chaptersUrl: String? = null,
     /** The publisher transcript synced with this download's audio (#56), as `AlignmentCodec` JSON. */

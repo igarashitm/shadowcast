@@ -28,13 +28,23 @@ data class AsrBenchmarkReport(
          * text ([ReferenceAlignment]), since inserted ads shift where the audio starts in it.
          */
         data class Transcript(val words: List<TimedWord>) : Reference
+
+        /** A publisher transcript without times (HTML or plain text), aligned by text the same way. */
+        data class Untimed(val words: List<String>) : Reference
     }
 
     /** Where the audio is in a [Reference.Transcript], shared by every engine; null when it couldn't be found. */
     val span: ReferenceSpan? by lazy {
-        (reference as? Reference.Transcript)?.let { t ->
-            ReferenceAlignment.span(t.words, runs.map { ReferenceAlignment.words(it.phrases) })
+        val outputs = runs.map { ReferenceAlignment.words(it.phrases) }
+        when (val ref = reference) {
+            is Reference.Transcript -> ReferenceAlignment.span(ref.words, outputs)
+            is Reference.Untimed -> ReferenceAlignment.span(untimedWords, outputs, timed = false)
+            else -> null
         }
+    }
+
+    private val untimedWords: List<TimedWord> by lazy {
+        (reference as? Reference.Untimed)?.words.orEmpty().map { TimedWord(it, 0) }
     }
 
     /** The text every engine is scored against. */
@@ -42,6 +52,7 @@ data class AsrBenchmarkReport(
         when (val ref = reference) {
             is Reference.Exact -> ref.text
             is Reference.Transcript -> span?.let { ReferenceAlignment.text(ref.words, it) }
+            is Reference.Untimed -> span?.let { ReferenceAlignment.text(untimedWords, it) }
             null -> null
         }
     }
@@ -192,6 +203,11 @@ data class AsrBenchmarkReport(
                 )}–${formatDuration(s.endMs)}, " +
                     "offset ${s.offsetMs?.let { formatOffset(it) } ?: "?"}), $words words"
             } ?: "publisher transcript, but no part of it matched the outputs (outputs only)"
+
+            is Reference.Untimed -> span?.let { s ->
+                "publisher transcript (untimed), aligned by text (words ${s.first + 1}–${s.last + 1}, matched audio " +
+                    "${formatDuration(s.audioStartMs)}–${formatDuration(s.audioEndMs)}), $words words"
+            } ?: "publisher transcript (untimed), but no part of it matched the outputs (outputs only)"
         }
     }
 

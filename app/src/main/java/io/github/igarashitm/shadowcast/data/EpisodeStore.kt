@@ -11,6 +11,8 @@ import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.data.db.EpisodeEntity
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.transcript.TextTranscript
+import io.github.igarashitm.shadowcast.transcript.TranscriptParagraph
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +35,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     private val artworkDir = File(root, "artwork").apply { mkdirs() }
     private val translationDir = File(root, "translations").apply { mkdirs() }
     private val speakerDir = File(root, "speakers").apply { mkdirs() }
+    private val textTranscriptDir = File(root, "text-transcripts").apply { mkdirs() }
     private val dao = db.episodes()
     private val lock = Mutex()
     private var imported = false
@@ -169,6 +172,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
         transcriptFile(id).delete()
         deleteTranslationFiles(id)
         speakerFile(id).delete()
+        textTranscriptFile(id).delete()
     }
 
     /** Speaker tracking state of [id]'s on-device transcript (see `SpeakerTracker.snapshot`). */
@@ -183,6 +187,17 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     suspend fun deleteSpeakerState(id: String) = withContext(Dispatchers.IO) { speakerFile(id).delete() }
 
     private fun speakerFile(id: String) = File(speakerDir, "$id.json")
+
+    /** An untimed publisher transcript fetched before, or null ([TextTranscript]). */
+    suspend fun loadTextTranscript(id: String): List<TranscriptParagraph>? = withContext(Dispatchers.IO) {
+        textTranscriptFile(id).takeIf { it.exists() }?.let { TextTranscript.decode(it.readText()) }
+    }
+
+    suspend fun saveTextTranscript(id: String, paragraphs: List<TranscriptParagraph>) = withContext(Dispatchers.IO) {
+        textTranscriptFile(id).writeText(TextTranscript.encode(paragraphs))
+    }
+
+    private fun textTranscriptFile(id: String) = File(textTranscriptDir, "$id.json")
 
     /** Saved translations of [id]'s transcript into [language], by segment index. */
     suspend fun loadTranslations(id: String, language: String): Map<Int, String> = withContext(Dispatchers.IO) {
@@ -287,6 +302,8 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     transcriptEngine = transcriptEngine,
     transcriptUrl = transcriptUrl,
     transcriptType = transcriptType,
+    textTranscriptUrl = textTranscriptUrl,
+    textTranscriptType = textTranscriptType,
     chaptersUrl = chaptersUrl,
     alignment = alignment,
 )
