@@ -72,7 +72,7 @@ data class PodcastDetail(
     val offerMarkOlderPlayed: Boolean = false,
     /** Downloaded episodes whose on-device transcript can be made again ([Retranscribe]). */
     val retranscribable: List<String> = emptyList(),
-    /** The feed links publisher transcripts (`<podcast:transcript>`) on some episodes (#21). */
+    /** The feed links publisher transcripts (`<podcast:transcript>`, timed or not) on some episodes (#21, #57). */
     val hasTranscripts: Boolean = false,
 )
 
@@ -271,7 +271,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
             message = msgs[podcastId],
             offerMarkOlderPlayed = podcastId in offers && episodes.count { it.playedAt == null } > KEEP_NEWEST,
             retranscribable = Retranscribe.eligible(episodes.map { it.retranscribeCandidate() }),
-            hasTranscripts = episodes.any { it.transcriptUrl != null },
+            hasTranscripts = episodes.any { it.transcriptUrl != null || it.textTranscriptUrl != null },
         )
     }
 

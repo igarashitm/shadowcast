@@ -68,6 +68,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.TranslationPlan
+import io.github.igarashitm.shadowcast.transcript.UntimedAlignment
 import io.github.igarashitm.shadowcast.transcript.WordSelection
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.relabelSpeakers
@@ -383,6 +384,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      * already in audio time.
      */
     private suspend fun syncedView(episode: Episode, raw: List<TranscriptSegment>): SyncedView {
+        if (episode.publisherEngine == PublisherTranscript.TIMED_ON_DEVICE) {
+            val ads = AlignmentCodec.decode(episode.alignment)?.map?.ads.orEmpty()
+            return SyncedView(raw, null, TimeMap(listOf(TimeMap.Piece(0, 0)), ads).takeIf { ads.isNotEmpty() })
+        }
         val uri = episode.uri
         if (!PublisherTranscript.isTimedByPublisher(episode.publisherEngine) || raw.isEmpty() || uri == null) {
             return SyncedView(raw, null, null)
@@ -568,8 +573,71 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
+        val untimed = episode.transcriptUrl == null && episode.textTranscriptUrl != null
+        if (untimed && pendingPublisherLoad && s.status == TranscriptStatus.Done) {
+            pendingPublisherLoad = false
+            viewModelScope.launch { timeUntimed(episode.id) }
+        }
         if (s.status == TranscriptStatus.Done) return
         transcribeOnDevice()
+    }
+
+    /**
+     * Times [id]'s untimed publisher transcript (HTML or plain text) by its complete on-device
+     * transcript ([UntimedAlignment]) and saves it as the publisher's, with the inserted ads it
+     * found. A failure, to fetch the text or to align it, is remembered with a time to try again.
+     */
+    private suspend fun timeUntimed(id: String) {
+        val episode = store.get(id) ?: return
+        val url = episode.textTranscriptUrl ?: return
+        val type = episode.textTranscriptType ?: return
+        if (episode.publisherEngine != null || !episode.transcriptComplete) return
+        suspend fun failed(reason: String) {
+            DebugLog.w("Transcription", "Untimed publisher transcript of \"${episode.title}\": $reason")
+            store.update(id) {
+                it.copy(
+                    publisherError = reason,
+                    publisherRetryAt =
+                        System.currentTimeMillis() + TranscriptSources.RETRY_AFTER_MS,
+                )
+            }
+        }
+        val paragraphs = store.loadTextTranscript(id) ?: try {
+            publisherTranscripts.loadText(url, type).also { store.saveTextTranscript(id, it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed(e.message ?: e.javaClass.simpleName)
+            null
+        }
+        if (paragraphs != null) {
+            when (val result = UntimedAlignment.align(paragraphs, store.loadTranscript(id))) {
+                is UntimedAlignment.Result.Timed -> {
+                    store.replaceTranscript(id, result.segments, TranscriptSource.PUBLISHER)
+                    val key = episode.uri?.let { AudioFileKey.of(getApplication(), it) }.orEmpty()
+                    val ads = StoredAlignment(key, TimeMap(listOf(TimeMap.Piece(0, 0)), result.ads))
+                    store.update(id) {
+                        it.copy(
+                            publisherEngine = PublisherTranscript.TIMED_ON_DEVICE,
+                            publisherError = null,
+                            publisherRetryAt = null,
+                            alignment = AlignmentCodec.encode(ads),
+                        )
+                    }
+                    DebugLog.i(
+                        "Transcription",
+                        "Timed the publisher transcript of \"${episode.title}\": ${result.segments.size} phrases, " +
+                            "${(result.matchedShare * 100).toInt()}% of its words matched, ${result.ads.size} inserted ads",
+                    )
+                }
+
+                is UntimedAlignment.Result.Failed -> failed("couldn't time it with the audio: ${result.reason}")
+            }
+        }
+        if (_state.value.episode?.id == id && _state.value.source == TranscriptSource.DEVICE) {
+            store.get(id)?.let { showTranscript(it) }
+            startTranslation()
+        }
     }
 
     // ---- Transcript sources (#57) ----
@@ -734,6 +802,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             TranscriptionUpdate.Finished -> {
                 store.update(id) { it.copy(transcriptComplete = true) }
                 retranscribeQueue.update { it.finish(id) }
+                viewModelScope.launch { timeUntimed(id) }
             }
 
             is TranscriptionUpdate.SpeakerState -> store.saveSpeakerState(id, update.snapshot)
@@ -1286,7 +1355,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         store.replaceTranscript(id, emptyList())
         store.deleteTranslations(id)
         store.deleteSpeakerState(id)
-        store.update(id) { it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null) }
+        store.update(id) {
+            val timedByThis = it.publisherEngine == PublisherTranscript.TIMED_ON_DEVICE
+            it.copy(
+                transcribedMs = 0,
+                transcriptComplete = false,
+                transcriptEngine = null,
+                publisherEngine = if (timedByThis) null else it.publisherEngine,
+                alignment = if (timedByThis) null else it.alignment,
+            )
+        }
         DebugLog.i("Transcription", "Reset the transcript of $id to transcribe it again")
     }
 
