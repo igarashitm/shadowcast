@@ -125,7 +125,7 @@ class ExplainerTest {
         val model = FakeModel()
         val update = Explainer(model, ModelGate(), log, enabled = { false }).explain("hang", "get the hang").toList()
 
-        assertTrue((update.single() as ExplainUpdate.Unavailable).reason.contains("turned off in Settings"))
+        assertTrue((update.single() as ExplainUpdate.Unavailable).reason.contains("turned off in Settings. Turn on"))
         assertTrue(model.prompts.isEmpty())
         assertEquals(0, model.downloads)
     }

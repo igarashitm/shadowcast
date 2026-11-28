@@ -36,7 +36,12 @@ class Explainer(
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
         if (!enabled()) {
-            emit(ExplainUpdate.Unavailable("Word lookup uses Gemini Nano, which is turned off in Settings."))
+            emit(
+                ExplainUpdate.Unavailable(
+                    "Word lookup uses Gemini Nano, which is turned off in Settings. " +
+                        "Turn on \"Use Gemini Nano if available\" there to get explanations.",
+                ),
+            )
             return@flow
         }
         when (model.availability()) {

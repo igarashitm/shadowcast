@@ -151,15 +151,21 @@ class LookupEngine(
 
     /**
      * Without Gemini Nano: a translation of the expression and its sentence into the answer
-     * language. Nothing can be offered when they are in the same language, or in the debug
-     * experiment of answering directly.
+     * language. Nothing can be offered when they are in the same language (the answer always stays
+     * in the chosen language), or in the debug experiment of answering directly.
      */
     private suspend fun FlowCollector<LookupUpdate>.withoutModel(
         request: LookupRequest,
         reason: String,
         direct: Boolean,
     ): LookupUpdate {
-        if (direct || request.source == request.answer) return LookupUpdate.Unavailable(reason)
+        if (direct) return LookupUpdate.Unavailable(reason)
+        if (request.source == request.answer) {
+            return LookupUpdate.Unavailable(
+                "$reason The expression is already in ${request.answer.englishName}, so a translation can't " +
+                    "stand in; choose another lookup language above to see a machine translation.",
+            )
+        }
         if (!prepare(request.source, request.answer)) return LookupUpdate.Unavailable(reason)
         log.i("Gemini Nano unavailable ($reason); showing a translation instead")
         val answer = request.answer

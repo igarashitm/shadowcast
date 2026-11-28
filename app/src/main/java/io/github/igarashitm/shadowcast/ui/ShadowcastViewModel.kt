@@ -971,7 +971,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.e("Lookup", "Failed", e)
-                val message = "Lookup failed: ${e.message ?: e.javaClass.simpleName}"
+                val message = "Lookup failed: ${e.message ?: e.javaClass.simpleName}. Go back or close the sheet, then look it up again."
                 updateLookup { it.withStatus(request, LookupStatus.Unavailable(message)) }
             }
         }

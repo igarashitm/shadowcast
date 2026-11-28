@@ -136,12 +136,21 @@ fun LookupSheet(stack: LookupStack, apps: List<TextApp>, actions: LookupSheetAct
                     if (!status.done) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
 
-                is LookupStatus.Unavailable -> SelectionContainer {
-                    Text(
-                        status.message,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                is LookupStatus.Unavailable -> {
+                    SelectionContainer {
+                        Text(
+                            status.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (apps.isNotEmpty()) {
+                        Text(
+                            "Try Open with below to look it up in another app.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
             }
             if (apps.isNotEmpty()) OpenWith(apps, actions.onOpenWith)

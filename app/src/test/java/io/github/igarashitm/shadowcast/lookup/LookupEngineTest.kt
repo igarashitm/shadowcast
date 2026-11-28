@@ -137,7 +137,9 @@ class LookupEngineTest {
     @Test
     fun withoutGeminiNanoEnglishIsUnavailable() = runTest {
         val updates = lookUp(engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)), LookupLanguage.ENGLISH)
-        assertTrue(updates.single() is LookupUpdate.Unavailable)
+        val reason = (updates.single() as LookupUpdate.Unavailable).reason
+        assertTrue(reason, reason.startsWith("Word lookup uses Gemini Nano, which isn't available on this device."))
+        assertTrue(reason, reason.contains("already in English") && reason.contains("choose another lookup language"))
     }
 
     @Test
@@ -187,6 +189,7 @@ class LookupEngineTest {
         val request = LookupRequest("支流", "支流は本流に注ぐ。", null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE)
         val updates = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)).lookUp(request).toList()
 
-        assertTrue(updates.single() is LookupUpdate.Unavailable)
+        val reason = (updates.single() as LookupUpdate.Unavailable).reason
+        assertTrue(reason, reason.contains("already in Japanese"))
     }
 }
