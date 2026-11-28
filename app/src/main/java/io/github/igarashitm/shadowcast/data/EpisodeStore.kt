@@ -14,6 +14,7 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.transcript.TextTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptParagraph
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import io.github.igarashitm.shadowcast.transcript.TranscriptSource
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -39,6 +40,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     private val dao = db.episodes()
     private val lock = Mutex()
     private var imported = false
+    private var separated = false
 
     /** Episodes the user has opened, most recent first. */
     suspend fun list(): List<Episode> = withLock { dao.listOpened().map { it.toEpisode() } }
@@ -154,23 +156,35 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     suspend fun setPlayed(id: String, played: Boolean) =
         withLock { dao.setPlayed(id, if (played) System.currentTimeMillis() else null) }
 
-    suspend fun loadTranscript(id: String): List<TranscriptSegment> = withContext(Dispatchers.IO) {
-        val file = transcriptFile(id)
+    /** [id]'s transcript from [source]: on-device by default, or the publisher's (in its own time, #56). */
+    suspend fun loadTranscript(
+        id: String,
+        source: TranscriptSource = TranscriptSource.DEVICE,
+    ): List<TranscriptSegment> = withContext(Dispatchers.IO) {
+        val file = transcriptFile(id, source)
         if (!file.exists()) emptyList() else file.useLines { TranscriptCodec.decode(it) }
     }
 
+    /** Adds a phrase to the on-device transcript as it is recognized. */
     suspend fun appendSegment(id: String, segment: TranscriptSegment) = withContext(Dispatchers.IO) {
-        transcriptFile(id).appendText(TranscriptCodec.encode(segment) + "\n")
+        transcriptFile(id, TranscriptSource.DEVICE).appendText(TranscriptCodec.encode(segment) + "\n")
     }
 
-    /** Rewrites the transcript file, e.g. to drop a half-written tail before resuming. */
-    suspend fun replaceTranscript(id: String, segments: List<TranscriptSegment>) = withContext(Dispatchers.IO) {
-        transcriptFile(id).writeText(segments.joinToString("") { TranscriptCodec.encode(it) + "\n" })
+    /** Rewrites a transcript file, e.g. to drop a half-written tail before resuming. */
+    suspend fun replaceTranscript(
+        id: String,
+        segments: List<TranscriptSegment>,
+        source: TranscriptSource = TranscriptSource.DEVICE,
+    ) = withContext(Dispatchers.IO) {
+        transcriptFile(id, source).writeText(segments.joinToString("") { TranscriptCodec.encode(it) + "\n" })
     }
 
+    /** Deletes every transcript of [id], from all sources, with their translations and speaker state. */
     suspend fun deleteTranscript(id: String) = withContext(Dispatchers.IO) {
-        transcriptFile(id).delete()
-        deleteTranslationFiles(id)
+        for (source in TranscriptSource.entries) {
+            transcriptFile(id, source).delete()
+            deleteTranslationFiles(id, source)
+        }
         speakerFile(id).delete()
         textTranscriptFile(id).delete()
     }
@@ -199,34 +213,83 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
 
     private fun textTranscriptFile(id: String) = File(textTranscriptDir, "$id.json")
 
-    /** Saved translations of [id]'s transcript into [language], by segment index. */
-    suspend fun loadTranslations(id: String, language: String): Map<Int, String> = withContext(Dispatchers.IO) {
-        val file = translationFile(id, language)
+    /** Saved translations of [id]'s [source] transcript into [language], by segment index. */
+    suspend fun loadTranslations(
+        id: String,
+        language: String,
+        source: TranscriptSource = TranscriptSource.DEVICE,
+    ): Map<Int, String> = withContext(Dispatchers.IO) {
+        val file = translationFile(id, language, source)
         if (!file.exists()) emptyMap() else file.useLines { TranslationCodec.decode(it) }
     }
 
-    suspend fun appendTranslation(id: String, language: String, segmentIndex: Int, text: String) =
-        withContext(Dispatchers.IO) {
-            translationFile(id, language).appendText(TranslationCodec.encode(segmentIndex, text) + "\n")
-        }
-
-    /** Drops every translation of [id], e.g. when its transcript is redone. */
-    suspend fun deleteTranslations(id: String) = withContext(Dispatchers.IO) { deleteTranslationFiles(id) }
-
-    private fun deleteTranslationFiles(id: String) {
-        translationDir.listFiles { f -> f.name.startsWith("$id.") }?.let { files -> for (f in files) f.delete() }
+    suspend fun appendTranslation(
+        id: String,
+        language: String,
+        segmentIndex: Int,
+        text: String,
+        source: TranscriptSource = TranscriptSource.DEVICE,
+    ) = withContext(Dispatchers.IO) {
+        translationFile(id, language, source).appendText(TranslationCodec.encode(segmentIndex, text) + "\n")
     }
 
-    private fun translationFile(id: String, language: String) = File(translationDir, "$id.$language.jsonl")
+    /** Drops the translations of [id]'s [source] transcript, e.g. when it is redone. */
+    suspend fun deleteTranslations(id: String, source: TranscriptSource = TranscriptSource.DEVICE) =
+        withContext(Dispatchers.IO) { deleteTranslationFiles(id, source) }
 
-    private fun transcriptFile(id: String) = File(transcriptDir, "$id.jsonl")
+    private fun deleteTranslationFiles(id: String, source: TranscriptSource) {
+        val prefix = "$id${fileSuffix(source)}."
+        translationDir.listFiles { f -> f.name.startsWith(prefix) }?.let { files -> for (f in files) f.delete() }
+    }
+
+    private fun translationFile(id: String, language: String, source: TranscriptSource) =
+        File(translationDir, "$id${fileSuffix(source)}.$language.jsonl")
+
+    private fun transcriptFile(id: String, source: TranscriptSource) =
+        File(transcriptDir, "$id${fileSuffix(source)}.jsonl")
+
+    /** On-device files keep their names from before sources were kept apart; the publisher's get a suffix. */
+    private fun fileSuffix(source: TranscriptSource) = if (source == TranscriptSource.DEVICE) "" else "~${source.key}"
 
     fun idFor(uri: Uri): String = LocalFiles.episodeId(uri.toString())
 
     private suspend fun <T> withLock(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
             importLegacyIndex()
+            separateSources()
             block()
+        }
+    }
+
+    /**
+     * Before #57 a publisher transcript took the on-device slot (file and progress fields). Moves
+     * each to the publisher's own file and fields, with its translations, once.
+     */
+    private suspend fun separateSources() {
+        if (separated) return
+        separated = true
+        for (entity in dao.listWithPublisherInDeviceSlot()) {
+            val publisher = TranscriptSource.PUBLISHER
+            transcriptFile(entity.id, TranscriptSource.DEVICE).takeIf { it.exists() }
+                ?.renameTo(transcriptFile(entity.id, publisher))
+            translationDir.listFiles { f -> f.name.startsWith("${entity.id}.") }?.let { files ->
+                for (f in files) {
+                    f.renameTo(
+                        File(
+                            translationDir,
+                            "${entity.id}${fileSuffix(publisher)}.${f.name.removePrefix("${entity.id}.")}",
+                        ),
+                    )
+                }
+            }
+            dao.upsert(
+                entity.copy(
+                    publisherEngine = entity.transcriptEngine,
+                    transcriptEngine = null,
+                    transcribedMs = 0,
+                    transcriptComplete = false,
+                ),
+            )
         }
     }
 
@@ -275,6 +338,10 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
         playedAt = episode.playedAt,
         transcriptEngine = episode.transcriptEngine,
         alignment = episode.alignment,
+        transcriptSource = episode.transcriptSource,
+        publisherEngine = episode.publisherEngine,
+        publisherError = episode.publisherError,
+        publisherRetryAt = episode.publisherRetryAt,
     )
 }
 
@@ -304,6 +371,10 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     transcriptType = transcriptType,
     textTranscriptUrl = textTranscriptUrl,
     textTranscriptType = textTranscriptType,
+    transcriptSource = transcriptSource,
+    publisherEngine = publisherEngine,
+    publisherError = publisherError,
+    publisherRetryAt = publisherRetryAt,
     chaptersUrl = chaptersUrl,
     alignment = alignment,
 )

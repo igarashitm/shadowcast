@@ -26,6 +26,12 @@ object PublisherTranscript {
 
     fun isFromPublisher(engine: String?): Boolean = engine?.startsWith(PUBLISHER) == true
 
+    /** The label of an untimed publisher transcript timed by on-device recognition (#57). */
+    const val TIMED_ON_DEVICE = "Publisher (timed on device)"
+
+    /** A publisher transcript with the feed's own timings, which inserted ads can shift (#56). */
+    fun isTimedByPublisher(engine: String?): Boolean = isFromPublisher(engine) && engine != TIMED_ON_DEVICE
+
     fun formatOf(type: String): Format? = when (type.substringBefore(';').trim().lowercase()) {
         "application/json" -> Format.JSON
         "text/vtt" -> Format.VTT

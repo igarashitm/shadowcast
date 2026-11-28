@@ -16,7 +16,8 @@ interface PodcastDao {
             "(SELECT COUNT(*) FROM episodes WHERE episodes.podcastId = podcasts.id) AS episodeCount, " +
             "(SELECT COUNT(*) FROM episodes WHERE episodes.podcastId = podcasts.id AND playedAt IS NULL) " +
             "AS unplayedCount, " +
-            "EXISTS (SELECT 1 FROM episodes WHERE episodes.podcastId = podcasts.id AND transcriptUrl IS NOT NULL) " +
+            "EXISTS (SELECT 1 FROM episodes WHERE episodes.podcastId = podcasts.id AND " +
+            "(transcriptUrl IS NOT NULL OR textTranscriptUrl IS NOT NULL)) " +
             "AS hasTranscripts " +
             "FROM podcasts ORDER BY title COLLATE NOCASE",
     )
@@ -77,6 +78,10 @@ interface EpisodeDao {
 
     @Query("SELECT * FROM episodes WHERE id = :id")
     suspend fun get(id: String): EpisodeEntity?
+
+    /** Episodes whose publisher transcript is still in the on-device slot, from before #57. */
+    @Query("SELECT * FROM episodes WHERE transcriptEngine LIKE 'Publisher%'")
+    suspend fun listWithPublisherInDeviceSlot(): List<EpisodeEntity>
 
     @Upsert
     suspend fun upsert(episode: EpisodeEntity)

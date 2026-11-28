@@ -54,6 +54,7 @@ import io.github.igarashitm.shadowcast.transcript.NameCorrector
 import io.github.igarashitm.shadowcast.transcript.PhraseNavigation
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
+import io.github.igarashitm.shadowcast.transcript.SourceFacts
 import io.github.igarashitm.shadowcast.transcript.StoredAlignment
 import io.github.igarashitm.shadowcast.transcript.TimeMap
 import io.github.igarashitm.shadowcast.transcript.TimedWord
@@ -61,6 +62,8 @@ import io.github.igarashitm.shadowcast.transcript.Transcriber
 import io.github.igarashitm.shadowcast.transcript.TranscriberSampler
 import io.github.igarashitm.shadowcast.transcript.TranscriptAligner
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import io.github.igarashitm.shadowcast.transcript.TranscriptSource
+import io.github.igarashitm.shadowcast.transcript.TranscriptSources
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
@@ -156,7 +159,16 @@ data class PlayerState(
     val sync: SyncState? = null,
     /** Inserted ads by the index of the segment after them, shown above it. */
     val adsBefore: Map<Int, AdSpan> = emptyMap(),
-)
+    /** Which transcript is shown, and which the episode can show ([TranscriptSources]). */
+    val source: TranscriptSource = TranscriptSource.DEVICE,
+    val sources: List<TranscriptSource> = listOf(TranscriptSource.DEVICE),
+    /** About the publisher transcript while the on-device one is shown: timing it, or why it couldn't be loaded. */
+    val publisherNote: String? = null,
+) {
+    /** What made the transcript shown, e.g. "Publisher (WebVTT)" or "ML Kit Basic". */
+    val transcriptLabel: String?
+        get() = if (source == TranscriptSource.PUBLISHER) episode?.publisherEngine else episode?.transcriptEngine
+}
 
 /** How a publisher transcript lines up with the downloaded audio, which may have inserted ads (#56). */
 sealed interface SyncState {
@@ -210,8 +222,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     private var transcription: Job? = null
 
-    /** Episodes whose publisher transcript failed or was rejected with Re-transcribe, for this session. */
-    private val onDeviceOnly = mutableSetOf<String>()
+    /** The open episode's publisher transcript should be loaded (decided by [showTranscript]). */
+    private var pendingPublisherLoad = false
     private var lookupJob: Job? = null
 
     /** The open episode's publisher transcript sync, when it was applied; the saved file stays in transcript time. */
@@ -372,7 +384,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun syncedView(episode: Episode, raw: List<TranscriptSegment>): SyncedView {
         val uri = episode.uri
-        if (!PublisherTranscript.isFromPublisher(episode.transcriptEngine) || raw.isEmpty() || uri == null) {
+        if (!PublisherTranscript.isTimedByPublisher(episode.publisherEngine) || raw.isEmpty() || uri == null) {
             return SyncedView(raw, null, null)
         }
         val stored = AlignmentCodec.decode(episode.alignment)
@@ -403,7 +415,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val app = getApplication<Application>()
         val uri = episode.uri ?: return
         val key = AudioFileKey.of(app, uri) ?: return
-        val raw = store.loadTranscript(episode.id)
+        val raw = store.loadTranscript(episode.id, TranscriptSource.PUBLISHER)
         val words = raw.flatMap { it.words }.map { TimedWord(it.text, it.startMs) }
         val durationMs = episode.durationMs.takeIf { it > 0 } ?: AudioDecoder.durationMs(app, uri)
         DebugLog.i("Sync", "Syncing the publisher transcript of \"${episode.title}\" with its audio")
@@ -414,7 +426,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             is Alignment.Failed -> StoredAlignment(key, null, result.reason)
         }
         store.update(episode.id) { it.copy(alignment = AlignmentCodec.encode(stored)) }
-        if (_state.value.episode?.id != episode.id) return
+        if (_state.value.episode?.id != episode.id || _state.value.source != TranscriptSource.PUBLISHER) return
         val map = stored.map
         timeMap = map
         val segments = map?.apply(raw) ?: raw
@@ -445,7 +457,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(translation = null) }
             return
         }
-        translationJob = viewModelScope.launch { translate(episode.id, language) }
+        val source = _state.value.source
+        translationJob = viewModelScope.launch { translate(episode.id, language, source) }
     }
 
     /**
@@ -453,8 +466,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      * [TranslationPlan]), saving each so reopening doesn't translate again. New phrases from a
      * transcription in progress are picked up as they arrive.
      */
-    private suspend fun translate(id: String, language: LookupLanguage) {
-        val saved = store.loadTranslations(id, language.code)
+    private suspend fun translate(id: String, language: LookupLanguage, source: TranscriptSource) {
+        val saved = store.loadTranslations(id, language.code, source)
         setTranslation(language) { TranscriptTranslation(language, saved, TranslationStatus.Translating) }
         try {
             if (!translator.isReady(TRANSCRIPT_LANGUAGE.code, language.code)) {
@@ -483,7 +496,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     continue
                 }
                 val text = translator.translate(TranslationPlan.text(segment), TRANSCRIPT_LANGUAGE.code, language.code)
-                store.appendTranslation(id, language.code, segment.index, text)
+                store.appendTranslation(id, language.code, segment.index, text, source)
                 setTranslation(language) {
                     it?.copy(texts = it.texts + (segment.index to text), status = TranslationStatus.Translating)
                 }
@@ -527,26 +540,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             played =
                 episode.playedAt != null,
         )
-        val view = syncedView(episode, store.loadTranscript(episode.id))
-        val segments = view.segments
-        timeMap = view.map
-        _state.update {
-            PlayerState(
-                episode = episode,
-                segments = segments,
-                words = segments.flatMap { s -> s.words },
-                sync = view.sync,
-                adsBefore = view.map?.adsBefore(segments).orEmpty(),
-                status = if (episode.transcriptComplete && segments.isNotEmpty()) {
-                    TranscriptStatus.Done
-                } else {
-                    TranscriptStatus.Preparing
-                },
-                positionMs = startMs,
-                speed = it.speed,
-                expanded = expand,
-            )
-        }
+        _state.update { PlayerState(episode = episode, positionMs = startMs, speed = it.speed, expanded = expand) }
+        showTranscript(episode)
 
         val player = connected.await()
         if (player.currentMediaItem?.mediaId != episode.id) {
@@ -566,61 +561,138 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun resumeTranscriptionIfNeeded() {
         val s = _state.value
         val episode = s.episode ?: return
-        if (s.status == TranscriptStatus.Done) return
         if (transcription?.isActive == true) return
-
-        val url = episode.transcriptUrl
-        val type = episode.transcriptType
-        val onDevice = episode.id in onDeviceOnly || retranscribeQueue.current.isStarted(episode.id)
-        if (s.segments.isEmpty() && url != null && type != null && !onDevice) {
-            transcription = viewModelScope.launch {
-                if (!usePublisherTranscript(episode, url, type)) {
-                    transcribeOnDevice()
-                } else if (_state.value.sync == SyncState.Syncing) {
-                    if (hasMicPermission) {
-                        store.get(episode.id)?.let { syncTranscript(it) }
-                    } else {
-                        _state.update { it.copy(sync = SyncState.NeedsPermission) }
-                    }
-                }
+        if (s.source == TranscriptSource.PUBLISHER) {
+            if (s.segments.isEmpty() && pendingPublisherLoad) {
+                transcription = viewModelScope.launch { loadPublisher(episode) }
             }
             return
         }
+        if (s.status == TranscriptStatus.Done) return
         transcribeOnDevice()
     }
 
-    /** Loads and saves the publisher's transcript; false if it couldn't be used. */
-    private suspend fun usePublisherTranscript(episode: Episode, url: String, type: String): Boolean {
+    // ---- Transcript sources (#57) ----
+
+    private fun sourceFacts(episode: Episode) = SourceFacts(
+        publisherLinked = episode.transcriptUrl != null || episode.textTranscriptUrl != null,
+        publisherUntimed = episode.transcriptUrl == null && episode.textTranscriptUrl != null,
+        publisherReady = episode.publisherEngine != null,
+        publisherRetryAtMs = episode.publisherRetryAt,
+        choice = TranscriptSource.of(episode.transcriptSource),
+    )
+
+    /**
+     * Shows [episode]'s transcript from the source [TranscriptSources] picks (the publisher's in
+     * audio time when synced, #56), and notes whether the publisher's still has to be loaded.
+     */
+    private suspend fun showTranscript(episode: Episode) {
+        val facts = sourceFacts(episode)
+        val decision = TranscriptSources.decide(facts, System.currentTimeMillis())
+        pendingPublisherLoad = decision.loadPublisher
+        val view = if (decision.show == TranscriptSource.PUBLISHER) {
+            syncedView(episode, store.loadTranscript(episode.id, TranscriptSource.PUBLISHER))
+        } else {
+            SyncedView(store.loadTranscript(episode.id), null, null)
+        }
+        timeMap = view.map
+        val segments = view.segments
+        val done = segments.isNotEmpty() && (decision.show == TranscriptSource.PUBLISHER || episode.transcriptComplete)
+        val note = when {
+            decision.timingPublisher -> TIMING_PUBLISHER
+
+            decision.show == TranscriptSource.DEVICE && facts.choice != TranscriptSource.DEVICE &&
+                facts.publisherLinked && episode.publisherError != null ->
+                "Couldn't load the publisher transcript (${episode.publisherError}); it's tried again the next time " +
+                    "you open the episode."
+
+            else -> null
+        }
+        _state.update {
+            it.copy(
+                episode = episode,
+                segments = segments,
+                words = segments.flatMap { s -> s.words },
+                sync = view.sync,
+                adsBefore = view.map?.adsBefore(segments).orEmpty(),
+                status = if (done) TranscriptStatus.Done else TranscriptStatus.Preparing,
+                source = decision.show,
+                sources = TranscriptSources.available(facts),
+                publisherNote = note,
+            )
+        }
+    }
+
+    /**
+     * Shows the [source] transcript of the open episode from now on, remembered for it; switching
+     * is instant, since every source keeps its own transcript and translations. Choosing the
+     * publisher's tries loading it again right away.
+     */
+    fun setTranscriptSource(source: TranscriptSource) {
+        val episode = _state.value.episode ?: return
+        DebugLog.i("Transcription", "Transcript source of \"${episode.title}\": ${source.key}")
+        viewModelScope.launch {
+            transcription?.cancelAndJoin()
+            translationJob?.cancelAndJoin()
+            store.update(episode.id) {
+                it.copy(
+                    transcriptSource = source.key,
+                    publisherRetryAt = if (source == TranscriptSource.PUBLISHER) null else it.publisherRetryAt,
+                )
+            }
+            val updated = store.get(episode.id) ?: return@launch
+            wordSelection = null
+            _state.update { it.copy(loopSegment = null, selection = null, translation = null) }
+            showTranscript(updated)
+            startTranslation()
+            resumeTranscriptionIfNeeded()
+            syncIfNeeded()
+        }
+    }
+
+    /**
+     * Loads the publisher's timed transcript into its own slot and shows it, then syncs it with
+     * the download (#56). A failure (often just offline) is remembered with a time to try again,
+     * and the on-device transcript is shown meanwhile, with the reason.
+     */
+    private suspend fun loadPublisher(episode: Episode) {
+        val url = episode.transcriptUrl ?: return
+        val type = episode.transcriptType ?: return
+        pendingPublisherLoad = false
         _state.update { it.copy(status = TranscriptStatus.LoadingPublisherTranscript) }
         val loaded = try {
             publisherTranscripts.load(url, type)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            DebugLog.w("Transcription", "Publisher transcript $url unusable; transcribing on device", e)
-            onDeviceOnly += episode.id
-            return false
+            val reason = e.message ?: e.javaClass.simpleName
+            DebugLog.w("Transcription", "Publisher transcript $url couldn't be loaded; showing the on-device one", e)
+            store.update(episode.id) {
+                it.copy(
+                    publisherError = reason,
+                    publisherRetryAt = System.currentTimeMillis() + TranscriptSources.RETRY_AFTER_MS,
+                )
+            }
+            store.get(episode.id)?.let { showTranscript(it) }
+            if (_state.value.source == TranscriptSource.DEVICE && _state.value.status != TranscriptStatus.Done) {
+                transcribeOnDevice()
+            }
+            return
         }
-        store.replaceTranscript(episode.id, loaded.segments)
+        store.replaceTranscript(episode.id, loaded.segments, TranscriptSource.PUBLISHER)
         store.update(episode.id) {
-            it.copy(
-                transcribedMs = loaded.segments.last().endMs,
-                transcriptComplete = true,
-                transcriptEngine = loaded.engine,
-            )
+            it.copy(publisherEngine = loaded.engine, publisherError = null, publisherRetryAt = null, alignment = null)
         }
         DebugLog.i("Transcription", "Using ${loaded.engine}: ${loaded.segments.size} segments from $url")
-        _state.update {
-            it.copy(
-                episode = it.episode?.copy(transcriptEngine = loaded.engine, alignment = null),
-                segments = loaded.segments,
-                words = loaded.segments.flatMap { segment -> segment.words },
-                status = TranscriptStatus.Done,
-                sync = SyncState.Syncing.takeIf { _ -> episode.uri != null },
-                adsBefore = emptyMap(),
-            )
+        val updated = store.get(episode.id) ?: return
+        showTranscript(updated)
+        if (_state.value.sync == SyncState.Syncing) {
+            if (hasMicPermission) {
+                syncTranscript(updated)
+            } else {
+                _state.update { it.copy(sync = SyncState.NeedsPermission) }
+            }
         }
-        return true
     }
 
     private suspend fun transcribeOnDevice() {
@@ -789,12 +861,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun retranscribeCurrentFirst() {
         combine(_state.map { it.episode?.id }.distinctUntilChanged(), retranscribeQueue.queue) { id, queue ->
             id?.takeIf { queue.isPending(it) }
-        }.distinctUntilChanged().collect { id -> if (id != null) retranscribe() }
+        }.distinctUntilChanged().collect { id -> if (id != null) retranscribe(choose = false) }
     }
 
     /** A loaded publisher transcript that hasn't been synced with this download's audio yet. */
-    private fun needsSync(episode: Episode): Boolean = episode.uri != null && episode.transcriptComplete &&
-        PublisherTranscript.isFromPublisher(episode.transcriptEngine) && episode.alignment == null
+    private fun needsSync(episode: Episode): Boolean = episode.uri != null &&
+        PublisherTranscript.isTimedByPublisher(episode.publisherEngine) && episode.alignment == null
 
     private suspend fun syncInBackground(episode: Episode) {
         try {
@@ -1163,23 +1235,40 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         player?.play()
     }
 
-    /** Throws the saved transcript away and transcribes the episode again from the start. */
-    fun retranscribe() {
+    /**
+     * Throws the on-device transcript away and transcribes the episode again from the start; the
+     * publisher's, if any, stays as it is. [choose] also switches the episode to the on-device
+     * transcript, as the player's Re-transcribe on device does; the re-transcription queue doesn't.
+     */
+    fun retranscribe(choose: Boolean = true) {
         val episode = _state.value.episode ?: return
         DebugLog.i("Transcription", "Re-transcribe \"${episode.title}\" requested")
         viewModelScope.launch {
+            if (!choose && _state.value.source == TranscriptSource.PUBLISHER) {
+                resetTranscript(episode.id)
+                return@launch
+            }
             // Wait for the running job to stop so it can't append to the file we're clearing.
             transcription?.cancelAndJoin()
             wordSelection = null
             translationJob?.cancelAndJoin()
             resetTranscript(episode.id)
+            if (choose) store.update(episode.id) { it.copy(transcriptSource = TranscriptSource.DEVICE.key) }
+            timeMap = null
             _state.update {
                 it.copy(
+                    episode = it.episode?.let { e ->
+                        if (choose) e.copy(transcriptSource = TranscriptSource.DEVICE.key) else e
+                    },
                     segments = emptyList(),
                     words = emptyList(),
                     loopSegment = null,
                     selection = null,
                     status = TranscriptStatus.Preparing,
+                    source = TranscriptSource.DEVICE,
+                    sync = null,
+                    adsBefore = emptyMap(),
+                    publisherNote = null,
                 )
             }
             startTranslation()
@@ -1193,18 +1282,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      * share this, so both reset exactly the same things.
      */
     private suspend fun resetTranscript(id: String) {
-        onDeviceOnly += id
         retranscribeQueue.update { it.start(id) }
         store.replaceTranscript(id, emptyList())
         store.deleteTranslations(id)
         store.deleteSpeakerState(id)
-        store.update(id) {
-            it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null, alignment = null)
-        }
-        if (_state.value.episode?.id == id) {
-            timeMap = null
-            _state.update { it.copy(sync = null, adsBefore = emptyMap()) }
-        }
+        store.update(id) { it.copy(transcribedMs = 0, transcriptComplete = false, transcriptEngine = null) }
         DebugLog.i("Transcription", "Reset the transcript of $id to transcribe it again")
     }
 
@@ -1257,8 +1339,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         if (from !in speakerRenames.values) speakerRenames[from] = name
         _state.update { it.copy(segments = renamed) }
         viewModelScope.launch {
-            val saved = if (timeMap != null) renameSpeaker(store.loadTranscript(episode.id), from, to) else renamed
-            store.replaceTranscript(episode.id, saved)
+            val source = _state.value.source
+            val saved = if (timeMap != null) {
+                renameSpeaker(store.loadTranscript(episode.id, source), from, to)
+            } else {
+                renamed
+            }
+            store.replaceTranscript(episode.id, saved, source)
             DebugLog.i("Transcription", "Renamed speaker \"$from\" to \"${to.trim()}\"")
         }
     }
@@ -1277,6 +1364,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val ABOUT_CHARS = 300
+        const val TIMING_PUBLISHER =
+            "Timing the publisher transcript with the audio; showing the on-device one meanwhile."
         const val SYNC_FAILED = "Couldn't sync this transcript with the audio; tap Transcribe on device instead."
 
         /** Transcripts are English: [MlKitTranscriber] recognizes with an English locale. */

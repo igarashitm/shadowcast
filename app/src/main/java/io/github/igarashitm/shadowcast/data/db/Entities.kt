@@ -100,6 +100,16 @@ data class EpisodeEntity(
      */
     @ColumnInfo(defaultValue = "NULL") val textTranscriptUrl: String? = null,
     @ColumnInfo(defaultValue = "NULL") val textTranscriptType: String? = null,
+    /**
+     * Which transcript the user chose to see ("publisher" or "device"), or null to let the app
+     * decide (`TranscriptSources`). [transcribedMs], [transcriptComplete] and [transcriptEngine]
+     * describe the on-device transcript; [publisherEngine] labels the saved publisher one.
+     */
+    @ColumnInfo(defaultValue = "NULL") val transcriptSource: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val publisherEngine: String? = null,
+    /** Why loading the publisher transcript failed last, and when to try again. */
+    @ColumnInfo(defaultValue = "NULL") val publisherError: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val publisherRetryAt: Long? = null,
     /** A Podcasting 2.0 chapters file, shown on the episode page. */
     @ColumnInfo(defaultValue = "NULL") val chaptersUrl: String? = null,
     /** The publisher transcript synced with this download's audio (#56), as `AlignmentCodec` JSON. */

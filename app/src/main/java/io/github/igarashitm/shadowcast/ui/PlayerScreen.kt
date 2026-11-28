@@ -92,6 +92,7 @@ import io.github.igarashitm.shadowcast.lookup.TextApps
 import io.github.igarashitm.shadowcast.transcript.AdSpan
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import io.github.igarashitm.shadowcast.transcript.TranscriptSource
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.WordBox
 import io.github.igarashitm.shadowcast.transcript.WordSelection
@@ -177,16 +178,38 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                                 vm.closePlayer()
                             },
                         )
-                        DropdownMenuItem(
-                            text = {
-                                val publisher = PublisherTranscript.isFromPublisher(state.episode?.transcriptEngine)
-                                Text(if (publisher) "Transcribe on device instead" else "Re-transcribe episode")
-                            },
-                            onClick = {
-                                menuOpen = false
-                                vm.retranscribe()
-                            },
-                        )
+                        if (TranscriptSource.PUBLISHER in state.sources) {
+                            val showing = state.source
+                            val other = if (showing == TranscriptSource.PUBLISHER) {
+                                TranscriptSource.DEVICE
+                            } else {
+                                TranscriptSource.PUBLISHER
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        when {
+                                            other == TranscriptSource.PUBLISHER -> "Show the publisher's transcript"
+                                            (state.episode?.transcribedMs ?: 0) > 0 -> "Show the on-device transcript"
+                                            else -> "Transcribe on device instead"
+                                        },
+                                    )
+                                },
+                                onClick = {
+                                    menuOpen = false
+                                    vm.setTranscriptSource(other)
+                                },
+                            )
+                        }
+                        if (state.source == TranscriptSource.DEVICE) {
+                            DropdownMenuItem(
+                                text = { Text("Re-transcribe on device") },
+                                onClick = {
+                                    menuOpen = false
+                                    vm.retranscribe()
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Debug log") },
                             onClick = {
@@ -359,11 +382,14 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
                 )
             }
         }
+        state.publisherNote?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         when (val status = state.status) {
             TranscriptStatus.Idle -> Unit
 
             TranscriptStatus.Done -> {
-                state.episode?.transcriptEngine?.let {
+                state.transcriptLabel?.let {
                     Text(
                         "Transcript: $it",
                         style = MaterialTheme.typography.labelSmall,

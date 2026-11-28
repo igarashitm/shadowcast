@@ -41,6 +41,12 @@ data class Episode(
     /** An untimed publisher transcript (HTML or text), when the feed has no timed one. */
     val textTranscriptUrl: String? = null,
     val textTranscriptType: String? = null,
+    /** The transcript the user chose ("publisher" or "device"; see `TranscriptSource`), or null for the default. */
+    val transcriptSource: String? = null,
+    /** The saved publisher transcript's label, e.g. "Publisher (WebVTT)"; null until one is saved. */
+    val publisherEngine: String? = null,
+    val publisherError: String? = null,
+    val publisherRetryAt: Long? = null,
     val chaptersUrl: String? = null,
     /** The publisher transcript's sync with this file's audio (#56), as `AlignmentCodec` JSON; null until synced. */
     val alignment: String? = null,
