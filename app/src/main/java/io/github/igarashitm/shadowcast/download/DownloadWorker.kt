@@ -55,6 +55,11 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                     showProgress(active.update(ActiveDownload(id, episode.title, downloaded, total)))
                 }
             }
+            if (episodes.get(id) == null) {
+                target.delete()
+                DebugLog.i("Downloads", "\"${episode.title}\" finished after its podcast was removed; file deleted")
+                return Result.success()
+            }
             val uri = EpisodeDownloads.fileUri(target)
             val durationMs = runCatching { AudioDecoder.durationMs(applicationContext, uri.toUri()) }.getOrDefault(0L)
             episodes.finishDownload(id, uri, durationMs)

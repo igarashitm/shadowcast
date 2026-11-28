@@ -147,4 +147,12 @@ class AutoDownloadPlannerTest {
     fun keepsPlayedDownloadsWhenDeletionIsOff() {
         assertEquals(emptyList<String>(), plan(listOf(ep("p", 1, played = 1, local = "file:///p"))).delete)
     }
+
+    @Test
+    fun episodesOfARemovedPodcastAreNeverDownloaded() {
+        val leftOver = listOf(ep("orphan1", 5, podcast = 9), ep("orphan2", 6, podcast = 9))
+        val result = plan(leftOver + ep("kept", 4))
+
+        assertEquals(listOf("kept"), result.download)
+    }
 }

@@ -52,6 +52,11 @@ class EpisodeDownloads(private val context: Context, private val db: ShadowcastD
         DebugLog.i("Downloads", "Queued \"${episode.title}\" (unmeteredOnly=$unmeteredOnly)")
     }
 
+    /** Cancels [episodeId]'s download job only, for an episode whose row is already gone. */
+    fun cancelWork(episodeId: String) {
+        workManager.cancelUniqueWork(workName(episodeId))
+    }
+
     /** Stops a download and throws away what was downloaded so far. */
     suspend fun cancel(episodeId: String) {
         workManager.cancelUniqueWork(workName(episodeId))

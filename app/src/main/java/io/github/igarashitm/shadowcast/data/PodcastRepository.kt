@@ -5,15 +5,19 @@ import io.github.igarashitm.shadowcast.data.db.PodcastEntity
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
+import io.github.igarashitm.shadowcast.download.UnsubscribePlan
 import io.github.igarashitm.shadowcast.feed.FeedException
 import io.github.igarashitm.shadowcast.feed.FeedFetcher
 import io.github.igarashitm.shadowcast.feed.FeedUrls
 import io.github.igarashitm.shadowcast.feed.FeedValidators
 import io.github.igarashitm.shadowcast.feed.FetchResult
 import io.github.igarashitm.shadowcast.feed.ParsedFeed
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 /** Subscriptions: adding a podcast by feed address, refreshing it, and removing it. */
 class PodcastRepository(
@@ -94,13 +98,29 @@ class PodcastRepository(
     suspend fun isSubscribed(address: String): Boolean =
         FeedUrls.normalize(address)?.let { podcasts.findByFeedUrl(it) } != null
 
-    /** Removes the podcast, its episodes, their downloads and their transcripts. */
+    /**
+     * Removes the podcast, its episodes, their downloads and their transcripts. The rows go first,
+     * in one statement (episodes by cascade): from then on no refresh, automatic download or Up
+     * Next can bring them back, while the cleanup that follows only touches the episodes that had
+     * a download ([UnsubscribePlan]). A download still running finds its episode gone and drops
+     * its file. Callers run this in the application's scope, since leaving the screen mustn't
+     * stop it half-way.
+     */
     suspend fun unsubscribe(podcastId: Long) {
-        val ids = episodeDao.listForPodcast(podcastId).map { it.id }
-        for (id in ids) downloads.delete(id)
+        DebugLog.i("Podcasts", "Unsubscribing podcast $podcastId")
+        val list = episodeDao.listForPodcast(podcastId)
+        val parts = list.filter { it.download != null || it.downloadedBytes > 0 }
+            .associate { it.id to downloads.targetFile(it)?.let(AudioDownloader::partFile) }
+        val plan = UnsubscribePlan.of(list) { parts[it.id] }
         podcasts.delete(podcastId)
-        for (id in ids) episodes.deleteTranscript(id)
-        DebugLog.i("Podcasts", "Unsubscribed podcast $podcastId (${ids.size} episodes)")
+        for (id in plan.cancel) downloads.cancelWork(id)
+        withContext(Dispatchers.IO) { for (file in plan.files) file.delete() }
+        for (episode in list) episodes.deleteTranscript(episode.id)
+        DebugLog.i(
+            "Podcasts",
+            "Unsubscribed podcast $podcastId (${list.size} episodes, ${plan.cancel.size} downloads cancelled, " +
+                "${plan.files.size} files removed)",
+        )
     }
 
     private suspend fun save(

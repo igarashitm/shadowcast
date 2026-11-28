@@ -502,7 +502,15 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun unsubscribe(podcastId: Long) {
         if (_openPodcast.value == podcastId) _openPodcast.value = null
-        viewModelScope.launch { repository.unsubscribe(podcastId) }
+        getApplication<Application>().container.appScope.launch {
+            try {
+                repository.unsubscribe(podcastId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.e("Podcasts", "Unsubscribing podcast $podcastId failed", e)
+            }
+        }
     }
 
     private companion object {
