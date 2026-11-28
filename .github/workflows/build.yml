@@ -48,7 +48,18 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Stable debug signing key
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+            echo "DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::DEBUG_KEYSTORE_BASE64 secret not set; this APK can't update one from another build"
+          fi
 
       - name: Formatting (ktlint via Spotless)
         id: format
@@ -60,6 +71,9 @@ jobs:
           ./gradlew spotlessApply
           git diff > spotless.patch
           echo "Apply locally with: git apply spotless.patch (or run ./gradlew spotlessApply)"
+          echo "----- BEGIN spotless.patch -----"
+          cat spotless.patch
+          echo "----- END spotless.patch -----"
 
       - uses: actions/upload-artifact@v4
         if: failure() && steps.format.outcome == 'failure'
@@ -68,7 +82,12 @@ jobs:
           path: spotless.patch
 
       - name: Android Lint
+        id: lint
         run: ./gradlew :app:lintDebug
+
+      - name: Print lint report
+        if: failure() && steps.lint.outcome == 'failure'
+        run: cat app/build/reports/lint-results.txt
 
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest

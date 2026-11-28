@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.transcript
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,13 +13,23 @@ class WordTimingEstimatorTest {
 
     @Test
     fun firstWordStartsSlightlyBeforeVoicedStart() {
-        val words = WordTimingEstimator.estimate("hello world", phraseStartMs = 1_000, voicedStartMs = 1_300, voicedEndMs = 2_300)
+        val words = WordTimingEstimator.estimate(
+            "hello world",
+            phraseStartMs = 1_000,
+            voicedStartMs = 1_300,
+            voicedEndMs = 2_300,
+        )
         assertEquals(1_220L, words[0].second)
     }
 
     @Test
     fun onsetPadNeverGoesBeforePhraseStart() {
-        val words = WordTimingEstimator.estimate("hi", phraseStartMs = 1_000, voicedStartMs = 1_020, voicedEndMs = 1_500)
+        val words = WordTimingEstimator.estimate(
+            "hi",
+            phraseStartMs = 1_000,
+            voicedStartMs = 1_020,
+            voicedEndMs = 1_500,
+        )
         assertEquals(1_000L, words[0].second)
     }
 
@@ -37,5 +48,22 @@ class WordTimingEstimatorTest {
         val starts = words.map { it.second }
         assertEquals(starts.sorted(), starts)
         assertTrue(starts.all { it in 5_000L..8_000L })
+    }
+
+    @Test
+    fun firstWordFromProgressMapsArrivalTimeOntoAudio() {
+        // 10 s phrase processed in 1 s; the first word appeared 40% of the way through.
+        val progress = listOf(
+            RecognitionProgress(100, 0),
+            RecognitionProgress(400, 1),
+            RecognitionProgress(600, 3),
+            RecognitionProgress(1_000, 6),
+        )
+        assertEquals(24_000L, WordTimingEstimator.firstWordFromProgress(progress, 1_000, 20_000, 30_000))
+    }
+
+    @Test
+    fun tooFewPartialsGiveNoFirstWord() {
+        assertNull(WordTimingEstimator.firstWordFromProgress(listOf(RecognitionProgress(500, 2)), 500, 0, 2_000))
     }
 }

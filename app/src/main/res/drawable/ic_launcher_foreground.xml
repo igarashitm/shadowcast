@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Echo + sparkle (Midnight & coral): a coral echo bubble behind a white speech bubble with a
+     two-peak sound wave, and sparkles for the AI. Adaptive icon foreground, 108dp canvas, content
+     inside the central 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/brand_coral"
+        android:pathData="M40,38h36a7,7 0 0,1 7,7v19a7,7 0 0,1 -7,7H59l-10,8v-8h-9a7,7 0 0,1 -7,-7V45a7,7 0 0,1 7,-7z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,29h36a7,7 0 0,1 7,7v19a7,7 0 0,1 -7,7H48l-10,8v-8h-7a7,7 0 0,1 -7,-7V36a7,7 0 0,1 7,-7z" />
+    <path
+        android:fillColor="@color/brand_midnight"
+        android:pathData="M31,42.26h0a1.75,1.75 0,0 1,1.75,1.75v2.97a1.75,1.75 0,0 1,-1.75,1.75h-0a1.75,1.75 0,0 1,-1.75,-1.75v-2.97a1.75,1.75 0,0 1,1.75,-1.75z M37,38.38h0a1.75,1.75 0,0 1,1.75,1.75v10.74a1.75,1.75 0,0 1,-1.75,1.75h-0a1.75,1.75 0,0 1,-1.75,-1.75v-10.74a1.75,1.75 0,0 1,1.75,-1.75z M43,34.50h0a1.75,1.75 0,0 1,1.75,1.75v18.50a1.75,1.75 0,0 1,-1.75,1.75h-0a1.75,1.75 0,0 1,-1.75,-1.75v-18.50a1.75,1.75 0,0 1,1.75,-1.75z M49,37.74h0a1.75,1.75 0,0 1,1.75,1.75v12.03a1.75,1.75 0,0 1,-1.75,1.75h-0a1.75,1.75 0,0 1,-1.75,-1.75v-12.03a1.75,1.75 0,0 1,1.75,-1.75z M55,40.32h0a1.75,1.75 0,0 1,1.75,1.75v6.85a1.75,1.75 0,0 1,-1.75,1.75h-0a1.75,1.75 0,0 1,-1.75,-1.75v-6.85a1.75,1.75 0,0 1,1.75,-1.75z M61,37.09h0a1.75,1.75 0,0 1,1.75,1.75v13.32a1.75,1.75 0,0 1,-1.75,1.75h-0a1.75,1.75 0,0 1,-1.75,-1.75v-13.32a1.75,1.75 0,0 1,1.75,-1.75z M67,42.26h0a1.75,1.75 0,0 1,1.75,1.75v2.97a1.75,1.75 0,0 1,-1.75,1.75h-0a1.75,1.75 0,0 1,-1.75,-1.75v-2.97a1.75,1.75 0,0 1,1.75,-1.75z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M76,61.5Q76.9,65.1 80.5,66Q76.9,66.9 76,70.5Q75.1,66.9 71.5,66Q75.1,65.1 76,61.5Z M66.5,64.5Q66.9,66.1 68.5,66.5Q66.9,66.9 66.5,68.5Q66.1,66.9 64.5,66.5Q66.1,66.1 66.5,64.5Z" />
+</vector>
