@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.asr
 
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.debug.Logger
+import io.github.igarashitm.shadowcast.settings.migratedEngine
 import io.github.igarashitm.shadowcast.transcript.NameCorrector
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.SegmentFinisher
@@ -215,5 +216,11 @@ class ParakeetLogicTest {
         assertNull(EngineChoice.installed(large) { false })
         assertEquals(Engine.ML_KIT_BASIC, Engine.of("mlkit-basic"))
         assertNull(Engine.of("x"))
+    }
+
+    @Test
+    fun theOldGeminiNanoSwitchMigratesToTheSameEngine() {
+        assertEquals(Engine.AUTOMATIC, migratedEngine(usedGeminiNano = true))
+        assertEquals(Engine.ML_KIT_BASIC, migratedEngine(usedGeminiNano = false))
     }
 }

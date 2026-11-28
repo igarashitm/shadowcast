@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.R
+import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.TextApp
@@ -116,6 +117,9 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
         .takeIf { it >= 0 && state.words[it].segmentIndex == activeSegment } ?: -1
     var menuOpen by remember { mutableStateOf(false) }
     var choosingTranslation by remember { mutableStateOf(false) }
+    state.modelOffer?.let { offer ->
+        ModelOfferDialog(offer, onChoose = vm::chooseParakeetModel, onDecline = vm::declineParakeetModel)
+    }
     if (choosingTranslation) {
         TranslationDialog(
             current = state.translation?.language,
@@ -249,6 +253,13 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                     state,
                     onRequestPermission = { micPermission.launch(Manifest.permission.RECORD_AUDIO) },
                     onRetry = vm::retryTranscription,
+                )
+            }
+            state.engineNote?.let { note ->
+                EngineNoteRow(
+                    note,
+                    onUseSmaller = { vm.chooseParakeetModel(AsrModels.PARAKEET_SMALL) },
+                    onDismiss = vm::dismissEngineNote,
                 )
             }
             if (debug) DebugPanel()

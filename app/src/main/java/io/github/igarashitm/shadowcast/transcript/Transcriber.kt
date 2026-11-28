@@ -48,6 +48,9 @@ sealed interface TranscriptionUpdate {
     /** At the end: speaker labels to merge or renumber in the saved transcript (old → new). */
     data class SpeakerRelabel(val mapping: Map<String, String>) : TranscriptionUpdate
 
+    /** Recognition is slower than the audio over the last phrases ([realTimeFactor] > ~0.8); offer a smaller model. */
+    data class Slow(val realTimeFactor: Double) : TranscriptionUpdate
+
     data object Finished : TranscriptionUpdate
 }
 

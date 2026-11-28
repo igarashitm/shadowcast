@@ -9,6 +9,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.asr.AsrModelStore
+import io.github.igarashitm.shadowcast.asr.ParakeetSetup
 import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.data.LibrarySync
 import io.github.igarashitm.shadowcast.data.PodcastRepository
@@ -71,6 +72,7 @@ class AppContainer(app: Application) {
     }
     val translator: Translator by lazy { MlKitTranslator() }
     val asrModels: AsrModelStore by lazy { AsrModelStore(File(app.filesDir, "models/asr"), downloader) }
+    val parakeet: ParakeetSetup by lazy { ParakeetSetup(app, asrModels, settings, appScope) }
     val sync: LibrarySync by lazy { LibrarySync(database, podcasts, downloads, settings) }
 }
 
@@ -90,6 +92,13 @@ class ShadowcastApplication :
         val settings = container.settings.current
         RefreshWorker.schedule(this, settings)
         RefreshWorker.refreshIfStale(this, settings)
+        container.parakeet
+    }
+
+    /** Leaving the app's screens frees the Parakeet model's memory when nothing is transcribing. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) container.parakeet.engine.onBackground()
     }
 }
 

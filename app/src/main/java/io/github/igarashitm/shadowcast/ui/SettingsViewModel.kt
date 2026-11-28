@@ -4,6 +4,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.igarashitm.shadowcast.asr.AsrModel
+import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.RefreshWorker
 import io.github.igarashitm.shadowcast.data.Retranscribe
@@ -47,6 +49,20 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         app.container.retranscribe.update { it.cancel() }
         DebugLog.i("Transcription", "Cancelled the re-transcription queue")
     }
+    private val parakeet = app.container.parakeet
+
+    /** Each speech recognition model's download state, by id. */
+    val asrModels: StateFlow<Map<String, ModelState>> = app.container.asrModels.states
+
+    /** This device's Parakeet recommendation, worked out when Settings opens. */
+    val advice: ModelAdvisor.Advice by lazy { parakeet.advice() }
+
+    fun chooseParakeetModel(model: AsrModel) = parakeet.choose(model)
+
+    fun downloadParakeetModel(model: AsrModel) = parakeet.download(model)
+
+    fun deleteParakeetModel(model: AsrModel) = parakeet.delete(model)
+
     val defaultSpeakerModel: StateFlow<ModelState> = speakerModels.default
     val customSpeakerModel: StateFlow<ModelState> = speakerModels.custom
 

@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.ui
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -31,6 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.asr.AsrModel
+import io.github.igarashitm.shadowcast.asr.AsrModels
+import io.github.igarashitm.shadowcast.asr.Engine
+import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.settings.Settings
@@ -46,9 +51,16 @@ fun SettingsScreen(
     exportMessage: String?,
     onExportOpml: (Uri) -> Unit,
     speakerModels: SpeakerModelsState,
+    parakeetModels: ParakeetModelsState,
     retranscription: EngineRetranscription,
     onBack: () -> Unit,
 ) {
+    var showCredits by remember { mutableStateOf(false) }
+    if (showCredits) {
+        BackHandler { showCredits = false }
+        CreditsScreen(onBack = { showCredits = false })
+        return
+    }
     var confirmEngine by remember { mutableStateOf<Pair<String?, Int>?>(null) }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(speakerModels.onImport)
@@ -80,11 +92,49 @@ fun SettingsScreen(
                 onChange = { on -> onChange { it.copy(refreshUnmeteredOnly = on) } },
             )
             HorizontalDivider()
+            SectionTitle("Transcription")
+            ChoiceRow(
+                title = "Engine",
+                value = settings.engine,
+                options = Engine.entries,
+                label = { it.label },
+                onSelect = { engine -> onChange { it.copy(engine = engine) } },
+            )
+            Text(
+                "Automatic uses Gemini Nano's recognizer where the device has it, otherwise Parakeet once a model " +
+                    "is downloaded, and the built-in Basic recognizer until then. Everything runs on your device. " +
+                    "Applies to new transcriptions; use Re-transcribe in the player to redo an episode.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            for (model in AsrModels.PARAKEET) {
+                val state = parakeetModels.states[model.id] ?: ModelState.Missing
+                val recommended = if (model == parakeetModels.advice.model) " (recommended)" else ""
+                ModelRow(
+                    title = "Parakeet: ${modelTitle(model)}$recommended",
+                    detail = modelDetail(model) + " · downloaded from Hugging Face",
+                    selected = settings.parakeetModel == model.id,
+                    state = state,
+                    onSelect = { parakeetModels.onChoose(model) },
+                    action = if (state is ModelState.Ready) {
+                        "Delete" to { parakeetModels.onDelete(model) }
+                    } else {
+                        "Download" to { parakeetModels.onDownload(model) }
+                    },
+                )
+            }
+            Text(
+                parakeetModels.advice.reason,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            HorizontalDivider()
             SectionTitle("On-device AI")
             SwitchRow(
-                title = "Use Gemini Nano if available",
-                subtitle = "Off: transcribe with the Basic recognizer and don't use Gemini Nano for lookups. " +
-                    "Applies to new transcriptions; use Re-transcribe in the player to redo an episode.",
+                title = "Use Gemini Nano for lookups if available",
+                subtitle = "Off: explain words the way a device without Gemini Nano does.",
                 checked = settings.useGeminiNano,
                 onChange = { on -> onChange { it.copy(useGeminiNano = on) } },
             )
@@ -232,6 +282,21 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            HorizontalDivider()
+            SectionTitle("About")
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { showCredits = true }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text("Model credits", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Who made the speech and speaker models, and their licences.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
     confirmEngine?.let { (engine, count) ->
@@ -256,6 +321,15 @@ class EngineRetranscription(
 )
 
 private fun engineName(engine: String?): String = engine ?: "an earlier version (engine not recorded)"
+
+/** Parakeet model status, this device's recommendation and actions, from `SettingsViewModel`. */
+class ParakeetModelsState(
+    val states: Map<String, ModelState>,
+    val advice: ModelAdvisor.Advice,
+    val onChoose: (AsrModel) -> Unit,
+    val onDownload: (AsrModel) -> Unit,
+    val onDelete: (AsrModel) -> Unit,
+)
 
 /** Speaker model status and actions, from `SettingsViewModel`. */
 class SpeakerModelsState(
@@ -304,7 +378,7 @@ private fun ModelRow(
         }
         val (label, run) = action
         val busy = state is ModelState.Downloading
-        val showAction = state !is ModelState.Ready || label == "Remove"
+        val showAction = state !is ModelState.Ready || label == "Remove" || label == "Delete"
         if (showAction) TextButton(onClick = run, enabled = !busy) { Text(label) }
     }
 }

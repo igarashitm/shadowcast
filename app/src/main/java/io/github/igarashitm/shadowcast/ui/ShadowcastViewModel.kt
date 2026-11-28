@@ -15,6 +15,10 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.igarashitm.shadowcast.asr.AsrModel
+import io.github.igarashitm.shadowcast.asr.AsrModels
+import io.github.igarashitm.shadowcast.asr.EngineTranscriber
+import io.github.igarashitm.shadowcast.asr.ParakeetTranscriber
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
 import io.github.igarashitm.shadowcast.benchmark.TimingReport
@@ -166,11 +170,21 @@ data class PlayerState(
     val sources: List<TranscriptSource> = listOf(TranscriptSource.DEVICE),
     /** About the publisher transcript while the on-device one is shown: timing it, or why it couldn't be loaded. */
     val publisherNote: String? = null,
+    /** The first-use prompt to download a Parakeet model (#40), while it's open. */
+    val modelOffer: ModelOffer? = null,
+    /** About the transcription engine: too slow, or switched after crashes; null when there's nothing to say. */
+    val engineNote: EngineNote? = null,
 ) {
     /** What made the transcript shown, e.g. "Publisher (WebVTT)" or "ML Kit Basic". */
     val transcriptLabel: String?
         get() = if (source == TranscriptSource.PUBLISHER) episode?.publisherEngine else episode?.transcriptEngine
 }
+
+/** The models the first-use prompt offers, with this device's recommendation. */
+data class ModelOffer(val recommended: AsrModel, val reason: String, val models: List<AsrModel> = AsrModels.PARAKEET)
+
+/** A note about the transcription engine, shown above the transcript until dismissed. */
+data class EngineNote(val text: String, val offersSmallerModel: Boolean)
 
 /** How a publisher transcript lines up with the downloaded audio, which may have inserted ads (#56). */
 sealed interface SyncState {
@@ -194,9 +208,26 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     // Transcription and lookups share Gemini Nano, which runs one request at a time.
     private val modelGate = app.container.modelGate
-    private val transcriber: Transcriber =
-        MlKitTranscriber(app, modelGate, useGeminiNano = { app.container.settings.current.useGeminiNano })
     private val settings = app.container.settings
+    private val parakeet = app.container.parakeet
+    private val mlKitAdvanced = MlKitTranscriber(app, modelGate, useGeminiNano = { true })
+    private val transcriber: Transcriber = EngineTranscriber(
+        engine = { settings.current.engine },
+        installed = parakeet::installed,
+        advancedAvailable = mlKitAdvanced::advancedAvailable,
+        advanced = mlKitAdvanced,
+        basic = MlKitTranscriber(app, modelGate, useGeminiNano = { false }),
+        parakeet = { model ->
+            ParakeetTranscriber(
+                app,
+                parakeet.engine,
+                model,
+                slowFactor = { if (settings.current.debugSlowParakeet) DEBUG_SLOW_FACTOR else 1.0 },
+                onMeasured = parakeet::recordSpeed,
+            )
+        },
+        onOffer = ::offerParakeetModel,
+    )
     private val lookups = LookupEngine(
         Explainer(GeminiNano(), modelGate, enabled = { settings.current.useGeminiNano }),
         app.container.translator,
@@ -263,6 +294,15 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch { followPlayer(controller, expand = true) }
         }, ContextCompat.getMainExecutor(app))
         viewModelScope.launch { refreshLibrary() }
+        viewModelScope.launch {
+            parakeet.notice.collect { notice ->
+                if (notice !=
+                    null
+                ) {
+                    _state.update { it.copy(engineNote = EngineNote(notice, offersSmallerModel = false)) }
+                }
+            }
+        }
         viewModelScope.launch { trackPlayback() }
         viewModelScope.launch { transcribeAhead() }
         viewModelScope.launch { retranscribeCurrentFirst() }
@@ -835,8 +875,38 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             is TranscriptionUpdate.SpeakerRelabel ->
                 store.replaceTranscript(id, relabelSpeakers(store.loadTranscript(id), update.mapping))
 
-            TranscriptionUpdate.DownloadingModel, is TranscriptionUpdate.Progress -> Unit
+            TranscriptionUpdate.DownloadingModel, is TranscriptionUpdate.Progress, is TranscriptionUpdate.Slow -> Unit
         }
+    }
+
+    /** Opens the first-use prompt for a Parakeet model, unless it was answered before or is open. */
+    private fun offerParakeetModel() {
+        if (settings.current.askedParakeetModel || _state.value.modelOffer != null) return
+        val advice = parakeet.advice()
+        _state.update { it.copy(modelOffer = ModelOffer(advice.model, advice.reason)) }
+    }
+
+    /** The user picked [model] in the first-use prompt or a note: download it and use it from the next transcription. */
+    fun chooseParakeetModel(model: AsrModel) {
+        parakeet.choose(model)
+        _state.update { it.copy(modelOffer = null, engineNote = null) }
+    }
+
+    fun declineParakeetModel() {
+        parakeet.decline()
+        _state.update { it.copy(modelOffer = null) }
+    }
+
+    fun dismissEngineNote() {
+        parakeet.dismissNotice()
+        _state.update { it.copy(engineNote = null) }
+    }
+
+    private fun noteSlow(rtf: Double, engine: String) {
+        val large = engine == ParakeetTranscriber.label(AsrModels.PARAKEET_LARGE)
+        val text = "Transcribing takes about %.1f s per 1 s of audio on this device, so it may fall behind playback."
+            .format(rtf) + if (large) " The Standard model is about three times faster." else ""
+        _state.update { it.copy(engineNote = EngineNote(text, offersSmallerModel = large)) }
     }
 
     /**
@@ -1073,6 +1143,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         }
 
                         TranscriptionUpdate.Finished -> _state.update { it.copy(status = TranscriptStatus.Done) }
+
+                        is TranscriptionUpdate.Slow -> noteSlow(update.realTimeFactor, engine)
 
                         is TranscriptionUpdate.SpeakerRelabel -> _state.update {
                             it.copy(segments = relabelSpeakers(it.segments, update.mapping))
@@ -1459,6 +1531,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         const val TIMING_PUBLISHER =
             "Timing the publisher transcript with the audio; showing the on-device one meanwhile."
         const val SYNC_FAILED = "Couldn't sync this transcript with the audio; tap Transcribe on device instead."
+
+        /** The debug switch's "ten times slower", for trying the speed note on a fast device. */
+        const val DEBUG_SLOW_FACTOR = 10.0
 
         /** Transcripts are English: [MlKitTranscriber] recognizes with an English locale. */
         val TRANSCRIPT_LANGUAGE = LookupLanguage.ENGLISH

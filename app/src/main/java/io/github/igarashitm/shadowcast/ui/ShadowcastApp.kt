@@ -101,6 +101,8 @@ fun ShadowcastApp(
                         onTimingReport = vm::timingReport,
                         lookupAnswerDirectly = settings.lookupAnswerDirectly,
                         onLookupAnswerDirectly = { on -> settingsVm.update { it.copy(lookupAnswerDirectly = on) } },
+                        slowParakeet = settings.debugSlowParakeet,
+                        onSlowParakeet = { on -> settingsVm.update { it.copy(debugSlowParakeet = on) } },
                         benchmark = benchmarkState.takeIf { benchmarkVm.available },
                         benchmarkActions = BenchmarkActions(
                             onModel = benchmarkVm::selectModel,
@@ -122,6 +124,7 @@ fun ShadowcastApp(
                     val defaultSpeakerModel by settingsVm.defaultSpeakerModel.collectAsStateWithLifecycle()
                     val customSpeakerModel by settingsVm.customSpeakerModel.collectAsStateWithLifecycle()
                     val transcriptEngines by settingsVm.transcriptEngines.collectAsStateWithLifecycle()
+                    val asrModelStates by settingsVm.asrModels.collectAsStateWithLifecycle()
                     SettingsScreen(
                         settings = settings,
                         onChange = settingsVm::update,
@@ -133,6 +136,13 @@ fun ShadowcastApp(
                             onDownload = settingsVm::downloadSpeakerModel,
                             onImport = settingsVm::importSpeakerModel,
                             onRemoveCustom = settingsVm::removeCustomSpeakerModel,
+                        ),
+                        parakeetModels = ParakeetModelsState(
+                            states = asrModelStates,
+                            advice = settingsVm.advice,
+                            onChoose = settingsVm::chooseParakeetModel,
+                            onDownload = settingsVm::downloadParakeetModel,
+                            onDelete = settingsVm::deleteParakeetModel,
                         ),
                         retranscription = EngineRetranscription(
                             engines = transcriptEngines,

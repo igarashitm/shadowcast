@@ -1,0 +1,59 @@
+package io.github.igarashitm.shadowcast.asr
+
+import android.net.Uri
+import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
+import io.github.igarashitm.shadowcast.transcript.ResumePoint
+import io.github.igarashitm.shadowcast.transcript.Transcriber
+import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+
+/**
+ * The transcriber the app uses (#40): picks ML Kit Advanced, Parakeet or ML Kit Basic for each
+ * episode by the engine setting ([EngineChoice]) and hands the work to it, so ML Kit and Parakeet
+ * stay interchangeable behind [Transcriber]. [onOffer] is called when the user should be asked to
+ * download a Parakeet model; Basic transcribes meanwhile, so nothing waits for the answer.
+ */
+class EngineTranscriber(
+    private val engine: () -> Engine,
+    private val installed: () -> AsrModel?,
+    private val advancedAvailable: suspend () -> Boolean,
+    private val advanced: Transcriber,
+    private val basic: Transcriber,
+    private val parakeet: (AsrModel) -> Transcriber,
+    private val onOffer: () -> Unit,
+) : Transcriber {
+    override fun transcribe(
+        audio: Uri,
+        resume: ResumePoint,
+        names: List<String>,
+        speakers: SpeakerLabeling?,
+    ): Flow<TranscriptionUpdate> = flow {
+        val setting = engine()
+        val decision = EngineChoice.decide(setting, advancedAvailable, installed())
+        val chosen = when (decision) {
+            EngineDecision.Advanced -> {
+                DebugLog.i(TAG, "Engine ${setting.label}: Gemini Nano (Advanced) is available, using ML Kit")
+                advanced
+            }
+
+            is EngineDecision.Parakeet -> {
+                DebugLog.i(TAG, "Engine ${setting.label}: using ${decision.model.name}")
+                parakeet(decision.model)
+            }
+
+            is EngineDecision.Basic -> {
+                DebugLog.i(TAG, "Engine ${setting.label}: using ML Kit Basic, as ${decision.reason}")
+                if (decision.offerModel) onOffer()
+                basic
+            }
+        }
+        emitAll(chosen.transcribe(audio, resume, names, speakers))
+    }
+
+    private companion object {
+        const val TAG = "Transcription"
+    }
+}

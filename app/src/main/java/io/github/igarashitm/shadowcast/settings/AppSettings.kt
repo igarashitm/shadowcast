@@ -2,11 +2,15 @@ package io.github.igarashitm.shadowcast.settings
 
 import android.content.Context
 import androidx.core.content.edit
+import io.github.igarashitm.shadowcast.asr.Engine
 import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+/** The engine setting for someone who had "Use Gemini Nano if available" set to [usedGeminiNano] (#30). */
+fun migratedEngine(usedGeminiNano: Boolean): Engine = if (usedGeminiNano) Engine.AUTOMATIC else Engine.ML_KIT_BASIC
 
 /** App-wide preferences. Defaults favor battery and data: feeds are tiny, audio waits for Wi-Fi. */
 data class Settings(
@@ -22,10 +26,21 @@ data class Settings(
     /** When an episode ends, play the next one in Up Next (a phrase loop never reaches the end). */
     val continueWithQueue: Boolean = true,
     /**
-     * Use Gemini Nano where the device has it: Advanced speech recognition and word lookup. Off
-     * behaves like a device without it, to try that experience on a Pixel.
+     * Use Gemini Nano for word lookups where the device has it. Off behaves like a device without
+     * it, to try that experience on a Pixel. Speech recognition has its own [engine] setting (#40).
      */
     val useGeminiNano: Boolean = true,
+    /**
+     * Which engine transcribes (#40). It replaced "Use Gemini Nano if available", which also chose
+     * Advanced recognition: on became Automatic, off became ML Kit Basic, so nobody's engine changed.
+     */
+    val engine: Engine = Engine.AUTOMATIC,
+    /** The Parakeet model the user chose ([AsrModel.id]), or empty before they chose one. */
+    val parakeetModel: String = "",
+    /** The first-use prompt to download a Parakeet model was answered (or dismissed); don't ask again. */
+    val askedParakeetModel: Boolean = false,
+    /** Debug: count Parakeet as ten times slower, to try the speed note on a fast device. */
+    val debugSlowParakeet: Boolean = false,
     /** Transcribe the next downloaded Up Next episodes while the app is open and idle. */
     val transcribeAhead: Boolean = true,
     /** Language lookups are shown in (BCP-47 code, see `LookupLanguage`). */
@@ -88,6 +103,10 @@ class AppSettings(context: Context) {
             putBoolean(KEY_QUEUE_DOWNLOADS, next.queueNewDownloads)
             putBoolean(KEY_CONTINUE_QUEUE, next.continueWithQueue)
             putBoolean(KEY_USE_GEMINI_NANO, next.useGeminiNano)
+            putString(KEY_ENGINE, next.engine.key)
+            putString(KEY_PARAKEET_MODEL, next.parakeetModel)
+            putBoolean(KEY_ASKED_PARAKEET, next.askedParakeetModel)
+            putBoolean(KEY_DEBUG_SLOW_PARAKEET, next.debugSlowParakeet)
             putBoolean(KEY_TRANSCRIBE_AHEAD, next.transcribeAhead)
             putString(KEY_LOOKUP_LANGUAGE, next.lookupLanguage)
             putBoolean(KEY_LOOKUP_DIRECT, next.lookupAnswerDirectly)
@@ -114,6 +133,11 @@ class AppSettings(context: Context) {
             queueNewDownloads = prefs.getBoolean(KEY_QUEUE_DOWNLOADS, defaults.queueNewDownloads),
             continueWithQueue = prefs.getBoolean(KEY_CONTINUE_QUEUE, defaults.continueWithQueue),
             useGeminiNano = prefs.getBoolean(KEY_USE_GEMINI_NANO, defaults.useGeminiNano),
+            engine = Engine.of(prefs.getString(KEY_ENGINE, null))
+                ?: migratedEngine(prefs.getBoolean(KEY_USE_GEMINI_NANO, defaults.useGeminiNano)),
+            parakeetModel = prefs.getString(KEY_PARAKEET_MODEL, null) ?: defaults.parakeetModel,
+            askedParakeetModel = prefs.getBoolean(KEY_ASKED_PARAKEET, defaults.askedParakeetModel),
+            debugSlowParakeet = prefs.getBoolean(KEY_DEBUG_SLOW_PARAKEET, defaults.debugSlowParakeet),
             transcribeAhead = prefs.getBoolean(KEY_TRANSCRIBE_AHEAD, defaults.transcribeAhead),
             lookupLanguage = prefs.getString(KEY_LOOKUP_LANGUAGE, null) ?: defaults.lookupLanguage,
             lookupAnswerDirectly = prefs.getBoolean(KEY_LOOKUP_DIRECT, defaults.lookupAnswerDirectly),
@@ -141,6 +165,10 @@ class AppSettings(context: Context) {
         const val KEY_QUEUE_DOWNLOADS = "queueNewDownloads"
         const val KEY_CONTINUE_QUEUE = "continueWithQueue"
         const val KEY_USE_GEMINI_NANO = "useGeminiNano"
+        const val KEY_ENGINE = "engine"
+        const val KEY_PARAKEET_MODEL = "parakeetModel"
+        const val KEY_ASKED_PARAKEET = "askedParakeetModel"
+        const val KEY_DEBUG_SLOW_PARAKEET = "debugSlowParakeet"
         const val KEY_TRANSCRIBE_AHEAD = "transcribeAhead"
         const val KEY_LOOKUP_LANGUAGE = "lookupLanguage"
         const val KEY_LOOKUP_DIRECT = "lookupAnswerDirectly"

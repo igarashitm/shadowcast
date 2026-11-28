@@ -158,6 +158,18 @@ class MlKitTranscriber(
         )
     }
 
+    /** Whether Gemini Nano's Advanced recognition can run here (available or downloadable), for the engine choice. */
+    suspend fun advancedAvailable(): Boolean {
+        val client = newClient(Mode.ADVANCED)
+        return try {
+            val status = runCatching { client.checkStatus() }.getOrDefault(FeatureStatus.UNAVAILABLE)
+            DebugLog.i(TAG, "${Mode.ADVANCED.label} (locale $locale) status: ${statusName(status)}")
+            status != FeatureStatus.UNAVAILABLE
+        } finally {
+            client.close()
+        }
+    }
+
     private fun statusName(status: Int) = when (status) {
         FeatureStatus.AVAILABLE -> "available"
         FeatureStatus.DOWNLOADABLE -> "downloadable"

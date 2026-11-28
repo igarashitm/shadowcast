@@ -48,6 +48,8 @@ fun DebugScreen(
     onTimingReport: () -> Unit,
     lookupAnswerDirectly: Boolean,
     onLookupAnswerDirectly: (Boolean) -> Unit,
+    slowParakeet: Boolean,
+    onSlowParakeet: (Boolean) -> Unit,
     benchmark: BenchmarkState?,
     benchmarkActions: BenchmarkActions,
     onOpenBenchmark: () -> Unit,
@@ -81,6 +83,10 @@ fun DebugScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Lookups: ask Gemini Nano to answer in the lookup language (experiment)", Modifier.weight(1f))
                 Switch(checked = lookupAnswerDirectly, onCheckedChange = onLookupAnswerDirectly)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Parakeet: count recognition as 10× slower (tries the speed note)", Modifier.weight(1f))
+                Switch(checked = slowParakeet, onCheckedChange = onSlowParakeet)
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
