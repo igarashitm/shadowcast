@@ -35,4 +35,7 @@ data class Episode(
     val artworkUrl: String? = null,
     /** What made the saved transcript, e.g. "ML Kit Basic", or null if there is none yet. */
     val transcriptEngine: String? = null,
+    /** A timed transcript the publisher links from the feed, used instead of transcribing on device. */
+    val transcriptUrl: String? = null,
+    val transcriptType: String? = null,
 )

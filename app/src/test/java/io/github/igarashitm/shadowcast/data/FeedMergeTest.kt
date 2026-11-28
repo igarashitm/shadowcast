@@ -5,6 +5,7 @@ import io.github.igarashitm.shadowcast.feed.Enclosure
 import io.github.igarashitm.shadowcast.feed.FeedValidators
 import io.github.igarashitm.shadowcast.feed.ParsedEpisode
 import io.github.igarashitm.shadowcast.feed.ParsedFeed
+import io.github.igarashitm.shadowcast.feed.TranscriptLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -139,5 +140,21 @@ class FeedMergeTest {
             podcast,
         )
         assertEquals(0L, FeedMerge.podcast(feed(), "https://new", FeedValidators(), 200L, null).id)
+    }
+
+    @Test
+    fun storesTheBestPublisherTranscript() {
+        val links = listOf(
+            TranscriptLink("https://x/a.html", "text/html", null, null),
+            TranscriptLink("https://x/a.vtt", "text/vtt", "en", "captions"),
+        )
+        val stored = FeedMerge.episodes(7, feed(item("a").copy(transcripts = links)), emptyList(), now = 5L)
+            .inserted.single()
+
+        assertEquals("https://x/a.vtt", stored.transcriptUrl)
+        assertEquals("text/vtt", stored.transcriptType)
+
+        val removed = FeedMerge.episodes(7, feed(item("a")), listOf(stored), now = 9L).updated.single()
+        assertEquals(null, removed.transcriptUrl)
     }
 }

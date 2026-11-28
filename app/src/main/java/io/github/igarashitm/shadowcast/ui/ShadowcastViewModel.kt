@@ -60,6 +60,9 @@ sealed interface TranscriptStatus {
     /** Android's speech recognizer requires RECORD_AUDIO even for file input. */
     data object NeedsPermission : TranscriptStatus
     data object DownloadingModel : TranscriptStatus
+
+    /** Downloading the transcript the publisher links from the feed. */
+    data object LoadingPublisherTranscript : TranscriptStatus
     data class Transcribing(
         val processedMs: Long,
         val totalMs: Long,
@@ -106,6 +109,7 @@ data class PlayerState(
  */
 class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val store = app.container.episodes
+    private val publisherTranscripts = app.container.publisherTranscripts
     private val nowPlaying = app.container.nowPlaying
 
     // Transcription and lookups share Gemini Nano, which runs one request at a time.
@@ -129,6 +133,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
     private var transcription: Job? = null
+
+    /** Episodes whose publisher transcript failed or was rejected with Re-transcribe, for this session. */
+    private val onDeviceOnly = mutableSetOf<String>()
     private var lookupJob: Job? = null
     private var selectionAnchor = -1
 
@@ -286,13 +293,63 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         resumeTranscriptionIfNeeded()
     }
 
-    /** Continues transcription from the last saved phrase, unless it's done or permission is missing. */
+    /**
+     * Continues transcription from the last saved phrase, unless it's done or permission is missing.
+     * An episode with nothing transcribed yet uses the publisher's transcript when the feed links
+     * one, and falls back to on-device transcription if that can't be used.
+     */
     private suspend fun resumeTranscriptionIfNeeded() {
         val s = _state.value
         val episode = s.episode ?: return
         if (s.status == TranscriptStatus.Done) return
         if (transcription?.isActive == true) return
 
+        val url = episode.transcriptUrl
+        val type = episode.transcriptType
+        if (s.segments.isEmpty() && url != null && type != null && episode.id !in onDeviceOnly) {
+            transcription = viewModelScope.launch {
+                if (!usePublisherTranscript(episode, url, type)) transcribeOnDevice()
+            }
+            return
+        }
+        transcribeOnDevice()
+    }
+
+    /** Loads and saves the publisher's transcript; false if it couldn't be used. */
+    private suspend fun usePublisherTranscript(episode: Episode, url: String, type: String): Boolean {
+        _state.update { it.copy(status = TranscriptStatus.LoadingPublisherTranscript) }
+        val loaded = try {
+            publisherTranscripts.load(url, type)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugLog.w("Transcription", "Publisher transcript $url unusable; transcribing on device", e)
+            onDeviceOnly += episode.id
+            return false
+        }
+        store.replaceTranscript(episode.id, loaded.segments)
+        store.update(episode.id) {
+            it.copy(
+                transcribedMs = loaded.segments.last().endMs,
+                transcriptComplete = true,
+                transcriptEngine = loaded.engine,
+            )
+        }
+        DebugLog.i("Transcription", "Using ${loaded.engine}: ${loaded.segments.size} segments from $url")
+        _state.update {
+            it.copy(
+                episode = it.episode?.copy(transcriptEngine = loaded.engine),
+                segments = loaded.segments,
+                words = loaded.segments.flatMap { segment -> segment.words },
+                status = TranscriptStatus.Done,
+            )
+        }
+        return true
+    }
+
+    private suspend fun transcribeOnDevice() {
+        val s = _state.value
+        val episode = s.episode ?: return
         val granted = getApplication<Application>()
             .checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (!granted) {
@@ -566,6 +623,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     fun retranscribe() {
         val episode = _state.value.episode ?: return
         DebugLog.i("Transcription", "Re-transcribe \"${episode.title}\" requested")
+        onDeviceOnly += episode.id
         viewModelScope.launch {
             // Wait for the running job to stop so it can't append to the file we're clearing.
             transcription?.cancelAndJoin()

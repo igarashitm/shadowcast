@@ -216,4 +216,6 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     queuePosition = queuePosition,
     artworkUrl = artworkUrl,
     transcriptEngine = transcriptEngine,
+    transcriptUrl = transcriptUrl,
+    transcriptType = transcriptType,
 )

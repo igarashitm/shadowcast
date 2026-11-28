@@ -5,6 +5,7 @@ import io.github.igarashitm.shadowcast.data.db.PodcastEntity
 import io.github.igarashitm.shadowcast.feed.FeedValidators
 import io.github.igarashitm.shadowcast.feed.ParsedEpisode
 import io.github.igarashitm.shadowcast.feed.ParsedFeed
+import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import java.security.MessageDigest
 
 /**
@@ -85,6 +86,7 @@ object FeedMerge {
         podcastArtwork: String?,
     ): EpisodeEntity {
         val measured = base.durationMs.takeIf { base.localUri != null && it > 0 }
+        val transcript = PublisherTranscript.choose(item.transcripts)
         return base.copy(
             podcastId = podcastId,
             feedKey = item.key,
@@ -96,6 +98,8 @@ object FeedMerge {
             audioBytes = item.enclosure?.lengthBytes,
             artworkUrl = item.artworkUrl ?: podcastArtwork,
             durationMs = measured ?: item.durationMs ?: base.durationMs,
+            transcriptUrl = transcript?.url,
+            transcriptType = transcript?.type,
         )
     }
 

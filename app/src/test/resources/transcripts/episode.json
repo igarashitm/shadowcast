@@ -1,0 +1,13 @@
+{
+  "version": "1.0.0",
+  "segments": [
+    {"speaker": "Linda", "startTime": 0.5, "endTime": 0.9, "body": "Welcome"},
+    {"speaker": "Linda", "startTime": 0.9, "endTime": 1.2, "body": "back."},
+    {"speaker": "Linda", "startTime": 1.4, "endTime": 1.8, "body": "Ready"},
+    {"speaker": "Linda", "startTime": 1.8, "endTime": 2.0, "body": "to"},
+    {"speaker": "Linda", "startTime": 2.0, "endTime": 2.4, "body": "start"},
+    {"speaker": "Sam", "startTime": 2.6, "endTime": 3.0, "body": "Yes"},
+    {"speaker": "Sam", "startTime": 5.0, "endTime": 5.5, "body": "absolutely"},
+    {"speaker": "Sam", "startTime": 5.6, "body": "  "}
+  ]
+}

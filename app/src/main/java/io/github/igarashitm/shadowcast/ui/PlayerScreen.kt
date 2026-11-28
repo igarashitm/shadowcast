@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
@@ -131,7 +132,10 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Re-transcribe episode") },
+                            text = {
+                                val publisher = PublisherTranscript.isFromPublisher(state.episode?.transcriptEngine)
+                                Text(if (publisher) "Transcribe on device instead" else "Re-transcribe episode")
+                            },
                             onClick = {
                                 menuOpen = false
                                 vm.retranscribe()
@@ -258,6 +262,11 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
                 Button(onClick = onRequestPermission, modifier = Modifier.padding(top = 6.dp)) {
                     Text("Allow and transcribe")
                 }
+            }
+
+            TranscriptStatus.LoadingPublisherTranscript -> {
+                Text("Loading the publisher's transcript…", style = style)
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
             }
 
             TranscriptStatus.DownloadingModel -> {

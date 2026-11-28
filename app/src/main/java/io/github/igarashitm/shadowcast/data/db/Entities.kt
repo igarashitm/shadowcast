@@ -84,6 +84,9 @@ data class EpisodeEntity(
     @ColumnInfo(defaultValue = "NULL") val queuePosition: Long? = null,
     /** What made the saved transcript, e.g. "ML Kit Basic"; shown in the player. */
     @ColumnInfo(defaultValue = "NULL") val transcriptEngine: String? = null,
+    /** The publisher's transcript chosen from the feed (see `PublisherTranscript.choose`), if any. */
+    @ColumnInfo(defaultValue = "NULL") val transcriptUrl: String? = null,
+    @ColumnInfo(defaultValue = "NULL") val transcriptType: String? = null,
 )
 
 enum class DownloadState { Queued, Downloading, Failed }
