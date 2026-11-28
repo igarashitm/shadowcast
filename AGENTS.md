@@ -40,6 +40,9 @@ debug key, not a release key, but it still stays out of the repository.
   - Subject: imperative mood, lower-case start, no trailing period, at most 72 characters
 - Body explains *why*, wrapped at 72 columns. One logical change per commit.
 - While prototyping, committing directly to `main` is fine. CI must stay green.
+- Dependency updates come from Renovate (`renovate.json`): minor/patch updates automerge after CI
+  passes; Kotlin, the Android Gradle Plugin and ML Kit always wait for review. Bot commits are
+  exempt from the commit message check.
 
 ### Code style
 - Follow the [Android Kotlin style guide](https://developer.android.com/kotlin/style-guide) and the

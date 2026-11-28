@@ -1,0 +1,42 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits"],
+  "timezone": "America/New_York",
+  "schedule": ["before 6am on monday"],
+  "labels": ["dependencies"],
+  "minimumReleaseAge": "3 days",
+  "platformAutomerge": false,
+  "packageRules": [
+    {
+      "description": "Minor and patch updates merge themselves once CI is green.",
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "automerge": true
+    },
+    {
+      "description": "Kotlin and the Compose compiler plugin move together; ML Kit artifacts set the minimum Kotlin version, so review by hand.",
+      "matchPackageNames": ["org.jetbrains.kotlin**", "org.jetbrains.kotlinx:kotlinx-coroutines**"],
+      "groupName": "Kotlin",
+      "automerge": false
+    },
+    {
+      "description": "Android Gradle Plugin: majors change the build DSL; review by hand.",
+      "matchPackageNames": ["com.android.application", "com.android.tools.build:**"],
+      "groupName": "Android Gradle Plugin",
+      "automerge": false
+    },
+    {
+      "description": "ML Kit GenAI is alpha/beta: API changes can break transcription and lookup without failing the build.",
+      "matchPackageNames": ["com.google.mlkit:**"],
+      "groupName": "ML Kit",
+      "automerge": false
+    },
+    {
+      "matchPackageNames": ["androidx.**"],
+      "groupName": "AndroidX"
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions"
+    }
+  ]
+}
