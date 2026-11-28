@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -28,11 +29,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,7 +56,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
@@ -473,37 +483,69 @@ private fun SelectionBar(text: String, onExplain: () -> Unit, onCancel: () -> Un
 
 @Composable
 private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
+    val duration = state.durationMs.takeIf { it > 0 } ?: state.episode?.durationMs ?: 0L
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val shownPosition = dragging?.let { (it * duration).toLong() } ?: state.positionMs
     Surface(tonalElevation = 3.dp) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedButton(onClick = vm::previousPhrase) { Text("⏮") }
-                OutlinedButton(onClick = { vm.rewind(REWIND_MS) }) { Text("-3s") }
-                Button(onClick = vm::togglePlay) { Text(if (state.isPlaying) "Pause" else "Play") }
-                OutlinedButton(onClick = vm::nextPhrase) { Text("⏭") }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(formatTime(shownPosition), style = MaterialTheme.typography.labelMedium)
+                Slider(
+                    value = if (duration > 0) (shownPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                    onValueChange = { dragging = it },
+                    onValueChangeFinished = {
+                        dragging?.let { vm.seek((it * duration).toLong()) }
+                        dragging = null
+                    },
+                    enabled = duration > 0,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                Text(if (duration > 0) formatTime(duration) else "--:--", style = MaterialTheme.typography.labelMedium)
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (state.loopSegment != null) {
-                    FilledTonalButton(onClick = vm::toggleLoop) { Text("↻ Loop on") }
-                } else {
-                    OutlinedButton(onClick = vm::toggleLoop) { Text("↻ Loop phrase") }
+                IconToggleButton(checked = state.loopSegment != null, onCheckedChange = { vm.toggleLoop() }) {
+                    Icon(
+                        painterResource(R.drawable.ic_loop),
+                        contentDescription = if (state.loopSegment !=
+                            null
+                        ) {
+                            "Stop looping the phrase"
+                        } else {
+                            "Loop the phrase"
+                        },
+                        tint = if (state.loopSegment !=
+                            null
+                        ) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            LocalContentColor.current
+                        },
+                    )
                 }
-                OutlinedButton(onClick = {
-                    val next = SPEEDS[(SPEEDS.indexOf(state.speed) + 1).mod(SPEEDS.size)]
-                    vm.setSpeed(next)
-                }) { Text("${state.speed}x") }
-                Text(
-                    formatTime(state.positionMs),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                IconButton(onClick = vm::previousPhrase) {
+                    Icon(painterResource(R.drawable.ic_previous_phrase), contentDescription = "Previous phrase")
+                }
+                IconButton(onClick = { vm.rewind(REWIND_MS) }) {
+                    Icon(painterResource(R.drawable.ic_rewind), contentDescription = "Back 3 seconds")
+                }
+                FilledIconButton(onClick = vm::togglePlay, modifier = Modifier.size(56.dp)) {
+                    Icon(
+                        painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                        contentDescription = if (state.isPlaying) "Pause" else "Play",
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                IconButton(onClick = vm::nextPhrase) {
+                    Icon(painterResource(R.drawable.ic_next_phrase), contentDescription = "Next phrase")
+                }
+                TextButton(
+                    onClick = { vm.setSpeed(SPEEDS[(SPEEDS.indexOf(state.speed) + 1).mod(SPEEDS.size)]) },
+                    modifier = Modifier.semantics { contentDescription = "Playback speed ${state.speed}x" },
+                ) { Text("${state.speed}x") }
             }
         }
     }

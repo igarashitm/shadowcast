@@ -94,6 +94,8 @@ data class PlayerState(
     val playbackError: String? = null,
     /** Full player on screen; otherwise the episode shows in the mini player. */
     val expanded: Boolean = true,
+    /** Duration reported by the player once the audio is loaded; 0 until then. */
+    val durationMs: Long = 0L,
 )
 
 /**
@@ -151,6 +153,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _state.update { it.copy(isPlaying = isPlaying, positionMs = player?.currentPosition ?: it.positionMs) }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            val duration = player?.duration?.takeIf { it > 0 } ?: return
+            _state.update { if (it.durationMs == duration) it else it.copy(durationMs = duration) }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -418,6 +425,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun rewind(ms: Long) = seekTo((position - ms).coerceAtLeast(0L))
+
+    /** Seek bar: jumps to [ms]; an active phrase loop moves to the phrase there (or ends between phrases). */
+    fun seek(ms: Long) {
+        clearSelection()
+        _state.update { s ->
+            val target = activeSegmentIndex(s.segments, ms).takeIf { it >= 0 && ms < s.segments[it].endMs }
+            s.copy(loopSegment = s.loopSegment?.let { target })
+        }
+        seekTo(ms)
+    }
 
     fun setSpeed(speed: Float) {
         player?.setPlaybackSpeed(speed)

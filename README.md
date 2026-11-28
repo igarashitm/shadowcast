@@ -18,7 +18,7 @@ Planned work is on the [Shadowcast board](https://github.com/users/igarashitm/pr
 - **Recent**: recently opened episodes and audio files with playback position and transcript progress; reopening resumes where you left off.
 - **Background transcription** with [ML Kit GenAI Speech Recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android): Gemini Nano ("Advanced") where AICore supports it, the classic on-device model ("Basic") on other Android 12+ devices. Saved as it goes, and resumed if interrupted.
 - **Read-along**: the word being spoken is highlighted and the transcript follows playback. Tap any word to jump there.
-- **Shadowing controls**: previous/next phrase, loop the current phrase, -3s, 0.75x / 0.85x / 1.0x.
+- **Shadowing controls**: a seek bar, previous/next phrase, loop the current phrase, -3s, 0.75x / 0.85x / 1.0x.
 - **Background playback**: keeps playing with the screen off, with the media notification, lock screen and headset controls; previous/next there also move phrase by phrase. Pauses when headphones disconnect.
 - **Lookup**: long-press a word (tap more words to extend to an idiom), then *Explain* for a meaning, Japanese translation, nuance and example from Gemini Nano via the ML Kit Prompt API. Needs a Gemini Nano device.
 
