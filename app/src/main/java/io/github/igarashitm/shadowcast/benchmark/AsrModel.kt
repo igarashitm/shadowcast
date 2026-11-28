@@ -33,8 +33,9 @@ data class AsrModel(
 }
 
 /**
- * The models the benchmark offers, chosen in #40 for licences that allow a sold, GPL-3.0 app to
- * download them (no non-commercial terms), and sizes a low-end tablet might cope with.
+ * The models the benchmark offers, chosen in #40 for sizes a low-end tablet might cope with and
+ * weight licences compatible with a GPL-3.0 release (#54): models are downloaded, never bundled,
+ * and non-commercial or research-only weights are left out.
  */
 object AsrModels {
     private fun f(role: AsrModel.Role, name: String, bytes: Long, sha256: String? = null) =
