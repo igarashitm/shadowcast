@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <title>Atom Cast</title>
+  <subtitle>An Atom podcast</subtitle>
+  <link rel="self" href="https://example.com/atom.xml"/>
+  <link rel="alternate" href="https://example.com/"/>
+  <author><name>Ada</name></author>
+  <logo>https://example.com/logo.png</logo>
+  <entry>
+    <id>urn:uuid:1225c695</id>
+    <title>First</title>
+    <updated>2026-11-20T10:00:00Z</updated>
+    <published>2026-11-19T10:00:00+09:00</published>
+    <summary>Hello</summary>
+    <link rel="alternate" href="https://example.com/first"/>
+    <link rel="enclosure" href="https://example.com/first.mp3" type="audio/mpeg" length="1000"/>
+    <itunes:duration>10:00</itunes:duration>
+  </entry>
+</feed>

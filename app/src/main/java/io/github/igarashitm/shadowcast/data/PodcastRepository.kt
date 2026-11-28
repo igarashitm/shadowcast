@@ -1,0 +1,91 @@
+package io.github.igarashitm.shadowcast.data
+
+import androidx.room.withTransaction
+import io.github.igarashitm.shadowcast.data.db.PodcastEntity
+import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
+import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
+import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.feed.FeedException
+import io.github.igarashitm.shadowcast.feed.FeedFetcher
+import io.github.igarashitm.shadowcast.feed.FeedUrls
+import io.github.igarashitm.shadowcast.feed.FeedValidators
+import io.github.igarashitm.shadowcast.feed.FetchResult
+import io.github.igarashitm.shadowcast.feed.ParsedFeed
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/** Subscriptions: adding a podcast by feed address, refreshing it, and removing it. */
+class PodcastRepository(
+    private val db: ShadowcastDatabase,
+    private val fetcher: FeedFetcher,
+    private val episodes: EpisodeStore,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    private val podcasts = db.podcasts()
+    private val episodeDao = db.episodes()
+
+    fun observePodcasts(): Flow<List<PodcastWithCount>> = podcasts.observeAll()
+
+    fun observePodcast(id: Long): Flow<PodcastEntity?> = podcasts.observe(id)
+
+    fun observeEpisodes(podcastId: Long): Flow<List<Episode>> =
+        episodeDao.observeForPodcast(podcastId).map { list -> list.map { it.toEpisode() } }
+
+    /**
+     * Subscribes to the feed at [address] (anything [FeedUrls.normalize] accepts) and returns the
+     * podcast's id. Subscribing again to the same feed returns the existing podcast.
+     */
+    suspend fun subscribe(address: String): Long {
+        val url = FeedUrls.normalize(address)
+            ?: throw FeedException("That doesn't look like a web address. Paste the podcast's RSS feed URL.")
+        podcasts.findByFeedUrl(url)?.let { return it.id }
+        val fetched = fetcher.fetch(url) as? FetchResult.Fetched
+            ?: throw FeedException("The server sent no feed. Try again.")
+        val feedUrl = fetched.movedTo ?: url
+        podcasts.findByFeedUrl(feedUrl)?.let { return it.id }
+        val id = save(null, fetched.feed, feedUrl, fetched.validators)
+        DebugLog.i(
+            "Podcasts",
+            "Subscribed to \"${fetched.feed.title}\" ($feedUrl), ${fetched.feed.episodes.size} episodes",
+        )
+        return id
+    }
+
+    /** Fetches the podcast's feed again and merges new and changed episodes. Returns how many are new. */
+    suspend fun refresh(podcastId: Long): Int {
+        val podcast = podcasts.get(podcastId) ?: return 0
+        val result = fetcher.fetch(podcast.feedUrl, FeedValidators(podcast.etag, podcast.lastModified))
+        if (result !is FetchResult.Fetched) {
+            podcasts.update(podcast.copy(lastRefreshedAt = clock()))
+            return 0
+        }
+        val feedUrl = result.movedTo?.takeIf { podcasts.findByFeedUrl(it) == null } ?: podcast.feedUrl
+        if (feedUrl != podcast.feedUrl) DebugLog.i("Podcasts", "Feed moved permanently: ${podcast.feedUrl} -> $feedUrl")
+        val before = episodeDao.listForPodcast(podcastId).size
+        save(podcast, result.feed, feedUrl, result.validators)
+        return episodeDao.listForPodcast(podcastId).size - before
+    }
+
+    /** Removes the podcast, its episodes and their transcripts. */
+    suspend fun unsubscribe(podcastId: Long) {
+        val ids = episodeDao.listForPodcast(podcastId).map { it.id }
+        podcasts.delete(podcastId)
+        for (id in ids) episodes.deleteTranscript(id)
+        DebugLog.i("Podcasts", "Unsubscribed podcast $podcastId (${ids.size} episodes)")
+    }
+
+    private suspend fun save(
+        existing: PodcastEntity?,
+        feed: ParsedFeed,
+        feedUrl: String,
+        validators: FeedValidators,
+    ): Long = db.withTransaction {
+        val now = clock()
+        val podcast = FeedMerge.podcast(feed, feedUrl, validators, now, existing)
+        val id = if (existing == null) podcasts.insert(podcast) else podcast.id.also { podcasts.update(podcast) }
+        val changes = FeedMerge.episodes(id, feed, episodeDao.listForPodcast(id), now)
+        episodeDao.insertAll(changes.inserted)
+        episodeDao.updateAll(changes.updated)
+        id
+    }
+}

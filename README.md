@@ -12,7 +12,8 @@ Planned work is on the [Shadowcast board](https://github.com/users/igarashitm/pr
 
 ## Features (prototype)
 
-- **Library**: recently opened episodes with playback position and transcript progress; reopening resumes where you left off.
+- **Podcasts**: subscribe by pasting an RSS or Atom feed address; each podcast's page lists its episodes and can be refreshed. Downloading episodes comes next ([#13](https://github.com/igarashitm/shadowcast/issues/13)).
+- **Recent**: recently opened episodes and audio files with playback position and transcript progress; reopening resumes where you left off.
 - **Background transcription** with [ML Kit GenAI Speech Recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android): Gemini Nano ("Advanced") where AICore supports it, the classic on-device model ("Basic") on other Android 12+ devices. Saved as it goes, and resumed if interrupted.
 - **Read-along**: the word being spoken is highlighted and the transcript follows playback. Tap any word to jump there.
 - **Shadowing controls**: previous/next phrase, loop the current phrase, -3s, 0.75x / 0.85x / 1.0x.
@@ -45,7 +46,7 @@ each is a direct request to the podcast publisher's or directory's own servers:
 
 | What | Where it goes | What is sent | Status |
 |---|---|---|---|
-| Feed refresh ([#11](https://github.com/igarashitm/shadowcast/issues/11), [#12](https://github.com/igarashitm/shadowcast/issues/12)) | The feed URL you subscribed to | A plain HTTP GET for the feed | Planned |
+| Feed refresh ([#11](https://github.com/igarashitm/shadowcast/issues/11), [#12](https://github.com/igarashitm/shadowcast/issues/12)) | The feed URL you subscribed to | A plain HTTP GET for the feed | Subscribing and manual refresh; background refresh planned |
 | Episode download ([#13](https://github.com/igarashitm/shadowcast/issues/13)) | The audio URL in the feed (often a hosting or analytics redirect chosen by the publisher) | A plain HTTP GET for the file | Planned |
 | Publisher transcript ([#21](https://github.com/igarashitm/shadowcast/issues/21)) | The `podcast:transcript` URL in the feed | A plain HTTP GET for the file | Planned |
 | Artwork ([#20](https://github.com/igarashitm/shadowcast/issues/20)) | The image URLs in the feed | A plain HTTP GET for the image | Planned |
@@ -98,7 +99,9 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org); enab
 ```
 app/src/main/java/io/github/igarashitm/shadowcast/
 ├── MainActivity.kt
-├── data/                        # episode library + transcript files (JSON / JSON Lines)
+├── AppContainer.kt              # app-wide singletons (database, repositories)
+├── feed/                        # RSS/Atom parsing, feed fetching (OkHttp), URL and date handling
+├── data/                        # Room database, episode store, podcast subscriptions, transcript files
 ├── lookup/                      # Gemini Nano explanations
 ├── audio/
 │   ├── AudioDecoder.kt          # MediaCodec decode -> 16 kHz mono PCM
@@ -111,7 +114,9 @@ app/src/main/java/io/github/igarashitm/shadowcast/
 │   └── WordTimingEstimator.kt
 └── ui/
     ├── ShadowcastViewModel.kt   # library, player, transcription, lookup
-    ├── LibraryScreen.kt
+    ├── PodcastsViewModel.kt     # subscriptions and podcast pages
+    ├── LibraryScreen.kt         # Podcasts and Recent tabs
+    ├── PodcastScreens.kt        # subscriptions list, add dialog, podcast page
     ├── PlayerScreen.kt
     └── LookupSheet.kt
 ```

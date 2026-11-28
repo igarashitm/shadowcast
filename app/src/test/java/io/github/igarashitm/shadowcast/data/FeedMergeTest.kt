@@ -1,0 +1,128 @@
+package io.github.igarashitm.shadowcast.data
+
+import io.github.igarashitm.shadowcast.data.db.PodcastEntity
+import io.github.igarashitm.shadowcast.feed.Enclosure
+import io.github.igarashitm.shadowcast.feed.FeedValidators
+import io.github.igarashitm.shadowcast.feed.ParsedEpisode
+import io.github.igarashitm.shadowcast.feed.ParsedFeed
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class FeedMergeTest {
+    private fun item(
+        guid: String?,
+        title: String = "Episode $guid",
+        url: String? = "https://x/$guid.mp3",
+        duration: Long? = 60_000,
+    ) = ParsedEpisode(
+        guid = guid,
+        title = title,
+        description = null,
+        publishedAt = 1_000L,
+        durationMs = duration,
+        enclosure = url?.let { Enclosure(it, "audio/mpeg", null) },
+        artworkUrl = null,
+        transcripts = emptyList(),
+    )
+
+    private fun feed(vararg items: ParsedEpisode) = ParsedFeed("Show", "Host", "About", null, null, items.toList())
+
+    @Test
+    fun insertsNewEpisodes() {
+        val changes = FeedMerge.episodes(7, feed(item("a"), item("b")), existing = emptyList(), now = 5L)
+
+        assertEquals(2, changes.inserted.size)
+        assertTrue(changes.updated.isEmpty())
+        val a = changes.inserted[0]
+        assertEquals(FeedMerge.episodeId(7, "guid:a"), a.id)
+        assertEquals(7L, a.podcastId)
+        assertEquals("guid:a", a.feedKey)
+        assertEquals("https://x/a.mp3", a.audioUrl)
+        assertEquals(60_000L, a.durationMs)
+        assertEquals(5L, a.addedAt)
+        assertEquals(null, a.lastOpenedAt)
+    }
+
+    @Test
+    fun refetchingSameFeedChangesNothing() {
+        val first = FeedMerge.episodes(7, feed(item("a"), item(null, title = "No guid")), emptyList(), now = 5L)
+
+        val again = FeedMerge.episodes(7, feed(item("a"), item(null, title = "No guid")), first.inserted, now = 9L)
+
+        assertTrue(again.inserted.isEmpty())
+        assertTrue(again.updated.isEmpty())
+    }
+
+    @Test
+    fun updatesMetadataButKeepsUserState() {
+        val stored = FeedMerge.episodes(7, feed(item("a")), emptyList(), now = 5L).inserted.single()
+            .copy(
+                positionMs = 30_000,
+                lastOpenedAt = 6L,
+                transcribedMs = 20_000,
+                localUri = "file:///a.mp3",
+                durationMs = 61_234,
+            )
+
+        val changes = FeedMerge.episodes(
+            7,
+            feed(item("a", title = "Renamed", url = "https://cdn/a2.mp3")),
+            listOf(stored),
+            now = 9L,
+        )
+
+        val updated = changes.updated.single()
+        assertEquals("Renamed", updated.title)
+        assertEquals("https://cdn/a2.mp3", updated.audioUrl)
+        assertEquals(30_000L, updated.positionMs)
+        assertEquals(6L, updated.lastOpenedAt)
+        assertEquals(20_000L, updated.transcribedMs)
+        assertEquals("file:///a.mp3", updated.localUri)
+        assertEquals(61_234L, updated.durationMs)
+        assertEquals(5L, updated.addedAt)
+    }
+
+    @Test
+    fun ignoresDuplicateItemsInOneFeed() {
+        val changes = FeedMerge.episodes(7, feed(item("a"), item("a", title = "Dup")), emptyList(), now = 5L)
+
+        assertEquals("Episode a", changes.inserted.single().title)
+    }
+
+    @Test
+    fun keepsKnownDurationWhenFeedHasNone() {
+        val stored = FeedMerge.episodes(7, feed(item("a")), emptyList(), now = 5L).inserted.single()
+
+        val changes = FeedMerge.episodes(7, feed(item("a", duration = null)), listOf(stored), now = 9L)
+
+        assertTrue(changes.updated.isEmpty())
+    }
+
+    @Test
+    fun idsDependOnPodcastAndKey() {
+        assertEquals(FeedMerge.episodeId(1, "guid:a"), FeedMerge.episodeId(1, "guid:a"))
+        assertNotEquals(FeedMerge.episodeId(1, "guid:a"), FeedMerge.episodeId(2, "guid:a"))
+        assertNotEquals(FeedMerge.episodeId(1, "guid:a"), FeedMerge.episodeId(1, "guid:b"))
+    }
+
+    @Test
+    fun buildsPodcastKeepingIdAndSubscriptionDate() {
+        val existing = PodcastEntity(3, "https://old", "Old", null, null, null, null, "e0", null, 100L, 100L)
+
+        val podcast = FeedMerge.podcast(
+            feed(),
+            "https://new",
+            FeedValidators("e1", "lm"),
+            now = 200L,
+            existing = existing,
+        )
+
+        assertEquals(
+            PodcastEntity(3, "https://new", "Show", "Host", "About", null, null, "e1", "lm", 100L, 200L),
+            podcast,
+        )
+        assertEquals(0L, FeedMerge.podcast(feed(), "https://new", FeedValidators(), 200L, null).id)
+    }
+}

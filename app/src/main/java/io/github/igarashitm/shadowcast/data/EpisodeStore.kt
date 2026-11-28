@@ -1,10 +1,15 @@
 package io.github.igarashitm.shadowcast.data
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
+import androidx.room.withTransaction
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
+import io.github.igarashitm.shadowcast.data.db.EpisodeEntity
+import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
+import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import java.io.File
 import java.security.MessageDigest
@@ -12,63 +17,77 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
- * Keeps the episode list and transcripts in app-private storage:
- * - `episodes.json`: metadata for every episode
- * - `transcripts/<id>.jsonl`: one line per transcribed phrase (see [TranscriptCodec])
+ * Episode metadata lives in the Room database; transcripts live in app-private files,
+ * `library/transcripts/<id>.jsonl`, one line per transcribed phrase (see [TranscriptCodec]).
+ *
+ * On first use, opened files from the older `library/episodes.json` index are imported.
  */
-class EpisodeStore(private val context: Context) {
+class EpisodeStore(private val context: Context, private val db: ShadowcastDatabase) {
     private val root = File(context.filesDir, "library").apply { mkdirs() }
-    private val indexFile = File(root, "episodes.json")
+    private val legacyIndex = File(root, "episodes.json")
     private val transcriptDir = File(root, "transcripts").apply { mkdirs() }
+    private val dao = db.episodes()
     private val lock = Mutex()
+    private var imported = false
 
-    suspend fun list(): List<Episode> = lock.withLock { readIndex() }.sortedByDescending { it.lastOpenedAt }
+    /** Episodes the user has opened, most recent first. */
+    suspend fun list(): List<Episode> = withLock { dao.listOpened().map { it.toEpisode() } }
 
-    suspend fun get(id: String): Episode? = lock.withLock { readIndex().find { it.id == id } }
+    suspend fun get(id: String): Episode? = withLock { dao.get(id)?.toEpisode() }
 
-    /** Returns the stored episode for [uri], creating it if this file hasn't been opened before. */
-    suspend fun openOrCreate(uri: Uri): Episode = withContext(Dispatchers.IO) {
+    /** Returns the stored episode for a local file, creating it if it hasn't been opened before. */
+    suspend fun openOrCreate(uri: Uri): Episode = withLock {
         val id = idFor(uri)
-        lock.withLock {
-            val episodes = readIndex()
-            val existing = episodes.find { it.id == id }
-            val episode = existing?.copy(lastOpenedAt = System.currentTimeMillis())
-                ?: Episode(
-                    id = id,
-                    uri = uri,
-                    title = displayName(uri),
-                    durationMs = AudioDecoder.durationMs(context, uri),
-                )
-            writeIndex(episodes.filter { it.id != id } + episode)
-            episode
+        val now = System.currentTimeMillis()
+        val entity = dao.get(id)?.copy(lastOpenedAt = now)
+            ?: EpisodeEntity(
+                id = id,
+                title = displayName(uri),
+                localUri = uri.toString(),
+                durationMs = AudioDecoder.durationMs(context, uri),
+                lastOpenedAt = now,
+                addedAt = now,
+            )
+        dao.upsert(entity)
+        entity.toEpisode()
+    }
+
+    /** Marks a stored episode (e.g. a downloaded podcast episode) as opened now. */
+    suspend fun markOpened(id: String): Episode? = withLock {
+        val entity = dao.get(id)?.copy(lastOpenedAt = System.currentTimeMillis()) ?: return@withLock null
+        dao.upsert(entity)
+        entity.toEpisode()
+    }
+
+    suspend fun update(id: String, change: (Episode) -> Episode) = withLock {
+        db.withTransaction {
+            val entity = dao.get(id) ?: return@withTransaction
+            dao.upsert(entity.withChanges(change(entity.toEpisode())))
         }
     }
 
-    suspend fun update(id: String, change: (Episode) -> Episode) = withContext(Dispatchers.IO) {
-        lock.withLock {
-            val episodes = readIndex()
-            writeIndex(episodes.map { if (it.id == id) change(it) else it })
-        }
-    }
-
-    suspend fun delete(id: String) = withContext(Dispatchers.IO) {
-        lock.withLock {
-            val episodes = readIndex()
-            episodes.find { it.id == id }?.let { episode ->
+    /**
+     * Removes an episode from the library. A local file is forgotten entirely (the file itself is
+     * not deleted); a podcast episode stays in its podcast but loses position and transcript.
+     */
+    suspend fun delete(id: String) = withLock {
+        val entity = dao.get(id) ?: return@withLock
+        if (entity.podcastId == null) {
+            entity.localUri?.let { uri ->
                 runCatching {
                     context.contentResolver.releasePersistableUriPermission(
-                        episode.uri,
-                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                        uri.toUri(),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
                     )
                 }
             }
-            writeIndex(episodes.filter { it.id != id })
-            transcriptFile(id).delete()
+            dao.delete(id)
+        } else {
+            dao.upsert(entity.copy(positionMs = 0, lastOpenedAt = null, transcribedMs = 0, transcriptComplete = false))
         }
+        deleteTranscript(id)
     }
 
     suspend fun loadTranscript(id: String): List<TranscriptSegment> = withContext(Dispatchers.IO) {
@@ -85,10 +104,35 @@ class EpisodeStore(private val context: Context) {
         transcriptFile(id).writeText(segments.joinToString("") { TranscriptCodec.encode(it) + "\n" })
     }
 
+    suspend fun deleteTranscript(id: String) = withContext(Dispatchers.IO) {
+        transcriptFile(id).delete()
+    }
+
     private fun transcriptFile(id: String) = File(transcriptDir, "$id.jsonl")
 
     fun idFor(uri: Uri): String = MessageDigest.getInstance("SHA-1").digest(uri.toString().toByteArray())
         .take(8).joinToString("") { "%02x".format(it) }
+
+    private suspend fun <T> withLock(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+        lock.withLock {
+            importLegacyIndex()
+            block()
+        }
+    }
+
+    private suspend fun importLegacyIndex() {
+        if (imported) return
+        imported = true
+        if (!legacyIndex.exists()) return
+        val episodes = LegacyLibrary.parse(legacyIndex.readText(), System.currentTimeMillis())
+        db.withTransaction {
+            for (episode in episodes) {
+                if (dao.get(episode.id) == null) dao.upsert(episode)
+            }
+        }
+        legacyIndex.renameTo(File(root, "episodes.json.imported"))
+        DebugLog.i("Library", "Imported ${episodes.size} episodes from episodes.json")
+    }
 
     private fun displayName(uri: Uri): String {
         val name = runCatching {
@@ -99,44 +143,29 @@ class EpisodeStore(private val context: Context) {
         return (name ?: uri.lastPathSegment)?.substringBeforeLast('.')?.ifBlank { null } ?: "Untitled"
     }
 
-    private fun readIndex(): List<Episode> {
-        if (!indexFile.exists()) return emptyList()
-        val array = runCatching { JSONArray(indexFile.readText()) }.getOrNull() ?: return emptyList()
-        return (0 until array.length()).mapNotNull { i ->
-            runCatching {
-                val o = array.getJSONObject(i)
-                Episode(
-                    id = o.getString("id"),
-                    uri = o.getString("uri").toUri(),
-                    title = o.getString("title"),
-                    durationMs = o.optLong("durationMs"),
-                    positionMs = o.optLong("positionMs"),
-                    lastOpenedAt = o.optLong("lastOpenedAt"),
-                    transcribedMs = o.optLong("transcribedMs"),
-                    transcriptComplete = o.optBoolean("transcriptComplete"),
-                )
-            }.getOrNull()
-        }
-    }
-
-    private fun writeIndex(episodes: List<Episode>) {
-        val array = JSONArray()
-        episodes.forEach { e ->
-            array.put(
-                JSONObject()
-                    .put("id", e.id)
-                    .put("uri", e.uri.toString())
-                    .put("title", e.title)
-                    .put("durationMs", e.durationMs)
-                    .put("positionMs", e.positionMs)
-                    .put("lastOpenedAt", e.lastOpenedAt)
-                    .put("transcribedMs", e.transcribedMs)
-                    .put("transcriptComplete", e.transcriptComplete),
-            )
-        }
-        // Write to a temp file and rename, so a crash mid-write can't corrupt the library.
-        val tmp = File(root, "episodes.json.tmp")
-        tmp.writeText(array.toString())
-        tmp.renameTo(indexFile)
-    }
+    private fun EpisodeEntity.withChanges(episode: Episode) = copy(
+        title = episode.title,
+        localUri = episode.uri?.toString(),
+        durationMs = episode.durationMs,
+        positionMs = episode.positionMs,
+        lastOpenedAt = episode.lastOpenedAt,
+        transcribedMs = episode.transcribedMs,
+        transcriptComplete = episode.transcriptComplete,
+    )
 }
+
+/** Maps a stored row to the episode the UI and player work with. */
+internal fun EpisodeEntity.toEpisode() = Episode(
+    id = id,
+    uri = localUri?.toUri(),
+    title = title,
+    durationMs = durationMs,
+    positionMs = positionMs,
+    lastOpenedAt = lastOpenedAt,
+    transcribedMs = transcribedMs,
+    transcriptComplete = transcriptComplete,
+    podcastId = podcastId,
+    publishedAt = publishedAt,
+    audioUrl = audioUrl,
+    description = description,
+)

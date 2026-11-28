@@ -7,7 +7,11 @@
     -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Podcast feeds and episodes; see the README's "Privacy and network access" section. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
+        android:name=".ShadowcastApplication"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"

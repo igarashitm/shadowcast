@@ -1,0 +1,82 @@
+package io.github.igarashitm.shadowcast.data
+
+import io.github.igarashitm.shadowcast.data.db.EpisodeEntity
+import io.github.igarashitm.shadowcast.data.db.PodcastEntity
+import io.github.igarashitm.shadowcast.feed.FeedValidators
+import io.github.igarashitm.shadowcast.feed.ParsedEpisode
+import io.github.igarashitm.shadowcast.feed.ParsedFeed
+import java.security.MessageDigest
+
+/**
+ * Merges a fetched feed into what's stored, without ever touching what belongs to the user
+ * (position, transcript progress, downloads). Episodes that disappear from the feed are kept:
+ * many feeds only list their latest items, and the user may still be listening to an older one.
+ */
+object FeedMerge {
+    data class EpisodeChanges(val inserted: List<EpisodeEntity>, val updated: List<EpisodeEntity>)
+
+    fun podcast(
+        feed: ParsedFeed,
+        feedUrl: String,
+        validators: FeedValidators,
+        now: Long,
+        existing: PodcastEntity?,
+    ): PodcastEntity = PodcastEntity(
+        id = existing?.id ?: 0,
+        feedUrl = feedUrl,
+        title = feed.title,
+        author = feed.author,
+        description = feed.description,
+        link = feed.link,
+        artworkUrl = feed.artworkUrl,
+        etag = validators.etag,
+        lastModified = validators.lastModified,
+        subscribedAt = existing?.subscribedAt ?: now,
+        lastRefreshedAt = now,
+    )
+
+    fun episodes(podcastId: Long, feed: ParsedFeed, existing: List<EpisodeEntity>, now: Long): EpisodeChanges {
+        val byKey = existing.filter { it.feedKey != null }.associateBy { it.feedKey }
+        val inserted = mutableListOf<EpisodeEntity>()
+        val updated = mutableListOf<EpisodeEntity>()
+        val seen = mutableSetOf<String>()
+        for (item in feed.episodes) {
+            val key = item.key
+            if (!seen.add(key)) continue
+            val stored = byKey[key]
+            if (stored == null) {
+                inserted +=
+                    fromFeed(
+                        item,
+                        EpisodeEntity(id = episodeId(podcastId, key), title = item.title, addedAt = now),
+                        podcastId,
+                    )
+            } else {
+                val merged = fromFeed(item, stored, podcastId)
+                if (merged != stored) updated += merged
+            }
+        }
+        return EpisodeChanges(inserted, updated)
+    }
+
+    /** A duration measured from downloaded audio beats the feed's, which is often rounded or wrong. */
+    private fun fromFeed(item: ParsedEpisode, base: EpisodeEntity, podcastId: Long): EpisodeEntity {
+        val measured = base.durationMs.takeIf { base.localUri != null && it > 0 }
+        return base.copy(
+            podcastId = podcastId,
+            feedKey = item.key,
+            title = item.title,
+            description = item.description,
+            publishedAt = item.publishedAt,
+            audioUrl = item.enclosure?.url,
+            audioType = item.enclosure?.type,
+            audioBytes = item.enclosure?.lengthBytes,
+            artworkUrl = item.artworkUrl,
+            durationMs = measured ?: item.durationMs ?: base.durationMs,
+        )
+    }
+
+    /** Stable per podcast and episode key, so it survives feed address changes and re-subscribing. */
+    fun episodeId(podcastId: Long, key: String): String = "p$podcastId-" +
+        MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+}

@@ -4,16 +4,24 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-/** Screens: the episode library, the player once an episode is open, and the debug log on top of either. */
+/**
+ * Screens: the library (podcasts and recent episodes), a podcast's page, the player once an episode is
+ * open, and the debug log on top of any of them. Closing the player returns to where it was opened from.
+ */
 @Composable
-fun ShadowcastApp(vm: ShadowcastViewModel = viewModel()) {
+fun ShadowcastApp(vm: ShadowcastViewModel = viewModel(), podcastsVm: PodcastsViewModel = viewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
+    val podcasts by podcastsVm.podcasts.collectAsStateWithLifecycle()
+    val addPodcast by podcastsVm.add.collectAsStateWithLifecycle()
+    val openPodcast by podcastsVm.openPodcast.collectAsStateWithLifecycle()
+    val podcastId = openPodcast
     var showDebug by rememberSaveable { mutableStateOf(false) }
 
     when {
@@ -30,15 +38,7 @@ fun ShadowcastApp(vm: ShadowcastViewModel = viewModel()) {
             )
         }
 
-        state.episode == null -> LibraryScreen(
-            episodes = library,
-            onOpenFile = vm::openFile,
-            onOpenEpisode = vm::openEpisode,
-            onDelete = vm::deleteEpisode,
-            onShowDebug = { showDebug = true },
-        )
-
-        else -> {
+        state.episode != null -> {
             BackHandler {
                 when {
                     state.selection != null -> vm.clearSelection()
@@ -47,5 +47,32 @@ fun ShadowcastApp(vm: ShadowcastViewModel = viewModel()) {
             }
             PlayerScreen(state = state, vm = vm, onShowDebug = { showDebug = true })
         }
+
+        podcastId != null -> {
+            val detail by remember(podcastId) { podcastsVm.detail(podcastId) }
+                .collectAsStateWithLifecycle(PodcastDetail(null, emptyList(), refreshing = false, message = null))
+            BackHandler { podcastsVm.closePodcast() }
+            PodcastScreen(
+                detail = detail,
+                onBack = podcastsVm::closePodcast,
+                onRefresh = { podcastsVm.refresh(podcastId) },
+                onUnsubscribe = { podcastsVm.unsubscribe(podcastId) },
+                onOpenEpisode = vm::openEpisode,
+                onDismissMessage = { podcastsVm.dismissMessage(podcastId) },
+            )
+        }
+
+        else -> LibraryScreen(
+            episodes = library,
+            podcasts = podcasts,
+            addPodcast = addPodcast,
+            onOpenFile = vm::openFile,
+            onOpenEpisode = vm::openEpisode,
+            onDelete = vm::deleteEpisode,
+            onOpenPodcast = podcastsVm::openPodcast,
+            onSubscribe = podcastsVm::subscribe,
+            onCancelAdd = podcastsVm::cancelAdd,
+            onShowDebug = { showDebug = true },
+        )
     }
 }

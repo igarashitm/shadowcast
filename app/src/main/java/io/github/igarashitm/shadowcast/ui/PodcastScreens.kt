@@ -1,0 +1,250 @@
+package io.github.igarashitm.shadowcast.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
+import io.github.igarashitm.shadowcast.feed.FeedText
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+
+/** The subscriptions list shown in the library's Podcasts tab. */
+@Composable
+fun PodcastList(podcasts: List<PodcastWithCount>, contentPadding: PaddingValues, onOpen: (Long) -> Unit) {
+    if (podcasts.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(contentPadding).padding(32.dp), contentAlignment = Alignment.Center) {
+            Text(
+                "Add a podcast by pasting its RSS feed address.\n\n" +
+                    "Most podcast websites link to it as \"RSS\"; Apple Podcasts and Spotify pages don't show it.",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+        return
+    }
+    LazyColumn(
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize().padding(contentPadding),
+    ) {
+        items(podcasts, key = { it.podcast.id }) { item ->
+            Card(Modifier.fillMaxWidth().clickable { onOpen(item.podcast.id) }) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        item.podcast.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val author = item.podcast.author?.let { "$it · " }.orEmpty()
+                    Text(
+                        "$author${item.episodeCount} episodes",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun AddPodcastDialog(state: AddPodcastState, onSubscribe: (String) -> Unit, onDismiss: () -> Unit) {
+    var address by rememberSaveable { mutableStateOf("") }
+    val working = state == AddPodcastState.Working
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Add podcast") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it },
+                    label = { Text("RSS feed address") },
+                    placeholder = { Text("https://example.com/feed.xml") },
+                    singleLine = true,
+                    enabled = !working,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) onSubscribe(address) }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                when (state) {
+                    AddPodcastState.Working -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+
+                    is AddPodcastState.Failed -> Text(
+                        state.message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+
+                    AddPodcastState.Idle -> Unit
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSubscribe(address) }, enabled = !working && address.isNotBlank()) {
+                Text("Subscribe")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PodcastScreen(
+    detail: PodcastDetail,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    onUnsubscribe: () -> Unit,
+    onOpenEpisode: (Episode) -> Unit,
+    onDismissMessage: () -> Unit,
+) {
+    var menuOpen by remember { mutableStateOf(false) }
+    var confirmUnsubscribe by remember { mutableStateOf(false) }
+    val podcast = detail.podcast
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(podcast?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = { TextButton(onClick = onBack) { Text("‹ Podcasts") } },
+                actions = {
+                    TextButton(onClick = onRefresh, enabled = !detail.refreshing) { Text("Refresh") }
+                    TextButton(onClick = { menuOpen = true }) { Text("⋮") }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Unsubscribe") }, onClick = {
+                            menuOpen = false
+                            confirmUnsubscribe = true
+                        })
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = 32.dp),
+            modifier = Modifier.fillMaxSize().padding(padding),
+        ) {
+            item(key = "header") {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    podcast?.author?.let {
+                        Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    val description = FeedText.plain(podcast?.description)
+                    if (description.isNotEmpty()) {
+                        Text(
+                            description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (detail.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                    detail.message?.let { message ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                            Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = onDismissMessage) { Text("OK") }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "${detail.episodes.size} episodes",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                HorizontalDivider()
+            }
+            items(detail.episodes, key = { it.id }) { episode ->
+                EpisodeRow(episode, onClick = { onOpenEpisode(episode) })
+                HorizontalDivider()
+            }
+        }
+    }
+
+    if (confirmUnsubscribe) {
+        AlertDialog(
+            onDismissRequest = { confirmUnsubscribe = false },
+            title = { Text("Unsubscribe?") },
+            text = { Text("\"${podcast?.title.orEmpty()}\" and the transcripts of its episodes will be removed.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmUnsubscribe = false
+                    onUnsubscribe()
+                }) { Text("Unsubscribe") }
+            },
+            dismissButton = { TextButton(onClick = { confirmUnsubscribe = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+
+@Composable
+private fun EpisodeRow(episode: Episode, onClick: () -> Unit) {
+    val playable = episode.uri != null
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = playable, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(episode.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val details = listOfNotNull(
+            episode.publishedAt?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(dateFormat) },
+            episode.durationMs.takeIf { it > 0 }?.let { formatTime(it) },
+            when {
+                playable -> null
+                episode.audioUrl == null -> "No audio"
+                else -> "Not downloaded"
+            },
+        )
+        Text(
+            details.joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

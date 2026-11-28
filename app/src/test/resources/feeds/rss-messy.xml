@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/DTDs/Podcast-1.0.dtd">
+  <channel>
+    <title>  Messy   Feed  </title>
+    <itunes:summary>Only a summary</itunes:summary>
+    <unknown><nested><title>Not the feed title</title></nested></unknown>
+    <item>
+      <itunes:title>Title only in iTunes</itunes:title>
+      <guid>messy-1</guid>
+      <pubDate>Wed, 05 Nov 26 09:15:00 EDT</pubDate>
+      <itunes:duration>45:30</itunes:duration>
+      <enclosure url="http://example.com/a.mp3" type="audio/mpeg" length="not-a-number"/>
+      <enclosure url="http://example.com/second.mp3" type="audio/mpeg"/>
+    </item>
+    <item>
+      <title>Bad values</title>
+      <guid>messy-2</guid>
+      <pubDate>sometime last week</pubDate>
+      <itunes:duration>bogus</itunes:duration>
+      <enclosure url="http://example.com/b.mp3"><extra>ignored</extra></enclosure>
+    </item>
+  </channel>
+</rss>

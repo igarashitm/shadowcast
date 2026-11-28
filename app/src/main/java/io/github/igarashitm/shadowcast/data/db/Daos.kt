@@ -1,0 +1,65 @@
+package io.github.igarashitm.shadowcast.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PodcastDao {
+    @Query(
+        "SELECT podcasts.*, (SELECT COUNT(*) FROM episodes WHERE episodes.podcastId = podcasts.id) AS episodeCount " +
+            "FROM podcasts ORDER BY title COLLATE NOCASE",
+    )
+    fun observeAll(): Flow<List<PodcastWithCount>>
+
+    @Query("SELECT * FROM podcasts WHERE id = :id")
+    fun observe(id: Long): Flow<PodcastEntity?>
+
+    @Query("SELECT * FROM podcasts WHERE id = :id")
+    suspend fun get(id: Long): PodcastEntity?
+
+    @Query("SELECT * FROM podcasts WHERE feedUrl = :feedUrl")
+    suspend fun findByFeedUrl(feedUrl: String): PodcastEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(podcast: PodcastEntity): Long
+
+    @Update
+    suspend fun update(podcast: PodcastEntity)
+
+    @Query("DELETE FROM podcasts WHERE id = :id")
+    suspend fun delete(id: Long)
+}
+
+@Dao
+interface EpisodeDao {
+    @Query(
+        "SELECT * FROM episodes WHERE podcastId = :podcastId ORDER BY publishedAt IS NULL, publishedAt DESC, addedAt DESC",
+    )
+    fun observeForPodcast(podcastId: Long): Flow<List<EpisodeEntity>>
+
+    @Query("SELECT * FROM episodes WHERE podcastId = :podcastId")
+    suspend fun listForPodcast(podcastId: Long): List<EpisodeEntity>
+
+    @Query("SELECT * FROM episodes WHERE lastOpenedAt IS NOT NULL ORDER BY lastOpenedAt DESC")
+    suspend fun listOpened(): List<EpisodeEntity>
+
+    @Query("SELECT * FROM episodes WHERE id = :id")
+    suspend fun get(id: String): EpisodeEntity?
+
+    @Upsert
+    suspend fun upsert(episode: EpisodeEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(episodes: List<EpisodeEntity>)
+
+    @Update
+    suspend fun updateAll(episodes: List<EpisodeEntity>)
+
+    @Query("DELETE FROM episodes WHERE id = :id")
+    suspend fun delete(id: String)
+}

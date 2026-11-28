@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"
+     xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+     xmlns:content="http://purl.org/rss/1.0/modules/content/"
+     xmlns:podcast="https://podcastindex.org/namespace/1.0">
+  <channel>
+    <title>Shadow Practice</title>
+    <link>https://example.com/shadow-practice</link>
+    <description><![CDATA[Everyday English, <b>one sentence</b> at a time.]]></description>
+    <itunes:author>Linda &amp; Sam</itunes:author>
+    <itunes:image href="https://example.com/art.jpg"/>
+    <image>
+      <url>https://example.com/small.jpg</url>
+      <title>Shadow Practice</title>
+    </image>
+    <itunes:category text="Education"><itunes:category text="Language Learning"/></itunes:category>
+    <item>
+      <title>Idioms at work</title>
+      <guid isPermaLink="false">sp-0042</guid>
+      <pubDate>Tue, 25 Nov 2026 06:00:00 +0000</pubDate>
+      <description>Short notes</description>
+      <content:encoded><![CDATA[<p>Long <i>notes</i></p>]]></content:encoded>
+      <itunes:duration>1:02:03</itunes:duration>
+      <itunes:image href="https://example.com/ep42.jpg"/>
+      <enclosure url="https://cdn.example.com/ep42.mp3" type="audio/mpeg" length="12345678"/>
+      <podcast:transcript url="https://example.com/ep42.vtt" type="text/vtt" language="en"/>
+      <podcast:transcript url="https://example.com/ep42.srt" type="application/x-subrip" rel="captions"/>
+    </item>
+    <item>
+      <title>No GUID here</title>
+      <pubDate>Mon, 3 Nov 2026 14:30 EST</pubDate>
+      <itunes:duration>2730</itunes:duration>
+      <enclosure url="https://cdn.example.com/ep41.m4a" type="audio/x-m4a" length="0"/>
+    </item>
+    <item>
+      <title>Trailer</title>
+      <guid>sp-trailer</guid>
+      <itunes:summary>Coming soon</itunes:summary>
+    </item>
+  </channel>
+</rss>

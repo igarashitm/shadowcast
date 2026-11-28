@@ -57,8 +57,10 @@ debug key, not a release key, but it still stays out of the repository.
 - KDoc on public classes and on any non-obvious decision (especially workarounds for ML Kit behavior).
 
 ### Architecture
-- UI is stateless Compose: screens take state and callbacks. `ShadowcastViewModel` owns state,
-  the player and background jobs. No business logic in composables.
+- UI is stateless Compose: screens take state and callbacks. View models own state and background
+  jobs: `ShadowcastViewModel` the player, transcription and lookup; `PodcastsViewModel` the
+  subscriptions. Shared singletons (database, repositories) come from `AppContainer`. No business
+  logic in composables.
 - Keep algorithms (audio segmentation, timing estimation, codecs, prompts) in plain Kotlin with no
   Android dependencies, so they are covered by JVM unit tests in `app/src/test`.
 - Coroutines: use `viewModelScope` or structured scopes, never `GlobalScope`. Blocking I/O goes on
@@ -77,7 +79,7 @@ debug key, not a release key, but it still stays out of the repository.
 
 ### Tests
 - Add or update unit tests for any change to pure logic. Tests must not need a device.
-- Keep patch coverage of the logic packages (`audio`, `transcript`, `data`, `lookup`, `ai`,
+- Keep patch coverage of the logic packages (`audio`, `transcript`, `data`, `feed`, `lookup`, `ai`,
   `benchmark`) at 80% or more; Codecov checks it on PRs. UI coverage is informational.
   Android/ML Kit glue inside those packages is listed as the `platform` component in
   `codecov.yml` (informational too); add new glue files there, and keep glue thin.
@@ -90,5 +92,6 @@ debug key, not a release key, but it still stays out of the repository.
 
 ### Don't
 - Commit secrets, keystores (`*.jks`, `*.keystore`), `local.properties` or generated files
-  (the test podcast fixture is the one deliberate exception; piper voice models are never committed).
+  (deliberate exceptions: the test podcast fixture, and Room's schema files in `app/schemas/`, which
+  future migrations are checked against; piper voice models are never committed).
 - Add dependencies outside the version catalog, or bump Kotlin/AGP without checking ML Kit compatibility.

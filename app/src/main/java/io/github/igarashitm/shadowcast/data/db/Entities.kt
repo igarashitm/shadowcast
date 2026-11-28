@@ -1,0 +1,69 @@
+package io.github.igarashitm.shadowcast.data.db
+
+import androidx.room.ColumnInfo
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/** A subscribed podcast. [etag] and [lastModified] are the feed's HTTP validators for cheap refreshes. */
+@Entity(tableName = "podcasts", indices = [Index(value = ["feedUrl"], unique = true)])
+data class PodcastEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val feedUrl: String,
+    val title: String,
+    val author: String?,
+    val description: String?,
+    val link: String?,
+    val artworkUrl: String?,
+    val etag: String?,
+    val lastModified: String?,
+    val subscribedAt: Long,
+    val lastRefreshedAt: Long?,
+)
+
+/**
+ * An episode: either a local file the user opened ([podcastId] is null) or an item from a
+ * subscribed feed, identified within its podcast by [feedKey] (see `ParsedEpisode.key`).
+ *
+ * [localUri] is where the audio can be read from on the device; feed episodes get one once
+ * downloaded. [lastOpenedAt] is null until the user opens the episode.
+ */
+@Entity(
+    tableName = "episodes",
+    foreignKeys = [
+        ForeignKey(
+            entity = PodcastEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["podcastId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("podcastId"), Index(value = ["podcastId", "feedKey"], unique = true), Index("lastOpenedAt")],
+)
+data class EpisodeEntity(
+    @PrimaryKey val id: String,
+    val podcastId: Long? = null,
+    val feedKey: String? = null,
+    val title: String,
+    val description: String? = null,
+    val publishedAt: Long? = null,
+    val audioUrl: String? = null,
+    val audioType: String? = null,
+    val audioBytes: Long? = null,
+    val artworkUrl: String? = null,
+    val localUri: String? = null,
+    val durationMs: Long = 0L,
+    val positionMs: Long = 0L,
+    val lastOpenedAt: Long? = null,
+    val transcribedMs: Long = 0L,
+    val transcriptComplete: Boolean = false,
+    val addedAt: Long,
+)
+
+/** A podcast with the number of episodes its feed lists, for the subscriptions list. */
+data class PodcastWithCount(
+    @Embedded val podcast: PodcastEntity,
+    @ColumnInfo(name = "episodeCount") val episodeCount: Int,
+)

@@ -14,8 +14,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
 import io.github.igarashitm.shadowcast.benchmark.TimingReport
+import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.Episode
-import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.ExplainUpdate
 import io.github.igarashitm.shadowcast.lookup.Explainer
@@ -87,7 +87,7 @@ data class PlayerState(
 
 /** Owns the library, the player and background work, so all of it survives rotation. */
 class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
-    private val store = EpisodeStore(app)
+    private val store = app.container.episodes
 
     // Transcription and lookups share Gemini Nano, which runs one request at a time.
     private val modelGate = ModelGate()
@@ -135,8 +135,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { open(store.openOrCreate(uri), autoPlay = true) }
     }
 
+    /** Opens an episode whose audio is on the device; podcast episodes need downloading first. */
     fun openEpisode(episode: Episode) {
-        viewModelScope.launch { open(store.openOrCreate(episode.uri), autoPlay = false) }
+        if (episode.uri == null) return
+        viewModelScope.launch { store.markOpened(episode.id)?.let { open(it, autoPlay = false) } }
     }
 
     fun deleteEpisode(episode: Episode) {
@@ -160,6 +162,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun open(episode: Episode, autoPlay: Boolean) {
+        val uri = episode.uri ?: return
         DebugLog.i(
             "Library",
             "Open \"${episode.title}\" (${episode.id}) at ${episode.positionMs} ms; " +
@@ -185,7 +188,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
 
-        player.setMediaItem(MediaItem.fromUri(episode.uri), episode.positionMs)
+        player.setMediaItem(MediaItem.fromUri(uri), episode.positionMs)
         player.setPlaybackSpeed(_state.value.speed)
         player.prepare()
         if (autoPlay) player.play()
@@ -248,11 +251,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startTranscription(episode: Episode, resume: ResumePoint) {
+        val audio = episode.uri ?: return
         transcription = viewModelScope.launch {
             var totalMs = episode.durationMs
             var engine = ""
             try {
-                transcriber.transcribe(episode.uri, resume).collect { update ->
+                transcriber.transcribe(audio, resume).collect { update ->
                     when (update) {
                         TranscriptionUpdate.DownloadingModel ->
                             _state.update { it.copy(status = TranscriptStatus.DownloadingModel) }

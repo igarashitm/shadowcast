@@ -1,0 +1,25 @@
+package io.github.igarashitm.shadowcast.data.db
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+
+/**
+ * Library metadata: podcasts and episodes. Transcripts stay in JSON Lines files (see
+ * `EpisodeStore`), because they are appended phrase by phrase while transcribing.
+ *
+ * The schema is exported to `app/schemas/` and committed, so future versions can be checked
+ * against it when writing migrations.
+ */
+@Database(entities = [PodcastEntity::class, EpisodeEntity::class], version = 1, exportSchema = true)
+abstract class ShadowcastDatabase : RoomDatabase() {
+    abstract fun podcasts(): PodcastDao
+
+    abstract fun episodes(): EpisodeDao
+
+    companion object {
+        fun create(context: Context): ShadowcastDatabase =
+            Room.databaseBuilder(context, ShadowcastDatabase::class.java, "shadowcast.db").build()
+    }
+}
