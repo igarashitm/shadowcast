@@ -63,17 +63,27 @@ object FeedMerge {
                         item,
                         EpisodeEntity(id = episodeId(podcastId, key), title = item.title, addedAt = now),
                         podcastId,
+                        feed.artworkUrl,
                     )
             } else {
-                val merged = fromFeed(item, stored, podcastId)
+                val merged = fromFeed(item, stored, podcastId, feed.artworkUrl)
                 if (merged != stored) updated += merged
             }
         }
         return EpisodeChanges(inserted, updated)
     }
 
-    /** A duration measured from downloaded audio beats the feed's, which is often rounded or wrong. */
-    private fun fromFeed(item: ParsedEpisode, base: EpisodeEntity, podcastId: Long): EpisodeEntity {
+    /**
+     * A duration measured from downloaded audio beats the feed's, which is often rounded or wrong.
+     * Episodes without their own artwork get the podcast's, so lists, the player and the lock screen
+     * have one URL to show.
+     */
+    private fun fromFeed(
+        item: ParsedEpisode,
+        base: EpisodeEntity,
+        podcastId: Long,
+        podcastArtwork: String?,
+    ): EpisodeEntity {
         val measured = base.durationMs.takeIf { base.localUri != null && it > 0 }
         return base.copy(
             podcastId = podcastId,
@@ -84,7 +94,7 @@ object FeedMerge {
             audioUrl = item.enclosure?.url,
             audioType = item.enclosure?.type,
             audioBytes = item.enclosure?.lengthBytes,
-            artworkUrl = item.artworkUrl,
+            artworkUrl = item.artworkUrl ?: podcastArtwork,
             durationMs = measured ?: item.durationMs ?: base.durationMs,
         )
     }

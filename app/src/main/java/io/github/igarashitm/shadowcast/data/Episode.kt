@@ -31,4 +31,6 @@ data class Episode(
     val downloadError: String? = null,
     /** Place in Up Next, or null when not queued. */
     val queuePosition: Long? = null,
+    /** The episode's artwork, the podcast's, or a local file's embedded picture. */
+    val artworkUrl: String? = null,
 )

@@ -31,9 +31,10 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, onTogglePlay: () -> Uni
                 )
             }
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().clickable(onClick = onExpand).padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Artwork(episode.artworkUrl, 40.dp, Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         episode.title,

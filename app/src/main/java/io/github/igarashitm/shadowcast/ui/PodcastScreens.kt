@@ -94,21 +94,24 @@ private fun PodcastListContent(
     ) {
         items(podcasts, key = { it.podcast.id }) { item ->
             Card(Modifier.fillMaxWidth().clickable { onOpen(item.podcast.id) }) {
-                Column(Modifier.padding(16.dp)) {
-                    Text(
-                        item.podcast.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val author = item.podcast.author?.let { "$it · " }.orEmpty()
-                    val unplayed = if (item.unplayedCount > 0) " · ${item.unplayedCount} unplayed" else ""
-                    val failed = if (item.podcast.lastRefreshError != null) " · last refresh failed" else ""
-                    Text(
-                        "$author${item.episodeCount} episodes$unplayed$failed",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Artwork(item.podcast.artworkUrl, 56.dp, Modifier.padding(end = 12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            item.podcast.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val author = item.podcast.author?.let { "$it · " }.orEmpty()
+                        val unplayed = if (item.unplayedCount > 0) " · ${item.unplayedCount} unplayed" else ""
+                        val failed = if (item.podcast.lastRefreshError != null) " · last refresh failed" else ""
+                        Text(
+                            "$author${item.episodeCount} episodes$unplayed$failed",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -291,8 +294,15 @@ fun PodcastScreen(
         ) {
             item(key = "header") {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    podcast?.author?.let {
-                        Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Artwork(podcast?.artworkUrl, 96.dp, Modifier.padding(end = 16.dp))
+                        podcast?.author?.let {
+                            Text(
+                                it,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                     val description = FeedText.plain(podcast?.description)
                     if (description.isNotEmpty()) {
@@ -326,6 +336,7 @@ fun PodcastScreen(
             items(detail.episodes, key = { it.id }) { episode ->
                 EpisodeRow(
                     episode,
+                    podcastArtwork = podcast?.artworkUrl,
                     onClick = {
                         when {
                             episode.uri != null -> onOpenEpisode(episode)
@@ -479,6 +490,7 @@ private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(Fo
 @Composable
 private fun EpisodeRow(
     episode: Episode,
+    podcastArtwork: String?,
     onClick: () -> Unit,
     onSetPlayed: (Boolean) -> Unit,
     onDownload: () -> Unit,
@@ -496,6 +508,9 @@ private fun EpisodeRow(
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (episode.artworkUrl != null && episode.artworkUrl != podcastArtwork) {
+            Artwork(episode.artworkUrl, ListArtworkSize, Modifier.padding(end = 12.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(
                 episode.title,

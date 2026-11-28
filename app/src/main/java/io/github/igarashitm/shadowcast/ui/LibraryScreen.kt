@@ -206,9 +206,10 @@ private fun UpNext(queue: List<Episode>, onOpenEpisode: (Episode) -> Unit, onDeq
             val ready = episode.uri != null
             Card(Modifier.fillMaxWidth().clickable(enabled = ready) { onOpenEpisode(episode) }) {
                 Row(
-                    Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
+                    Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Artwork(episode.artworkUrl, ListArtworkSize, Modifier.padding(end = 12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             episode.title,
@@ -262,43 +263,51 @@ private fun RecentEpisodes(episodes: List<Episode>, onOpenEpisode: (Episode) -> 
 @Composable
 private fun EpisodeCard(episode: Episode, onClick: () -> Unit, onDelete: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp, end = 4.dp)) {
-            Text(
-                episode.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(end = 12.dp),
+        Row {
+            Artwork(episode.artworkUrl, ListArtworkSize, Modifier.padding(start = 12.dp, top = 12.dp))
+            EpisodeCardDetails(episode, onDelete)
+        }
+    }
+}
+
+@Composable
+private fun EpisodeCardDetails(episode: Episode, onDelete: () -> Unit) {
+    Column(Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp, end = 4.dp)) {
+        Text(
+            episode.title,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(end = 12.dp),
+        )
+        if (episode.durationMs > 0) {
+            LinearProgressIndicator(
+                progress = { (episode.positionMs.toFloat() / episode.durationMs).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
             )
-            if (episode.durationMs > 0) {
-                LinearProgressIndicator(
-                    progress = { (episode.positionMs.toFloat() / episode.durationMs).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 12.dp),
-                )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val position = if (episode.durationMs > 0) {
+                "${formatTime(episode.positionMs)} / ${formatTime(episode.durationMs)}"
+            } else {
+                formatTime(episode.positionMs)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val position = if (episode.durationMs > 0) {
-                    "${formatTime(episode.positionMs)} / ${formatTime(episode.durationMs)}"
-                } else {
-                    formatTime(episode.positionMs)
-                }
-                val played = if (episode.playedAt != null) "Played · " else ""
-                val transcript = when {
-                    episode.transcriptComplete -> "Transcript ready"
+            val played = if (episode.playedAt != null) "Played · " else ""
+            val transcript = when {
+                episode.transcriptComplete -> "Transcript ready"
 
-                    episode.durationMs > 0 && episode.transcribedMs > 0 ->
-                        "Transcript ${(100 * episode.transcribedMs / episode.durationMs).coerceIn(0, 99)}%"
+                episode.durationMs > 0 && episode.transcribedMs > 0 ->
+                    "Transcript ${(100 * episode.transcribedMs / episode.durationMs).coerceIn(0, 99)}%"
 
-                    else -> "Not transcribed yet"
-                }
-                Text(
-                    "$played$position · $transcript",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onDelete) { Text("Remove") }
+                else -> "Not transcribed yet"
             }
+            Text(
+                "$played$position · $transcript",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onDelete) { Text("Remove") }
         }
     }
 }

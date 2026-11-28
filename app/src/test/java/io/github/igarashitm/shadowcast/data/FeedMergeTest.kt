@@ -103,6 +103,17 @@ class FeedMergeTest {
     }
 
     @Test
+    fun episodesWithoutArtworkUsePodcastArtwork() {
+        val own = item("a").copy(artworkUrl = "https://x/a.jpg")
+        val feed = ParsedFeed("Show", null, null, null, "https://x/show.jpg", listOf(own, item("b")))
+
+        val (a, b) = FeedMerge.episodes(7, feed, emptyList(), now = 5L).inserted
+
+        assertEquals("https://x/a.jpg", a.artworkUrl)
+        assertEquals("https://x/show.jpg", b.artworkUrl)
+    }
+
+    @Test
     fun idsDependOnPodcastAndKey() {
         assertEquals(FeedMerge.episodeId(1, "guid:a"), FeedMerge.episodeId(1, "guid:a"))
         assertNotEquals(FeedMerge.episodeId(1, "guid:a"), FeedMerge.episodeId(2, "guid:a"))

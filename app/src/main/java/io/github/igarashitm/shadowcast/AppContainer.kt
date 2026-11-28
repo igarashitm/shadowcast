@@ -2,6 +2,11 @@ package io.github.igarashitm.shadowcast
 
 import android.app.Application
 import android.os.storage.StorageManager
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
 import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.data.LibrarySync
 import io.github.igarashitm.shadowcast.data.PodcastRepository
@@ -41,8 +46,16 @@ class AppContainer(app: Application) {
     val sync: LibrarySync by lazy { LibrarySync(database, podcasts, downloads, settings) }
 }
 
-class ShadowcastApplication : Application() {
+class ShadowcastApplication :
+    Application(),
+    SingletonImageLoader.Factory {
     val container: AppContainer by lazy { AppContainer(this) }
+
+    /** Artwork loads through the shared HTTP client (User-Agent, https-only redirects) with Coil's disk cache. */
+    override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
+        .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.http })) }
+        .crossfade(true)
+        .build()
 
     override fun onCreate() {
         super.onCreate()

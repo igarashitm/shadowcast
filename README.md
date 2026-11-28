@@ -52,7 +52,7 @@ each is a direct request to the podcast publisher's or directory's own servers:
 | Feed refresh ([#11](https://github.com/igarashitm/shadowcast/issues/11), [#12](https://github.com/igarashitm/shadowcast/issues/12)) | The feed URL you subscribed to | A plain HTTP GET for the feed, with its ETag / Last-Modified when refreshing | In use: subscribing, pull-to-refresh, background refresh (every 6 hours by default) |
 | Episode download ([#13](https://github.com/igarashitm/shadowcast/issues/13)) | The audio URL in the feed (often a hosting or analytics redirect chosen by the publisher) | A plain HTTP GET for the file (a Range request when resuming) | In use: manual and automatic downloads (Wi-Fi only by default) |
 | Publisher transcript ([#21](https://github.com/igarashitm/shadowcast/issues/21)) | The `podcast:transcript` URL in the feed | A plain HTTP GET for the file | Planned |
-| Artwork ([#20](https://github.com/igarashitm/shadowcast/issues/20)) | The image URLs in the feed | A plain HTTP GET for the image | Planned |
+| Artwork ([#20](https://github.com/igarashitm/shadowcast/issues/20)) | The image URLs in the feed | A plain HTTP GET for the image (cached on disk) | In use |
 | Podcast search ([#24](https://github.com/igarashitm/shadowcast/issues/24)) | [Apple Podcasts Search API](https://performance-partners.apple.com/search-api) (`itunes.apple.com`) | Only the text you type in the search box | Planned |
 
 Episode audio is requested from the enclosure URL exactly as the feed publishes it, following any

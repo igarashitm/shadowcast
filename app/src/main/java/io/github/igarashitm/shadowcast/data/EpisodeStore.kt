@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.data
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
@@ -30,6 +31,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     private val root = File(context.filesDir, "library").apply { mkdirs() }
     private val legacyIndex = File(root, "episodes.json")
     private val transcriptDir = File(root, "transcripts").apply { mkdirs() }
+    private val artworkDir = File(root, "artwork").apply { mkdirs() }
     private val dao = db.episodes()
     private val lock = Mutex()
     private var imported = false
@@ -51,6 +53,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
                 durationMs = AudioDecoder.durationMs(context, uri),
                 lastOpenedAt = now,
                 addedAt = now,
+                artworkUrl = embeddedArtwork(id, uri),
             )
         dao.upsert(entity)
         entity.toEpisode()
@@ -152,6 +155,17 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
         DebugLog.i("Library", "Imported ${episodes.size} episodes from episodes.json")
     }
 
+    /** Saves a local file's embedded cover (ID3/MP4 artwork), if any, and returns its file URI. */
+    private fun embeddedArtwork(id: String, uri: Uri): String? = runCatching {
+        val picture = MediaMetadataRetriever().use { r ->
+            r.setDataSource(context, uri)
+            r.embeddedPicture
+        } ?: return@runCatching null
+        val file = File(artworkDir, "$id.img")
+        file.writeBytes(picture)
+        Uri.fromFile(file).toString()
+    }.getOrNull()
+
     private fun displayName(uri: Uri): String {
         val name = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -193,4 +207,5 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     audioBytes = audioBytes,
     downloadError = downloadError,
     queuePosition = queuePosition,
+    artworkUrl = artworkUrl,
 )

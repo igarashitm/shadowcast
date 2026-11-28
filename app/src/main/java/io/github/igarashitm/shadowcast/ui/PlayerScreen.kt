@@ -93,12 +93,15 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
             TopAppBar(
                 navigationIcon = { TextButton(onClick = vm::minimizePlayer) { Text("‹ Library") } },
                 title = {
-                    Text(
-                        state.episode?.title.orEmpty(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        state.episode?.artworkUrl?.let { Artwork(it, 32.dp, Modifier.padding(end = 8.dp)) }
+                        Text(
+                            state.episode?.title.orEmpty(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
                 },
                 actions = {
                     TextButton(onClick = { menuOpen = true }) { Text("⋮") }
