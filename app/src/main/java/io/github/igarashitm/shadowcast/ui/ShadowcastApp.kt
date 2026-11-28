@@ -30,6 +30,7 @@ fun ShadowcastApp(
     val podcasts by podcastsVm.podcasts.collectAsStateWithLifecycle()
     val queue by podcastsVm.queue.collectAsStateWithLifecycle()
     val addPodcast by podcastsVm.add.collectAsStateWithLifecycle()
+    val import by podcastsVm.import.collectAsStateWithLifecycle()
     val openPodcast by podcastsVm.openPodcast.collectAsStateWithLifecycle()
     val refreshingPodcasts by podcastsVm.refreshingAll.collectAsStateWithLifecycle()
     val settings by settingsVm.settings.collectAsStateWithLifecycle()
@@ -116,6 +117,7 @@ fun ShadowcastApp(
                     podcasts = podcasts,
                     refreshingPodcasts = refreshingPodcasts,
                     addPodcast = addPodcast,
+                    import = import,
                     onOpenFile = vm::openFile,
                     onOpenEpisode = vm::openEpisode,
                     onDelete = vm::deleteEpisode,
@@ -126,6 +128,8 @@ fun ShadowcastApp(
                     onShowSettings = { showSettings = true },
                     onShowDebug = { showDebug = true },
                     onDequeue = podcastsVm::dequeue,
+                    onImportOpml = podcastsVm::importOpml,
+                    onFinishImport = podcastsVm::finishImport,
                 )
             }
         }

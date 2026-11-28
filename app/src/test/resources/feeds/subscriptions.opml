@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Podcast Addict subscriptions</title>
+  </head>
+  <body>
+    <outline text="Shadow Practice" title="Shadow Practice" type="rss" xmlUrl="https://example.com/shadow.xml" htmlUrl="https://example.com/"/>
+    <outline text="Learning">
+      <outline text="All Ears English" type="rss" xmlUrl="http://allearsenglish.libsyn.com/rss"/>
+      <outline text="Tom &amp; Jerry Talk" type="rss" XMLURL="https://example.org/tj.rss"/>
+    </outline>
+    <outline text="Duplicate of Shadow Practice" type="rss" xmlUrl="https://example.com/shadow.xml"/>
+    <outline text="Website, not a feed" type="link" url="https://example.net/page"/>
+    <outline text="Category without feed"/>
+    <outline text="Untyped url, not trusted" url="https://example.com/old.rss"/>
+    <outline text="Feed in url" type="rss" url="https://example.com/url.rss"/>
+  </body>
+</opml>

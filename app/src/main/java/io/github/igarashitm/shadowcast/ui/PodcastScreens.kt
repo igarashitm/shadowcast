@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -114,7 +116,12 @@ private fun PodcastListContent(
 }
 
 @Composable
-fun AddPodcastDialog(state: AddPodcastState, onSubscribe: (String) -> Unit, onDismiss: () -> Unit) {
+fun AddPodcastDialog(
+    state: AddPodcastState,
+    onSubscribe: (String) -> Unit,
+    onImportOpml: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     var address by rememberSaveable { mutableStateOf("") }
     val working = state == AddPodcastState.Working
     AlertDialog(
@@ -145,6 +152,9 @@ fun AddPodcastDialog(state: AddPodcastState, onSubscribe: (String) -> Unit, onDi
 
                     AddPodcastState.Idle -> Unit
                 }
+                TextButton(onClick = onImportOpml, enabled = !working, modifier = Modifier.padding(top = 8.dp)) {
+                    Text("Import OPML file from another app…")
+                }
             }
         },
         confirmButton = {
@@ -154,6 +164,75 @@ fun AddPodcastDialog(state: AddPodcastState, onSubscribe: (String) -> Unit, onDi
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** Progress and outcome of an OPML import. */
+@Composable
+fun ImportDialog(state: ImportState, onFinish: (markOlderPlayed: Boolean) -> Unit) {
+    when (state) {
+        ImportState.Idle -> Unit
+
+        is ImportState.Running -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text("Importing subscriptions") },
+            text = {
+                Column {
+                    Text(if (state.total == 0) "Reading the file…" else "${state.done} of ${state.total} feeds")
+                    if (state.total > 0) {
+                        LinearProgressIndicator(
+                            progress = { state.done.toFloat() / state.total },
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        )
+                    } else {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                    }
+                }
+            },
+            confirmButton = {},
+        )
+
+        is ImportState.Failed -> AlertDialog(
+            onDismissRequest = { onFinish(false) },
+            title = { Text("Couldn't import") },
+            text = { Text(state.message) },
+            confirmButton = { TextButton(onClick = { onFinish(false) }) { Text("OK") } },
+        )
+
+        is ImportState.Finished -> AlertDialog(
+            onDismissRequest = { onFinish(false) },
+            title = { Text("Imported ${state.imported.size} podcasts") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (state.skipped > 0) Text("${state.skipped} were already subscribed.")
+                    if (state.failed.isNotEmpty()) {
+                        Text(
+                            "${state.failed.size} couldn't be added:",
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                        for (line in state.failed) Text("• $line", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (state.imported.isNotEmpty()) {
+                        Text(
+                            "Start each new podcast from its newest episode? Older episodes are marked played, so " +
+                                "only new ones are downloaded automatically.",
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (state.imported.isNotEmpty()) {
+                    TextButton(onClick = { onFinish(true) }) { Text("Mark older as played") }
+                } else {
+                    TextButton(onClick = { onFinish(false) }) { Text("OK") }
+                }
+            },
+            dismissButton = {
+                if (state.imported.isNotEmpty()) TextButton(onClick = { onFinish(false) }) { Text("Keep all unplayed") }
+            },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

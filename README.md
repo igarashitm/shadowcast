@@ -12,7 +12,7 @@ Planned work is on the [Shadowcast board](https://github.com/users/igarashitm/pr
 
 ## Features (prototype)
 
-- **Podcasts**: subscribe by pasting an RSS or Atom feed address; each podcast's page lists its episodes and can be refreshed. Feeds are checked in the background, and each podcast keeps its newest unplayed episodes downloaded (3 by default, on Wi-Fi). Tap any other episode to download it (in the background, resumable) into `Android/media/io.github.igarashitm.shadowcast/<podcast>/`; downloaded episodes play and transcribe like local files. Episodes are marked played near the end, or by hand.
+- **Podcasts**: subscribe by pasting an RSS or Atom feed address, or import an OPML export from another podcast app (Podcast Addict, Snipd, …); each podcast's page lists its episodes and can be refreshed. Feeds are checked in the background, and each podcast keeps its newest unplayed episodes downloaded (3 by default, on Wi-Fi). Tap any other episode to download it (in the background, resumable) into `Android/media/io.github.igarashitm.shadowcast/<podcast>/`; downloaded episodes play and transcribe like local files. Episodes are marked played near the end, or by hand.
 - **Settings**: refresh interval, Wi-Fi only, a storage limit for automatic downloads, and removing played downloads after a day or a week.
 - **Up Next**: new downloads join a queue that plays through in order when an episode ends (a phrase loop keeps you where you are); played episodes leave it. A mini player keeps the current episode at hand while browsing.
 - **Recent**: recently opened episodes and audio files with playback position and transcript progress; reopening resumes where you left off.

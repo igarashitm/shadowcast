@@ -87,6 +87,9 @@ class PodcastRepository(
 
     suspend fun unplayedCount(podcastId: Long): Int = episodeDao.unplayedCount(podcastId)
 
+    suspend fun isSubscribed(address: String): Boolean =
+        FeedUrls.normalize(address)?.let { podcasts.findByFeedUrl(it) } != null
+
     /** Removes the podcast, its episodes, their downloads and their transcripts. */
     suspend fun unsubscribe(podcastId: Long) {
         val ids = episodeDao.listForPodcast(podcastId).map { it.id }

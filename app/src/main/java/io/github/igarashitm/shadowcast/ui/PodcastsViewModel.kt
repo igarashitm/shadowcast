@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.igarashitm.shadowcast.container
@@ -9,8 +10,11 @@ import io.github.igarashitm.shadowcast.data.db.PodcastEntity
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.feed.FeedException
+import io.github.igarashitm.shadowcast.feed.OpmlParser
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,11 +24,25 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 
 sealed interface AddPodcastState {
     data object Idle : AddPodcastState
     data object Working : AddPodcastState
     data class Failed(val message: String) : AddPodcastState
+}
+
+sealed interface ImportState {
+    data object Idle : ImportState
+    data class Running(val done: Int, val total: Int) : ImportState
+
+    /** [imported] podcasts can still have their back catalogs marked played. */
+    data class Finished(val imported: List<Long>, val skipped: Int, val failed: List<String>) : ImportState
+    data class Failed(val message: String) : ImportState
 }
 
 data class PodcastDetail(
@@ -46,6 +64,9 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     /** The Up Next queue, in play order. */
     val queue: StateFlow<List<Episode>> =
         episodeStore.observeQueue().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _import = MutableStateFlow<ImportState>(ImportState.Idle)
+    val import: StateFlow<ImportState> = _import.asStateFlow()
 
     private val _refreshingAll = MutableStateFlow(false)
 
@@ -146,6 +167,78 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Subscribes to every feed in an OPML export, a few at a time, skipping existing subscriptions. */
+    fun importOpml(uri: Uri) {
+        if (_import.value is ImportState.Running) return
+        _import.value = ImportState.Running(0, 0)
+        viewModelScope.launch {
+            val feeds = try {
+                withContext(Dispatchers.IO) {
+                    val stream = getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?: throw FeedException("Couldn't open the file.")
+                    stream.use { OpmlParser().parse(it) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w("Podcasts", "OPML import failed: ${e.message}")
+                _import.value = ImportState.Failed((e as? FeedException)?.message ?: "Couldn't read the file.")
+                return@launch
+            }
+            DebugLog.i("Podcasts", "Importing ${feeds.size} feeds from OPML")
+            val imported = mutableListOf<Long>()
+            val failed = mutableListOf<String>()
+            var skipped = 0
+            var done = 0
+            val lock = Mutex()
+            val limit = Semaphore(IMPORT_PARALLELISM)
+            _import.value = ImportState.Running(0, feeds.size)
+            coroutineScope {
+                for (feed in feeds) {
+                    launch {
+                        limit.withPermit {
+                            val result = try {
+                                Result.success(
+                                    if (repository.isSubscribed(feed.url)) null else repository.subscribe(feed.url),
+                                )
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Result.failure(e)
+                            }
+                            lock.withLock {
+                                result.onSuccess { id -> if (id == null) skipped++ else imported += id }
+                                result.onFailure { e ->
+                                    failed +=
+                                        "${feed.title ?: feed.url}: ${e.message ?: e.javaClass.simpleName}"
+                                }
+                                done++
+                                _import.value = ImportState.Running(done, feeds.size)
+                            }
+                        }
+                    }
+                }
+            }
+            DebugLog.i(
+                "Podcasts",
+                "OPML import: ${imported.size} added, $skipped already subscribed, ${failed.size} failed",
+            )
+            _import.value = ImportState.Finished(imported, skipped, failed)
+        }
+    }
+
+    /** Ends the import; optionally marks the imported back catalogs played first. */
+    fun finishImport(markOlderPlayed: Boolean) {
+        val finished = _import.value as? ImportState.Finished
+        _import.value = ImportState.Idle
+        viewModelScope.launch {
+            if (markOlderPlayed && finished != null) {
+                for (id in finished.imported) repository.markOlderPlayed(id, KEEP_NEWEST)
+            }
+            sync.applyAutoDownloads()
+        }
+    }
+
     fun refreshAll() {
         if (_refreshingAll.value) return
         _refreshingAll.value = true
@@ -215,5 +308,6 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val KEEP_NEWEST = 1
+        const val IMPORT_PARALLELISM = 4
     }
 }

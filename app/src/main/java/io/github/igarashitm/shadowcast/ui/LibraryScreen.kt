@@ -46,7 +46,11 @@ import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
  * video/mp4 and some downloads are plain application/octet-stream. Accept those too; the
  * decoder simply uses the file's first audio track.
  */
+
 private val PICKABLE_TYPES = arrayOf("audio/*", "video/*", "application/ogg", "application/octet-stream")
+
+/** OPML exports come with all kinds of MIME types (or none), so any file can be picked; the parser checks it. */
+private val OPML_TYPES = arrayOf("*/*")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,6 +62,7 @@ fun LibraryScreen(
     podcasts: List<PodcastWithCount>,
     refreshingPodcasts: Boolean,
     addPodcast: AddPodcastState,
+    import: ImportState,
     onOpenFile: (Uri) -> Unit,
     onOpenEpisode: (Episode) -> Unit,
     onDelete: (Episode) -> Unit,
@@ -68,6 +73,8 @@ fun LibraryScreen(
     onShowSettings: () -> Unit,
     onShowDebug: () -> Unit,
     onDequeue: (Episode) -> Unit,
+    onImportOpml: (Uri) -> Unit,
+    onFinishImport: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<Episode?>(null) }
@@ -126,10 +133,19 @@ fun LibraryScreen(
         }
     }
 
+    val opmlPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        uri ?: return@rememberLauncherForActivityResult
+        adding = false
+        onImportOpml(uri)
+    }
+
+    ImportDialog(import, onFinishImport)
+
     if (adding) {
         AddPodcastDialog(
             state = addPodcast,
             onSubscribe = onSubscribe,
+            onImportOpml = { opmlPicker.launch(OPML_TYPES) },
             onDismiss = {
                 adding = false
                 onCancelAdd()
