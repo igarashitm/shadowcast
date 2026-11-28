@@ -1352,19 +1352,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun resetTranscript(id: String) {
         retranscribeQueue.update { it.start(id) }
-        store.replaceTranscript(id, emptyList())
-        store.deleteTranslations(id)
-        store.deleteSpeakerState(id)
-        store.update(id) {
-            val timedByThis = it.publisherEngine == PublisherTranscript.TIMED_ON_DEVICE
-            it.copy(
-                transcribedMs = 0,
-                transcriptComplete = false,
-                transcriptEngine = null,
-                publisherEngine = if (timedByThis) null else it.publisherEngine,
-                alignment = if (timedByThis) null else it.alignment,
-            )
-        }
+        store.resetDeviceTranscript(id)
         DebugLog.i("Transcription", "Reset the transcript of $id to transcribe it again")
     }
 

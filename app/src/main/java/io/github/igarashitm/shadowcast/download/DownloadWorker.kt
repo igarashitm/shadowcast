@@ -12,6 +12,7 @@ import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.db.DownloadState
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.transcript.AudioFileKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -62,7 +63,15 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             }
             val uri = EpisodeDownloads.fileUri(target)
             val durationMs = runCatching { AudioDecoder.durationMs(applicationContext, uri.toUri()) }.getOrDefault(0L)
-            episodes.finishDownload(id, uri, durationMs)
+            val key = AudioFileKey.of(applicationContext, uri.toUri())
+            episodes.finishDownload(id, uri, durationMs, key)
+            if (episode.audioKey != null && key != null && episode.audioKey != key) {
+                DebugLog.i(
+                    "Downloads",
+                    "\"${episode.title}\" is a different file than before (other ads?); transcripts timed by it are redone",
+                )
+                container.episodes.resetDeviceTranscript(id)
+            }
             if (container.settings.current.queueNewDownloads && episode.playedAt == null) {
                 val mode = episode.podcastId?.let { container.podcasts.queueMode(it) } ?: QueueMode.End
                 container.episodes.addNewDownload(id, mode)

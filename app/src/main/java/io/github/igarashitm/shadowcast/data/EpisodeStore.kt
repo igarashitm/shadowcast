@@ -11,6 +11,7 @@ import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.data.db.EpisodeEntity
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TextTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptParagraph
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
@@ -163,6 +164,28 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     ): List<TranscriptSegment> = withContext(Dispatchers.IO) {
         val file = transcriptFile(id, source)
         if (!file.exists()) emptyList() else file.useLines { TranscriptCodec.decode(it) }
+    }
+
+    /**
+     * Throws [id]'s on-device transcript away, with its translations and speaker state, so it is
+     * transcribed again; a publisher transcript timed by it (#57) is redone too. The player's
+     * Re-transcribe, the re-transcription queue (#46) and a re-download of different audio share
+     * this, so all reset exactly the same things.
+     */
+    suspend fun resetDeviceTranscript(id: String) {
+        replaceTranscript(id, emptyList())
+        deleteTranslations(id)
+        deleteSpeakerState(id)
+        update(id) {
+            val timedByThis = it.publisherEngine == PublisherTranscript.TIMED_ON_DEVICE
+            it.copy(
+                transcribedMs = 0,
+                transcriptComplete = false,
+                transcriptEngine = null,
+                publisherEngine = if (timedByThis) null else it.publisherEngine,
+                alignment = if (timedByThis) null else it.alignment,
+            )
+        }
     }
 
     /** Adds a phrase to the on-device transcript as it is recognized. */
@@ -377,4 +400,5 @@ internal fun EpisodeEntity.toEpisode() = Episode(
     publisherRetryAt = publisherRetryAt,
     chaptersUrl = chaptersUrl,
     alignment = alignment,
+    audioKey = audioKey,
 )

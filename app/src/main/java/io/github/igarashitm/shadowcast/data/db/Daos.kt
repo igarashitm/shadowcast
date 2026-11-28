@@ -139,10 +139,10 @@ interface EpisodeDao {
 
     @Query(
         "UPDATE episodes SET localUri = :localUri, durationMs = CASE WHEN :durationMs > 0 THEN :durationMs " +
-            "ELSE durationMs END, download = NULL, downloadedBytes = 0, downloadError = NULL, alignment = NULL " +
-            "WHERE id = :id",
+            "ELSE durationMs END, download = NULL, downloadedBytes = 0, downloadError = NULL, alignment = NULL, " +
+            "audioKey = :audioKey WHERE id = :id",
     )
-    suspend fun finishDownload(id: String, localUri: String, durationMs: Long)
+    suspend fun finishDownload(id: String, localUri: String, durationMs: Long, audioKey: String?)
 
     @Query(
         "UPDATE episodes SET localUri = NULL, download = NULL, downloadedBytes = 0, downloadError = NULL, " +

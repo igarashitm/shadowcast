@@ -110,6 +110,11 @@ data class EpisodeEntity(
     /** Why loading the publisher transcript failed last, and when to try again. */
     @ColumnInfo(defaultValue = "NULL") val publisherError: String? = null,
     @ColumnInfo(defaultValue = "NULL") val publisherRetryAt: Long? = null,
+    /**
+     * The downloaded file's key (`AudioFileKey`): a re-download with another key (different
+     * inserted ads) makes the transcripts timed by the old file wrong, so they are redone.
+     */
+    @ColumnInfo(defaultValue = "NULL") val audioKey: String? = null,
     /** A Podcasting 2.0 chapters file, shown on the episode page. */
     @ColumnInfo(defaultValue = "NULL") val chaptersUrl: String? = null,
     /** The publisher transcript synced with this download's audio (#56), as `AlignmentCodec` JSON. */

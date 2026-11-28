@@ -50,4 +50,6 @@ data class Episode(
     val chaptersUrl: String? = null,
     /** The publisher transcript's sync with this file's audio (#56), as `AlignmentCodec` JSON; null until synced. */
     val alignment: String? = null,
+    /** The downloaded file's key (`AudioFileKey`), kept across deleted downloads to notice a different re-download. */
+    val audioKey: String? = null,
 )
