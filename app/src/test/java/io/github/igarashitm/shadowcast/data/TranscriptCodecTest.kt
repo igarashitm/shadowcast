@@ -33,4 +33,15 @@ class TranscriptCodecTest {
         val s = segment(0, 0, 0, "\"quoted\"", "café", "日本語")
         assertEquals(listOf(s), TranscriptCodec.decode(sequenceOf(TranscriptCodec.encode(s))))
     }
+
+    @Test
+    fun speakerRoundTripsAndOldLinesHaveNone() {
+        val withSpeaker = segment(0, 0, 0, "Hello").copy(speaker = "Linda")
+        val line = TranscriptCodec.encode(withSpeaker)
+        assertEquals(listOf(withSpeaker), TranscriptCodec.decode(sequenceOf(line)))
+
+        val old = """{"i":0,"s":0,"e":900,"w":[["Hi",0]]}"""
+        assertEquals(null, TranscriptCodec.decode(sequenceOf(old)).single().speaker)
+        assertEquals(false, TranscriptCodec.encode(segment(0, 0, 0, "Hi")).contains("sp"))
+    }
 }

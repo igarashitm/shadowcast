@@ -21,10 +21,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -37,6 +38,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -74,6 +76,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.activeWordIndex
+import io.github.igarashitm.shadowcast.transcript.startsSpeakerTurn
 
 private const val REWIND_MS = 3_000L
 private val SPEEDS = listOf(0.75f, 0.85f, 1.0f)
@@ -193,6 +196,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 onWordTap = vm::onWordTap,
                 onGapTap = vm::playFrom,
                 onWordLongPress = vm::startSelection,
+                onRenameSpeaker = vm::renameSpeaker,
             )
         }
     }
@@ -332,8 +336,20 @@ private fun Transcript(
     onWordTap: (TranscriptWord) -> Unit,
     onGapTap: (Long) -> Unit,
     onWordLongPress: (TranscriptWord) -> Unit,
+    onRenameSpeaker: (from: String, to: String) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    var renaming by remember { mutableStateOf<String?>(null) }
+    renaming?.let { speaker ->
+        RenameSpeakerDialog(
+            speaker = speaker,
+            onRename = { name ->
+                renaming = null
+                onRenameSpeaker(speaker, name)
+            },
+            onDismiss = { renaming = null },
+        )
+    }
 
     // Keep the phrase being spoken on screen, unless the user is scrolling around.
     LaunchedEffect(activeSegment, autoScroll) {
@@ -349,9 +365,11 @@ private fun Transcript(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(segments, key = { it.index }) { segment ->
+        itemsIndexed(segments, key = { _, segment -> segment.index }) { i, segment ->
             SegmentRow(
                 segment = segment,
+                speaker = segment.speaker.takeIf { startsSpeakerTurn(segments, i) },
+                onSpeakerTap = { renaming = it },
                 activeWordIndex = if (segment.index == activeSegment) activeWordIndex else -1,
                 isActive = segment.index == activeSegment,
                 isLooping = segment.index == loopSegment,
@@ -371,6 +389,8 @@ private fun Transcript(
 @Composable
 private fun SegmentRow(
     segment: TranscriptSegment,
+    speaker: String?,
+    onSpeakerTap: (String) -> Unit,
     activeWordIndex: Int,
     isActive: Boolean,
     isLooping: Boolean,
@@ -387,6 +407,18 @@ private fun SegmentRow(
             .background(if (isActive || isLooping) colors.surfaceVariant else Color.Transparent)
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
+        speaker?.let { name ->
+            Text(
+                name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = colors.primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClickLabel = "Rename speaker") { onSpeakerTap(name) }
+                    .padding(top = 6.dp, bottom = 2.dp),
+            )
+        }
         Text(
             formatTime(segment.startMs) + if (isLooping) "  ↻ looping" else "",
             style = MaterialTheme.typography.labelSmall,
@@ -433,6 +465,27 @@ private fun SegmentRow(
             }
         }
     }
+}
+
+@Composable
+private fun RenameSpeakerDialog(speaker: String, onRename: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember(speaker) { mutableStateOf(speaker) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename speaker") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text("Name in this episode") },
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onRename(name) }, enabled = name.isNotBlank()) { Text("Rename") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /**

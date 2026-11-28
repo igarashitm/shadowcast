@@ -8,8 +8,30 @@ package io.github.igarashitm.shadowcast.transcript
  */
 data class TranscriptWord(val index: Int, val text: String, val startMs: Long, val segmentIndex: Int)
 
-/** A phrase between pauses. [startMs] comes from the audio itself, so it is exact. */
-data class TranscriptSegment(val index: Int, val startMs: Long, val endMs: Long, val words: List<TranscriptWord>)
+/**
+ * A phrase between pauses. [startMs] comes from the audio itself, so it is exact. [speaker] is who
+ * says it, when the transcript knows (publisher transcripts often do).
+ */
+data class TranscriptSegment(
+    val index: Int,
+    val startMs: Long,
+    val endMs: Long,
+    val words: List<TranscriptWord>,
+    val speaker: String? = null,
+)
+
+/** True when [segments] at [index] starts a new speaker's turn, so the transcript shows the name. */
+fun startsSpeakerTurn(segments: List<TranscriptSegment>, index: Int): Boolean {
+    val speaker = segments[index].speaker ?: return false
+    return speaker != segments.getOrNull(index - 1)?.speaker
+}
+
+/** [segments] with every [from] speaker renamed to [to] (blank names are ignored). */
+fun renameSpeaker(segments: List<TranscriptSegment>, from: String, to: String): List<TranscriptSegment> {
+    val name = to.trim()
+    if (name.isEmpty() || name == from) return segments
+    return segments.map { if (it.speaker == from) it.copy(speaker = name) else it }
+}
 
 /**
  * Returns the index of the word being spoken at [positionMs]: the last word whose

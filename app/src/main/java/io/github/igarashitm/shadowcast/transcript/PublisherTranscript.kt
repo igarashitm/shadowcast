@@ -13,6 +13,10 @@ data class Cue(val startMs: Long, val endMs: Long, val text: String, val speaker
  * Subtitle cues become segments with their words spread over the cue the same way as for recognized
  * phrases; JSON segments are usually single words with measured times, which are kept and grouped
  * into sentences.
+ *
+ * Speakers come from WebVTT voice tags (`<v Linda>`), a `NAME:` prefix at the start of a cue, or the
+ * JSON `speaker` field. A cue without one continues the previous speaker's turn, since subtitles
+ * usually name the speaker only when it changes.
  */
 object PublisherTranscript {
     enum class Format(val label: String) { JSON("JSON"), VTT("WebVTT"), SRT("SRT") }
@@ -50,14 +54,16 @@ object PublisherTranscript {
         val groups = if (format == Format.JSON) sentences(sorted) else sorted.map { listOf(it) }
         val segments = ArrayList<TranscriptSegment>()
         var wordIndex = 0
+        var speaker: String? = null
         for (group in groups) {
+            speaker = group.first().speaker ?: speaker
             val segmentIndex = segments.size
             val words = group.flatMap { cue -> timedWords(cue) }.map { (text, startMs) ->
                 TranscriptWord(wordIndex++, text, startMs, segmentIndex)
             }
             if (words.isEmpty()) continue
             val endMs = maxOf(group.maxOf { it.endMs }, words.last().startMs)
-            segments += TranscriptSegment(segmentIndex, words.first().startMs, endMs, words)
+            segments += TranscriptSegment(segmentIndex, words.first().startMs, endMs, words, speaker)
         }
         return segments
     }

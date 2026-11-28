@@ -141,4 +141,29 @@ class PublisherTranscriptTest {
         assertFalse(PublisherTranscript.isFromPublisher("ML Kit Basic"))
         assertFalse(PublisherTranscript.isFromPublisher(null))
     }
+
+    @Test
+    fun subtitleSpeakersCarryOverUntilTheNextName() {
+        val segments = PublisherTranscript.toSegments(
+            Format.SRT,
+            PublisherTranscript.parse(Format.SRT, resource("episode.srt")),
+        )
+        assertEquals(listOf("Sam", "Sam"), segments.map { it.speaker })
+
+        val vtt = PublisherTranscript.toSegments(
+            Format.VTT,
+            PublisherTranscript.parse(Format.VTT, resource("episode.vtt")),
+        )
+        assertEquals(listOf("Linda", "Sam Smith", "LINDA", "LINDA"), vtt.map { it.speaker })
+        assertEquals("Let's", vtt[2].words.first().text)
+    }
+
+    @Test
+    fun jsonSpeakersSplitSentences() {
+        val segments = PublisherTranscript.toSegments(
+            Format.JSON,
+            PublisherTranscript.parse(Format.JSON, resource("episode.json")),
+        )
+        assertEquals(listOf("Linda", "Linda", "Sam", "Sam"), segments.map { it.speaker })
+    }
 }

@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.transcript
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class TranscriptTest {
@@ -42,5 +43,30 @@ class TranscriptTest {
         assertEquals(0, activeSegmentIndex(segments, 2_999))
         assertEquals(1, activeSegmentIndex(segments, 3_000))
         assertEquals(2, activeSegmentIndex(segments, 60_000))
+    }
+
+    private fun said(index: Int, speaker: String?) =
+        TranscriptSegment(index, index * 1_000L, index * 1_000L + 900, emptyList(), speaker)
+
+    @Test
+    fun speakerLabelShowsAtEachNewTurn() {
+        val segments = listOf(said(0, "Linda"), said(1, "Linda"), said(2, "Sam"), said(3, null), said(4, "Sam"))
+        assertEquals(listOf(true, false, true, false, true), segments.indices.map { startsSpeakerTurn(segments, it) })
+        assertEquals(
+            listOf(false, false),
+            listOf(said(0, null), said(1, null)).let { s ->
+                s.indices.map { startsSpeakerTurn(s, it) }
+            },
+        )
+    }
+
+    @Test
+    fun renamesOneSpeakerEverywhere() {
+        val segments = listOf(said(0, "SPEAKER_1"), said(1, "SPEAKER_2"), said(2, "SPEAKER_1"))
+        val renamed = renameSpeaker(segments, "SPEAKER_1", "  Linda ")
+
+        assertEquals(listOf("Linda", "SPEAKER_2", "Linda"), renamed.map { it.speaker })
+        assertSame(segments, renameSpeaker(segments, "SPEAKER_1", "   "))
+        assertSame(segments, renameSpeaker(segments, "SPEAKER_1", "SPEAKER_1"))
     }
 }

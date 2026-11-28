@@ -36,6 +36,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
+import io.github.igarashitm.shadowcast.transcript.renameSpeaker
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -680,6 +681,18 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             DebugLog.i("Benchmark", TimingReport.compute(truth, segments).format())
+        }
+    }
+
+    /** Renames a speaker throughout this episode's transcript, e.g. "SPEAKER_1" to a real name. */
+    fun renameSpeaker(from: String, to: String) {
+        val episode = _state.value.episode ?: return
+        val renamed = renameSpeaker(_state.value.segments, from, to)
+        if (renamed == _state.value.segments) return
+        _state.update { it.copy(segments = renamed) }
+        viewModelScope.launch {
+            store.replaceTranscript(episode.id, renamed)
+            DebugLog.i("Transcription", "Renamed speaker \"$from\" to \"${to.trim()}\"")
         }
     }
 

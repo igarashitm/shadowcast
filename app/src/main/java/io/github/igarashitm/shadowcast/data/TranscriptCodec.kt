@@ -9,8 +9,8 @@ import org.json.JSONObject
  * One JSON object per line per segment, so saving a new phrase is a cheap append
  * and a half-written last line (app killed mid-write) can simply be skipped.
  *
- * Line format: {"i":3,"s":12040,"e":15600,"w":[["wrap",12040],["your",12300],...]}
- * Word indices are not stored; they are reassigned in order on load.
+ * Line format: {"i":3,"s":12040,"e":15600,"w":[["wrap",12040],["your",12300],...]}, plus "sp" with
+ * the speaker's name when known. Word indices are not stored; they are reassigned in order on load.
  */
 object TranscriptCodec {
     fun encode(segment: TranscriptSegment): String {
@@ -21,6 +21,7 @@ object TranscriptCodec {
             .put("s", segment.startMs)
             .put("e", segment.endMs)
             .put("w", words)
+            .apply { segment.speaker?.let { put("sp", it) } }
             .toString()
     }
 
@@ -37,7 +38,8 @@ object TranscriptCodec {
                 val pair = w.getJSONArray(i)
                 TranscriptWord(wordIndex++, pair.getString(0), pair.getLong(1), segmentIndex)
             }
-            segments += TranscriptSegment(segmentIndex, obj.getLong("s"), obj.getLong("e"), words)
+            val speaker = obj.optString("sp").ifEmpty { null }
+            segments += TranscriptSegment(segmentIndex, obj.getLong("s"), obj.getLong("e"), words, speaker)
         }
         return segments
     }
