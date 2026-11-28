@@ -26,6 +26,10 @@ data class Settings(
     val useGeminiNano: Boolean = true,
     /** Transcribe the next downloaded Up Next episodes while the app is open and idle. */
     val transcribeAhead: Boolean = true,
+    /** Language lookups are shown in (BCP-47 code, see `LookupLanguage`). */
+    val lookupLanguage: String = "en",
+    /** Debug experiment: ask Gemini Nano to answer in the lookup language instead of translating. */
+    val lookupAnswerDirectly: Boolean = false,
 ) {
     companion object {
         val REFRESH_HOURS = listOf(1, 3, 6, 12, 24)
@@ -53,6 +57,8 @@ class AppSettings(context: Context) {
             putBoolean(KEY_CONTINUE_QUEUE, next.continueWithQueue)
             putBoolean(KEY_USE_GEMINI_NANO, next.useGeminiNano)
             putBoolean(KEY_TRANSCRIBE_AHEAD, next.transcribeAhead)
+            putString(KEY_LOOKUP_LANGUAGE, next.lookupLanguage)
+            putBoolean(KEY_LOOKUP_DIRECT, next.lookupAnswerDirectly)
         }
         _settings.value = next
     }
@@ -69,6 +75,8 @@ class AppSettings(context: Context) {
             continueWithQueue = prefs.getBoolean(KEY_CONTINUE_QUEUE, defaults.continueWithQueue),
             useGeminiNano = prefs.getBoolean(KEY_USE_GEMINI_NANO, defaults.useGeminiNano),
             transcribeAhead = prefs.getBoolean(KEY_TRANSCRIBE_AHEAD, defaults.transcribeAhead),
+            lookupLanguage = prefs.getString(KEY_LOOKUP_LANGUAGE, null) ?: defaults.lookupLanguage,
+            lookupAnswerDirectly = prefs.getBoolean(KEY_LOOKUP_DIRECT, defaults.lookupAnswerDirectly),
         )
     }
 
@@ -82,5 +90,7 @@ class AppSettings(context: Context) {
         const val KEY_CONTINUE_QUEUE = "continueWithQueue"
         const val KEY_USE_GEMINI_NANO = "useGeminiNano"
         const val KEY_TRANSCRIBE_AHEAD = "transcribeAhead"
+        const val KEY_LOOKUP_LANGUAGE = "lookupLanguage"
+        const val KEY_LOOKUP_DIRECT = "lookupAnswerDirectly"
     }
 }

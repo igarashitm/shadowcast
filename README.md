@@ -21,7 +21,7 @@ Planned work is on the [Shadowcast board](https://github.com/users/igarashitm/pr
 - **Read-along**: the word being spoken is highlighted and the transcript follows playback. Tap any word to jump there.
 - **Shadowing controls**: a seek bar, previous/next phrase, loop the current phrase, -3s, 0.75x / 0.85x / 1.0x.
 - **Background playback**: keeps playing with the screen off, with the media notification, lock screen and headset controls; previous/next there also move phrase by phrase. Pauses when headphones disconnect.
-- **Lookup**: long-press a word and drag across an idiom or short clause (up to 20 words, across phrases; tap a word to move the nearer end), then *Explain* for a meaning, Japanese translation, nuance and example from Gemini Nano via the ML Kit Prompt API, with the episode's title and show notes as background. Needs a Gemini Nano device.
+- **Lookup**: long-press a word and drag across an idiom or short clause (up to 20 words, across phrases; tap a word to move the nearer end), then *Explain* for a meaning, nuance and example from Gemini Nano via the ML Kit Prompt API, with the episode's title and show notes as background. Choose the lookup language in the sheet: English by default; in Japanese (or Korean, Chinese, Spanish, …) every part is translated on-device with ML Kit Translation, and devices without Gemini Nano get a translation of the expression and its sentence.
 
 Nothing is tested on a real device yet.
 
@@ -55,6 +55,7 @@ each is a direct request to the podcast publisher's or directory's own servers:
 | Publisher transcript ([#21](https://github.com/igarashitm/shadowcast/issues/21)) | The `podcast:transcript` URL in the feed | A plain HTTP GET for the file | In use: the first time an episode whose feed links a timed (WebVTT, SRT or JSON) transcript is opened |
 | Chapters ([#26](https://github.com/igarashitm/shadowcast/issues/26)) | The `podcast:chapters` URL in the feed | A plain HTTP GET for the JSON file | In use: when an episode page whose feed lists chapters is opened |
 | Artwork ([#20](https://github.com/igarashitm/shadowcast/issues/20)) | The image URLs in the feed | A plain HTTP GET for the image (cached on disk) | In use |
+| Translation models ([#32](https://github.com/igarashitm/shadowcast/issues/32), [#33](https://github.com/igarashitm/shadowcast/issues/33)) | Google's ML Kit model servers, through ML Kit Translation | A download request for the language's model (about 30 MB); the text you translate never leaves the device | In use: the first lookup or translation in a language other than English |
 | Podcast search ([#24](https://github.com/igarashitm/shadowcast/issues/24)) | [Apple Podcasts Search API](https://performance-partners.apple.com/search-api) (`itunes.apple.com`) | Only the text you type in the search box | Planned |
 
 Episode audio is requested from the enclosure URL exactly as the feed publishes it, following any
@@ -67,7 +68,9 @@ servers you fetch from see your IP address and the app's User-Agent. Search term
 only when you search.
 
 On-device AI models (Gemini Nano, the speech recognition model) are downloaded and updated by
-Android's AICore and Google Play services, not by Shadowcast.
+Android's AICore and Google Play services, not by Shadowcast. Translation models are the exception:
+ML Kit Translation downloads them on Shadowcast's request, once per language, and then translates
+offline.
 
 Adding any other network connection requires updating this section first (see [AGENTS.md](AGENTS.md)).
 

@@ -24,9 +24,11 @@ import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.data.TranscribeAhead
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.feed.FeedText
-import io.github.igarashitm.shadowcast.lookup.ExplainUpdate
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
+import io.github.igarashitm.shadowcast.lookup.LookupEngine
+import io.github.igarashitm.shadowcast.lookup.LookupLanguage
+import io.github.igarashitm.shadowcast.lookup.LookupUpdate
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
@@ -89,11 +91,16 @@ val TranscriptStatus.isWorking: Boolean
 sealed interface LookupStatus {
     data object Loading : LookupStatus
     data object DownloadingModel : LookupStatus
+    data class DownloadingTranslation(val language: String) : LookupStatus
     data class Answer(val text: String, val done: Boolean) : LookupStatus
     data class Unavailable(val message: String) : LookupStatus
 }
 
-data class Lookup(val expression: String, val status: LookupStatus)
+data class Lookup(
+    val expression: String,
+    val status: LookupStatus,
+    val language: LookupLanguage = LookupLanguage.ENGLISH,
+)
 
 data class PlayerState(
     val episode: Episode? = null,
@@ -129,8 +136,14 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val modelGate = ModelGate()
     private val transcriber: Transcriber =
         MlKitTranscriber(app, modelGate, useGeminiNano = { app.container.settings.current.useGeminiNano })
-    private val explainer =
-        Explainer(GeminiNano(), modelGate, enabled = { app.container.settings.current.useGeminiNano })
+    private val settings = app.container.settings
+    private val lookups = LookupEngine(
+        Explainer(GeminiNano(), modelGate, enabled = { settings.current.useGeminiNano }),
+        app.container.translator,
+    )
+
+    /** What the open lookup asked, to ask again in another language. */
+    private var lastLookup: Triple<String, String, String?>? = null
 
     private val controllerFuture: ListenableFuture<MediaController> =
         MediaController.Builder(app, SessionToken(app, ComponentName(app, PlaybackService::class.java))).buildAsync()
@@ -684,30 +697,43 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             s.segments[i].words.joinToString(" ") { it.text }
         }
 
+        val about = s.episode?.let { e ->
+            listOf(e.title, FeedText.plain(e.description).take(ABOUT_CHARS)).filter { it.isNotBlank() }
+                .joinToString(": ")
+        }
         player?.pause()
         clearSelection()
+        lastLookup = Triple(expression, context, about)
+        lookUp(expression, context, about)
+    }
+
+    /** Shows the open lookup in [language] and remembers it for the next ones. */
+    fun setLookupLanguage(language: LookupLanguage) {
+        settings.update { it.copy(lookupLanguage = language.code) }
+        val (expression, context, about) = lastLookup ?: return
+        lookUp(expression, context, about)
+    }
+
+    private fun lookUp(expression: String, context: String, about: String?) {
+        val language = LookupLanguage.of(settings.current.lookupLanguage)
         lookupJob?.cancel()
-        _state.update { it.copy(lookup = Lookup(expression, LookupStatus.Loading)) }
+        _state.update { it.copy(lookup = Lookup(expression, LookupStatus.Loading, language)) }
         lookupJob = viewModelScope.launch {
-            var lastText = ""
             try {
-                val about = s.episode?.let { e ->
-                    listOf(e.title, FeedText.plain(e.description).take(ABOUT_CHARS)).filter { it.isNotBlank() }
-                        .joinToString(": ")
-                }
-                explainer.explain(expression, context, about).collect { update ->
-                    val status = when (update) {
-                        ExplainUpdate.DownloadingModel -> LookupStatus.DownloadingModel
-                        is ExplainUpdate.Text -> LookupStatus.Answer(update.text.also { lastText = it }, done = false)
-                        is ExplainUpdate.Unavailable -> LookupStatus.Unavailable(update.reason)
+                lookups.lookUp(expression, context, about, language, settings.current.lookupAnswerDirectly)
+                    .collect { update ->
+                        val status = when (update) {
+                            LookupUpdate.DownloadingModel -> LookupStatus.DownloadingModel
+
+                            is LookupUpdate.DownloadingTranslation ->
+                                LookupStatus.DownloadingTranslation(update.language.englishName)
+
+                            is LookupUpdate.Text -> LookupStatus.Answer(update.text, update.done)
+
+                            is LookupUpdate.Unavailable -> LookupStatus.Unavailable(update.reason)
+                        }
+                        _state.update { it.copy(lookup = it.lookup?.copy(status = status)) }
                     }
-                    _state.update { it.copy(lookup = it.lookup?.copy(status = status)) }
-                }
-                if (lastText.isNotEmpty()) {
-                    _state.update {
-                        it.copy(lookup = it.lookup?.copy(status = LookupStatus.Answer(lastText, done = true)))
-                    }
-                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -819,6 +845,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dismissLookup() {
         lookupJob?.cancel()
+        lastLookup = null
         _state.update { it.copy(lookup = null) }
     }
 

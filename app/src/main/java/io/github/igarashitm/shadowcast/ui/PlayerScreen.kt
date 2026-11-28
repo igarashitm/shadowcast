@@ -214,7 +214,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
         }
     }
 
-    state.lookup?.let { LookupSheet(it, onDismiss = vm::dismissLookup) }
+    state.lookup?.let { LookupSheet(it, onLanguage = vm::setLookupLanguage, onDismiss = vm::dismissLookup) }
 }
 
 /** Latest debug log lines, shown live when debug mode is on. */

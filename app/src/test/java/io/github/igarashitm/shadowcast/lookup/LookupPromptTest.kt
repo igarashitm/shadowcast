@@ -10,7 +10,14 @@ class LookupPromptTest {
         val prompt = LookupPrompt.build("wrap your head around", "It took me a while to wrap my head around it.")
         assertTrue(prompt.contains("\"wrap your head around\""))
         assertTrue(prompt.contains("It took me a while"))
-        assertTrue(prompt.contains("Japanese:"))
+        assertFalse(prompt.contains("Japanese"))
+        assertTrue(prompt.contains("Meaning:") && prompt.contains("Nuance:") && prompt.contains("Example:"))
+    }
+
+    @Test
+    fun canAskForAnotherLanguage() {
+        val prompt = LookupPrompt.build("x", "y", answerIn = "Japanese")
+        assertTrue(prompt.lines().last().startsWith("Write the explanations in Japanese"))
     }
 
     @Test

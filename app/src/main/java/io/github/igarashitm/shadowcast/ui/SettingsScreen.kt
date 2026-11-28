@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.settings.Settings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,6 +64,20 @@ fun SettingsScreen(settings: Settings, onChange: ((Settings) -> Settings) -> Uni
                     "Applies to new transcriptions; use Re-transcribe in the player to redo an episode.",
                 checked = settings.useGeminiNano,
                 onChange = { on -> onChange { it.copy(useGeminiNano = on) } },
+            )
+            ChoiceRow(
+                title = "Lookup language",
+                value = LookupLanguage.of(settings.lookupLanguage),
+                options = LookupLanguage.ALL,
+                label = { it.displayName },
+                onSelect = { language -> onChange { it.copy(lookupLanguage = language.code) } },
+            )
+            Text(
+                "Gemini Nano explains in English; other languages are translated on your device. Each " +
+                    "language's translation model (about 30 MB) is downloaded from Google the first time.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             HorizontalDivider()
             SectionTitle("Up Next")

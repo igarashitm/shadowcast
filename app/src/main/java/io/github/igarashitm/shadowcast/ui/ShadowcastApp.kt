@@ -61,6 +61,8 @@ fun ShadowcastApp(
                             vm.openTestPodcast()
                         },
                         onTimingReport = vm::timingReport,
+                        lookupAnswerDirectly = settings.lookupAnswerDirectly,
+                        onLookupAnswerDirectly = { on -> settingsVm.update { it.copy(lookupAnswerDirectly = on) } },
                     )
                 }
 

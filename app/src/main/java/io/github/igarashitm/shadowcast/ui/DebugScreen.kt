@@ -43,6 +43,8 @@ fun DebugScreen(
     hasTestPodcast: Boolean,
     onOpenTestPodcast: () -> Unit,
     onTimingReport: () -> Unit,
+    lookupAnswerDirectly: Boolean,
+    onLookupAnswerDirectly: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val lines by DebugLog.lines.collectAsStateWithLifecycle()
@@ -65,6 +67,10 @@ fun DebugScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Show diagnostics on player screen", Modifier.weight(1f))
                 Switch(checked = enabled, onCheckedChange = { DebugLog.setEnabled(context, it) })
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Lookups: ask Gemini Nano to answer in the lookup language (experiment)", Modifier.weight(1f))
+                Switch(checked = lookupAnswerDirectly, onCheckedChange = onLookupAnswerDirectly)
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

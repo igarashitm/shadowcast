@@ -16,6 +16,8 @@ import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
 import io.github.igarashitm.shadowcast.feed.Chapters
 import io.github.igarashitm.shadowcast.feed.FeedFetcher
+import io.github.igarashitm.shadowcast.lookup.MlKitTranslator
+import io.github.igarashitm.shadowcast.lookup.Translator
 import io.github.igarashitm.shadowcast.net.Http
 import io.github.igarashitm.shadowcast.playback.NowPlaying
 import io.github.igarashitm.shadowcast.settings.AppSettings
@@ -47,6 +49,7 @@ class AppContainer(app: Application) {
     val settings: AppSettings by lazy { AppSettings(app) }
     val publisherTranscripts: PublisherTranscripts by lazy { PublisherTranscripts(http) }
     val chapters: Chapters by lazy { Chapters(http) }
+    val translator: Translator by lazy { MlKitTranslator() }
     val sync: LibrarySync by lazy { LibrarySync(database, podcasts, downloads, settings) }
 }
 

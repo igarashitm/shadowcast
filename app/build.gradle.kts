@@ -101,6 +101,8 @@ dependencies {
     implementation(libs.mlkit.genai.speech.recognition)
     // On-device LLM (Gemini Nano) for word/idiom explanations
     implementation(libs.mlkit.genai.prompt)
+    implementation(libs.mlkit.translate)
+    implementation(libs.kotlinx.coroutines.play.services)
 
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
