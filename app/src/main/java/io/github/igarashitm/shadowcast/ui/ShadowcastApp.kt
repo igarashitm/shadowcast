@@ -99,6 +99,7 @@ fun ShadowcastApp(
                             vm.openTestPodcast()
                         },
                         onTimingReport = vm::timingReport,
+                        onSpeakerReport = vm::speakerReport,
                         lookupAnswerDirectly = settings.lookupAnswerDirectly,
                         onLookupAnswerDirectly = { on -> settingsVm.update { it.copy(lookupAnswerDirectly = on) } },
                         slowParakeet = settings.debugSlowParakeet,

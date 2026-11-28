@@ -60,16 +60,6 @@ class ParakeetTranscriber(
                 for (phrase in segmenter.feed(pcm)) emitPhrase(phrases, phrase, speakers)
             }
             for (phrase in segmenter.flush()) emitPhrase(phrases, phrase, speakers)
-            speakers?.tracker?.cleanup()?.takeIf { it.isNotEmpty() }?.let { merged ->
-                DebugLog.i(TAG, "Speakers merged or renumbered: $merged")
-                emit(
-                    TranscriptionUpdate.SpeakerRelabel(
-                        merged.entries.associate { (from, to) ->
-                            SpeakerTracker.label(from) to SpeakerTracker.label(to)
-                        },
-                    ),
-                )
-            }
             val stats = phrases.stats
             val rtf = phrases.speed.overallFactor
             DebugLog.i(
@@ -91,7 +81,10 @@ class ParakeetTranscriber(
     ) {
         val result = phrases.transcribe(phrase)
         emit(TranscriptionUpdate.Segment(result.segment, processedMs = phrase.endMs))
-        speakers?.let { emit(TranscriptionUpdate.SpeakerState(it.tracker.snapshot())) }
+        speakers?.let {
+            for (voice in it.takeVoices()) emit(TranscriptionUpdate.Voice(voice))
+            emit(TranscriptionUpdate.SpeakerState(it.tracker.snapshot()))
+        }
         if (result.slow) emit(TranscriptionUpdate.Slow(phrases.speed.recentFactor ?: 0.0))
         emit(TranscriptionUpdate.Progress(processedMs = phrase.endMs, stats = phrases.stats))
     }

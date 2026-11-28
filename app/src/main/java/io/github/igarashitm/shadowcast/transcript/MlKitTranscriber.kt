@@ -78,16 +78,6 @@ class MlKitTranscriber(
                 for (phrase in segmenter.feed(pcm)) emitPhrase(phrases, phrase, speakers)
             }
             for (phrase in segmenter.flush()) emitPhrase(phrases, phrase, speakers)
-            speakers?.tracker?.cleanup()?.takeIf { it.isNotEmpty() }?.let { merged ->
-                DebugLog.i(TAG, "Speakers merged or renumbered: $merged")
-                emit(
-                    TranscriptionUpdate.SpeakerRelabel(
-                        merged.entries.associate { (from, to) ->
-                            SpeakerTracker.label(from) to SpeakerTracker.label(to)
-                        },
-                    ),
-                )
-            }
             val stats = phrases.stats
             DebugLog.i(TAG, "Finished: ${stats.phrases} phrases, ${stats.empty} empty, ${stats.errors} errors")
             emit(TranscriptionUpdate.Finished)
@@ -104,7 +94,10 @@ class MlKitTranscriber(
         for (segment in phrases.transcribe(phrase)) {
             emit(TranscriptionUpdate.Segment(segment, processedMs = phrase.endMs))
         }
-        speakers?.let { emit(TranscriptionUpdate.SpeakerState(it.tracker.snapshot())) }
+        speakers?.let {
+            for (voice in it.takeVoices()) emit(TranscriptionUpdate.Voice(voice))
+            emit(TranscriptionUpdate.SpeakerState(it.tracker.snapshot()))
+        }
         // Report progress for every phrase, including empty or failed ones, so problems are visible.
         emit(TranscriptionUpdate.Progress(processedMs = phrase.endMs, stats = phrases.stats))
     }

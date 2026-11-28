@@ -2,6 +2,8 @@ package io.github.igarashitm.shadowcast.transcript
 
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.debug.Logger
+import io.github.igarashitm.shadowcast.speaker.EmbeddingPacer
+import io.github.igarashitm.shadowcast.speaker.PhraseVoice
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 
@@ -16,7 +18,13 @@ class SegmentFinisher(
     private val log: Logger,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    fun finish(phrase: Phrase, segment: TranscriptSegment): TranscriptSegment = labelled(phrase, corrected(segment))
+    /**
+     * [segment] with names fixed and its speaker labelled; [recognitionMs] is how long recognizing
+     * the phrase took, which decides with the embedding time whether embeddings wait
+     * ([EmbeddingPacer]).
+     */
+    fun finish(phrase: Phrase, segment: TranscriptSegment, recognitionMs: Long = 0): TranscriptSegment =
+        labelled(phrase, corrected(segment), recognitionMs)
 
     private fun corrected(segment: TranscriptSegment): TranscriptSegment {
         val (fixed, changes) = corrector?.correct(segment) ?: return segment
@@ -24,22 +32,45 @@ class SegmentFinisher(
         return fixed
     }
 
-    /** Gives [segment] the speaker of its audio, when speaker labels are on (see [SpeakerTracker]). */
-    private fun labelled(phrase: Phrase, segment: TranscriptSegment): TranscriptSegment {
+    /**
+     * Gives [segment] the speaker of its audio, when speaker labels are on (see [SpeakerTracker]),
+     * and records the phrase's voice for the final pass ([SpeakerLabeling.voices]). While the
+     * pacer defers embeddings, the phrase keeps the previous speaker for now and is embedded later.
+     */
+    private fun labelled(phrase: Phrase, segment: TranscriptSegment, recognitionMs: Long): TranscriptSegment {
         val labeling = speakers ?: return segment
         if (segment.words.isEmpty()) return segment
+        val durationMs = phrase.endMs - phrase.startMs
+        val embedNow = labeling.pacer.embedNow()
         val started = clock()
-        val embedding = try {
-            labeling.embedder.embed(phrase.samples)
-        } catch (e: Exception) {
-            log.w("Speaker embedding failed for phrase at ${phrase.startMs} ms", e)
+        val embedding = if (!embedNow) {
             null
+        } else {
+            try {
+                labeling.embedder.embed(phrase.samples)
+            } catch (e: Exception) {
+                log.w("Speaker embedding failed for phrase at ${phrase.startMs} ms", e)
+                null
+            }
         }
-        val assignment = labeling.tracker.assign(embedding, phrase.endMs - phrase.startMs)
+        val tookMs = clock() - started
+        val wasDeferring = !embedNow
+        labeling.pacer.record(durationMs, recognitionMs, if (embedNow) tookMs else 0, embedded = embedNow)
+        if (labeling.pacer.embedNow() == wasDeferring) {
+            log.i(
+                if (wasDeferring) {
+                    "  speaker embeddings inline again"
+                } else {
+                    "  speaker embeddings deferred to after transcription: recognition plus embedding fell behind"
+                },
+            )
+        }
+        labeling.voices += PhraseVoice(segment.index, phrase.startMs, phrase.endMs, embedding)
+        val assignment = labeling.tracker.assign(embedding, durationMs)
         log.i(
             "  speaker ${assignment.speaker ?: "-"} of ${labeling.tracker.count}" +
                 (assignment.similarity?.let { " (similarity %.2f)".format(it) } ?: "") +
-                " in ${clock() - started} ms",
+                if (embedNow) " in $tookMs ms" else " (embedding deferred)",
         )
         return assignment.speaker?.let { segment.copy(speaker = SpeakerTracker.label(it)) } ?: segment
     }

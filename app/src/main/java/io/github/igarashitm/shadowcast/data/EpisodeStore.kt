@@ -11,6 +11,9 @@ import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.data.db.EpisodeEntity
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.speaker.EpisodeSpeakers
+import io.github.igarashitm.shadowcast.speaker.PhraseVoice
+import io.github.igarashitm.shadowcast.speaker.PodcastVoices
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TextTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptParagraph
@@ -38,6 +41,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     private val translationDir = File(root, "translations").apply { mkdirs() }
     private val speakerDir = File(root, "speakers").apply { mkdirs() }
     private val textTranscriptDir = File(root, "text-transcripts").apply { mkdirs() }
+    private val podcastVoiceDir = File(root, "voices").apply { mkdirs() }
     private val dao = db.episodes()
     private val lock = Mutex()
     private var imported = false
@@ -209,6 +213,8 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
             deleteTranslationFiles(id, source)
         }
         speakerFile(id).delete()
+        voiceFile(id).delete()
+        namesFile(id).delete()
         textTranscriptFile(id).delete()
     }
 
@@ -221,9 +227,47 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
         speakerFile(id).writeText(snapshot)
     }
 
-    suspend fun deleteSpeakerState(id: String) = withContext(Dispatchers.IO) { speakerFile(id).delete() }
+    /** Deletes [id]'s speaker tracking state, phrase voices and speaker names. */
+    suspend fun deleteSpeakerState(id: String) = withContext(Dispatchers.IO) {
+        speakerFile(id).delete()
+        voiceFile(id).delete()
+        namesFile(id).delete()
+    }
 
     private fun speakerFile(id: String) = File(speakerDir, "$id.json")
+
+    /** Adds one phrase's voice to [id]'s voice file, for the final speaker pass (#41). */
+    suspend fun appendVoice(id: String, voice: PhraseVoice) = withContext(Dispatchers.IO) {
+        voiceFile(id).appendText(EpisodeSpeakers.encodeVoice(voice) + "\n")
+    }
+
+    suspend fun loadVoices(id: String): List<PhraseVoice> = withContext(Dispatchers.IO) {
+        voiceFile(id).takeIf { it.exists() }?.useLines { EpisodeSpeakers.decodeVoices(it) }.orEmpty()
+    }
+
+    /** The names given to [id]'s speakers (#41). */
+    suspend fun loadSpeakerNames(id: String): EpisodeSpeakers = withContext(Dispatchers.IO) {
+        EpisodeSpeakers.decode(namesFile(id).takeIf { it.exists() }?.readText())
+    }
+
+    suspend fun saveSpeakerNames(id: String, speakers: EpisodeSpeakers) = withContext(Dispatchers.IO) {
+        namesFile(id).writeText(speakers.encode())
+    }
+
+    /** The voices remembered for [podcastId]'s recurring speakers (#41). */
+    suspend fun loadPodcastVoices(podcastId: Long): PodcastVoices = withContext(Dispatchers.IO) {
+        PodcastVoices.decode(podcastVoiceFile(podcastId).takeIf { it.exists() }?.readText())
+    }
+
+    suspend fun savePodcastVoices(podcastId: Long, voices: PodcastVoices) = withContext(Dispatchers.IO) {
+        podcastVoiceFile(podcastId).writeText(voices.encode())
+    }
+
+    private fun voiceFile(id: String) = File(speakerDir, "$id.voices")
+
+    private fun namesFile(id: String) = File(speakerDir, "$id.names.json")
+
+    private fun podcastVoiceFile(podcastId: Long) = File(podcastVoiceDir, "$podcastId.json")
 
     /** An untimed publisher transcript fetched before, or null ([TextTranscript]). */
     suspend fun loadTextTranscript(id: String): List<TranscriptParagraph>? = withContext(Dispatchers.IO) {

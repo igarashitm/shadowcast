@@ -85,7 +85,7 @@ class ParakeetPhrases(
         }
         val segmentWords = timed.map { TranscriptWord(words++, it.first, it.second, index) }
         val segment = TranscriptSegment(index, segmentWords.first().startMs, phrase.endMs, segmentWords)
-        return Result(finisher.finish(phrase, segment), slow)
+        return Result(finisher.finish(phrase, segment, tookMs), slow)
     }
 
     private fun timedWords(phrase: Phrase, recognized: RecognizedTokens): List<Pair<String, Long>> {

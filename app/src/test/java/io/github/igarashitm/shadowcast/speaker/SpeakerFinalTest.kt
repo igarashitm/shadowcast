@@ -1,0 +1,214 @@
+package io.github.igarashitm.shadowcast.speaker
+
+import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import kotlin.random.Random
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SpeakerFinalTest {
+    private val dim = 64
+    private val random = Random(7)
+
+    private fun unit() = SpeakerClustering.normalized(FloatArray(dim) { random.nextFloat() * 2 - 1 })
+
+    private val channel = unit()
+
+    private fun voice(): FloatArray = unit().let { own ->
+        SpeakerClustering.normalized(
+            FloatArray(dim) {
+                own[it] +
+                    channel[it]
+            },
+        )
+    }
+
+    private fun phrase(of: FloatArray) = unit().let { n ->
+        SpeakerClustering.normalized(
+            FloatArray(dim) {
+                of[it] +
+                    0.35f * n[it]
+            },
+        )
+    }
+
+    private val a = voice()
+    private val b = voice()
+
+    /** Eight turns of three 4 s phrases, A first; all shown as "Speaker 1", as the online tracker left them. */
+    private val phrases = (0 until 24).map { i ->
+        PhraseVoice(i, i * 4_500L, i * 4_500L + 4_000, phrase(if ((i / 3) % 2 == 0) a else b))
+    }
+    private val segments = phrases.map {
+        TranscriptSegment(it.segmentIndex, it.startMs, it.endMs, emptyList(), speaker = "Speaker 1")
+    }
+
+    @Test
+    fun theFinalPassSplitsWhatTheOnlineTrackerMerged() {
+        val result = SpeakerFinal.compute(phrases, segments, EpisodeSpeakers())
+        assertEquals(2, result.clusters)
+        assertEquals((3 until 24).filter { (it / 3) % 2 == 1 }.associateWith { "Speaker 2" }, result.relabelled)
+        assertTrue(result.learned.isEmpty())
+    }
+
+    @Test
+    fun aUserNameStaysOnItsVoiceAndIsLearned() {
+        val named = segments.map { it.copy(speaker = "Linda") }
+        val result = SpeakerFinal.compute(phrases, named, EpisodeSpeakers().named("Speaker 1", "Linda"))
+        assertEquals("Linda", result.speakers.names["Speaker 1"])
+        assertFalse(result.speakers.isAuto("Speaker 1"))
+        assertEquals(setOf("Speaker 2"), result.relabelled.values.toSet())
+        assertEquals(12, result.learned.getValue("Linda").size)
+    }
+
+    @Test
+    fun publisherSpeakersNameTheVoicesAndTeachThePodcast() {
+        val publisher = (0 until 8).map { turn ->
+            TranscriptSegment(
+                turn,
+                turn * 13_500L,
+                turn * 13_500L + 13_400,
+                emptyList(),
+                speaker = if (turn % 2 ==
+                    0
+                ) {
+                    "Jerod"
+                } else {
+                    "Adam"
+                },
+            )
+        }
+        val result = SpeakerFinal.compute(phrases, segments, EpisodeSpeakers(), publisher)
+        assertEquals(mapOf("Speaker 1" to "Jerod", "Speaker 2" to "Adam"), result.speakers.names)
+        assertTrue(result.speakers.isAuto("Speaker 2"))
+        assertEquals("Jerod", result.relabelled[0])
+        assertEquals("Adam", result.relabelled[3])
+        assertEquals(setOf("Jerod", "Adam"), result.learned.keys)
+    }
+
+    @Test
+    fun rememberedVoicesNameTheNextEpisodeUnlessRejected() {
+        val voices = PodcastVoices().learn(
+            "ep1",
+            mapOf(
+                "Sam" to List(10) { phrase(b) },
+                "Linda" to List(10) { phrase(a) },
+            ),
+        )
+        val result = SpeakerFinal.compute(phrases, segments, EpisodeSpeakers(), voices = voices)
+        assertEquals(mapOf("Speaker 1" to "Linda", "Speaker 2" to "Sam"), result.speakers.names)
+        assertEquals(EpisodeSpeakers.SOURCE_VOICE, result.speakers.auto["Speaker 2"])
+        assertTrue("voice matches don't teach the podcast", result.learned.isEmpty())
+
+        val rejected = EpisodeSpeakers().rejectedName("Speaker 2", "Sam")
+        val again = SpeakerFinal.compute(phrases, segments, rejected, voices = voices)
+        assertNull(again.speakers.names["Speaker 2"])
+        assertEquals("Speaker 2", again.relabelled[3])
+    }
+
+    @Test
+    fun namesAndVoicesSurviveTheirFiles() {
+        val speakers = EpisodeSpeakers().named(
+            "Speaker 1",
+            "Linda",
+        ).autoNamed("Speaker 2", "Sam", EpisodeSpeakers.SOURCE_VOICE)
+            .rejectedName("Speaker 3", "Sam")
+        assertEquals(speakers, EpisodeSpeakers.decode(speakers.encode()))
+        assertEquals(EpisodeSpeakers(), EpisodeSpeakers.decode("{oops"))
+        assertEquals(EpisodeSpeakers(), EpisodeSpeakers.decode(null))
+        assertEquals("Speaker 1", speakers.labelOf("Linda"))
+        assertEquals("Speaker 4", speakers.labelOf("Speaker 4"))
+        assertEquals("Speaker 4", speakers.shown("Speaker 4"))
+        assertEquals(emptySet<String>(), speakers.named("Speaker 3", "Sam").rejected["Speaker 3"])
+
+        val lines = listOf(
+            EpisodeSpeakers.encodeVoice(PhraseVoice(0, 0, 900, null)),
+            EpisodeSpeakers.encodeVoice(phrases[1]),
+            "garbage",
+            "x\t1\t2\t-",
+            EpisodeSpeakers.encodeVoice(PhraseVoice(0, 0, 900, phrases[0].embedding)),
+            EpisodeSpeakers.encodeVoice(PhraseVoice(1, 4_500, 8_500, null)),
+        )
+        val decoded = EpisodeSpeakers.decodeVoices(lines.asSequence())
+        assertEquals(listOf(0, 1), decoded.map { it.segmentIndex })
+        assertTrue("a deferred embedding fills the phrase in", decoded[0].embedding != null)
+        assertTrue("a later line without one keeps it", decoded[1].embedding != null)
+        assertEquals(3, SpeakerFinal.number("Speaker 3"))
+        assertNull(SpeakerFinal.number("Linda"))
+        assertNull(SpeakerFinal.number("Speaker 3b"))
+    }
+
+    @Test
+    fun recurringHostsAreNamedWhileTranscribing() {
+        val voices = PodcastVoices().learn("ep1", mapOf("Linda" to List(10) { phrase(a) }))
+        val centroid = requireNotNull(SpeakerClustering.centroid(List(4) { phrase(a) }))
+        assertEquals("Linda", SpeakerFinal.liveName("Speaker 1", centroid, 4, EpisodeSpeakers(), voices))
+        assertNull(SpeakerFinal.liveName("Speaker 1", centroid, 2, EpisodeSpeakers(), voices))
+        assertNull(SpeakerFinal.liveName("Speaker 1", centroid, 4, EpisodeSpeakers().named("Speaker 1", "Sam"), voices))
+        assertNull(
+            SpeakerFinal.liveName("Speaker 2", centroid, 4, EpisodeSpeakers().named("Speaker 1", "Linda"), voices),
+        )
+        assertNull(
+            SpeakerFinal.liveName(
+                "Speaker 1",
+                centroid,
+                4,
+                EpisodeSpeakers().rejectedName("Speaker 1", "Linda"),
+                voices,
+            ),
+        )
+    }
+
+    @Test
+    fun aRenameTeachesTheVoicesShowingThatName() {
+        val shown = segments.mapIndexed { i, s -> s.copy(speaker = if ((i / 3) % 2 == 0) "Linda" else "Speaker 2") }
+        val speakers = EpisodeSpeakers().named(
+            "Speaker 1",
+            "Linda",
+        ).autoNamed("Speaker 3", "Sam", EpisodeSpeakers.SOURCE_VOICE)
+        val learned = SpeakerFinal.learnedFrom(phrases, shown, speakers)
+        assertEquals(setOf("Linda"), learned.keys)
+        assertEquals(12, learned.getValue("Linda").size)
+    }
+
+    @Test
+    fun windowsAreCutFromTheStream() {
+        val collector = WindowCollector(1_000, listOf(1_250L to 1_260L, 1_000L to 1_010L, 2_000L to 2_005L))
+        val audio = ShortArray(16 * 1_000) { it.toShort() }
+        val first = collector.feed(audio.copyOfRange(0, 4_100))
+        assertEquals(listOf(1_000L to 1_010L), first.map { it.first })
+        assertEquals((0 until 160).map { it.toShort() }, first[0].second.toList())
+        val second = collector.feed(audio.copyOfRange(4_100, 16 * 1_000))
+        assertEquals(listOf(1_250L to 1_260L), second.map { it.first })
+        assertEquals(4_000.toShort(), second[0].second.first())
+        assertEquals(4_159.toShort(), second[0].second.last())
+        assertFalse(collector.done)
+        val third = collector.feed(ShortArray(16 * 10) { 7 })
+        assertEquals(listOf(2_000L to 2_005L), third.map { it.first })
+        assertTrue(collector.done)
+    }
+
+    @Test
+    fun theSpeakerReportScoresAndSweeps() {
+        val truth = phrases.map { if ((it.segmentIndex / 3) % 2 == 0) "Jerod" else "Adam" }
+        val text = SpeakerReport.format("The Changelog", phrases, truth, SpeakerReport.Load(24, 4_800, 96_000))
+        assertTrue(
+            text,
+            text.startsWith("Speaker report for \"The Changelog\": 24 phrases, 24 with a publisher speaker"),
+        )
+        assertTrue(text, text.contains("Embedding: 24 phrases in 4800 ms, 200 ms per phrase, RTF 0.05"))
+        assertTrue(
+            text,
+            text.contains(
+                "Final pass (threshold 0.60, raw, min phrase 1000 ms, min share 5%): purity 100%, coverage 100%",
+            ),
+        )
+        assertTrue(text, text.contains("Online at 0.45 (#36): purity 50%"))
+        assertTrue(text, text.contains("Sweep, best first:"))
+        assertTrue(text, text.contains("\nBest: threshold"))
+        val none = SpeakerReport.format("X", phrases, List(phrases.size) { null }, SpeakerReport.Load(0, 0, 0))
+        assertTrue(none, none.endsWith("this episode can't be scored."))
+    }
+}

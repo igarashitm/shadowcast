@@ -276,6 +276,8 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 onSelectionDrag = vm::dragSelection,
                 translations = state.translation?.texts.orEmpty(),
                 onRenameSpeaker = vm::renameSpeaker,
+                autoSpeakers = state.autoSpeakers,
+                onRejectSpeaker = vm::rejectSpeakerName,
                 adsBefore = state.adsBefore,
             )
         }
@@ -494,6 +496,8 @@ private fun Transcript(
     onSelectionDrag: (Int) -> Unit,
     translations: Map<Int, String>,
     onRenameSpeaker: (from: String, to: String) -> Unit,
+    autoSpeakers: Set<String>,
+    onRejectSpeaker: (String) -> Unit,
     adsBefore: Map<Int, AdSpan>,
 ) {
     val listState = rememberLazyListState()
@@ -502,9 +506,14 @@ private fun Transcript(
     renaming?.let { speaker ->
         RenameSpeakerDialog(
             speaker = speaker,
+            automatic = speaker in autoSpeakers,
             onRename = { name ->
                 renaming = null
                 onRenameSpeaker(speaker, name)
+            },
+            onReject = {
+                renaming = null
+                onRejectSpeaker(speaker)
             },
             onDismiss = { renaming = null },
         )
@@ -736,18 +745,34 @@ private fun TranslationDialog(current: LookupLanguage?, onChoose: (LookupLanguag
 }
 
 @Composable
-private fun RenameSpeakerDialog(speaker: String, onRename: (String) -> Unit, onDismiss: () -> Unit) {
+private fun RenameSpeakerDialog(
+    speaker: String,
+    automatic: Boolean,
+    onRename: (String) -> Unit,
+    onReject: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     var name by remember(speaker) { mutableStateOf(speaker) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Rename speaker") },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                label = { Text("Name in this episode") },
-            )
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Name") },
+                )
+                Text(
+                    "The name stays with this voice: later phrases and the podcast's next episodes get it too.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                if (automatic) {
+                    TextButton(onClick = onReject) { Text("Not $speaker") }
+                }
+            }
         },
         confirmButton = {
             TextButton(onClick = { onRename(name) }, enabled = name.isNotBlank()) { Text("Rename") }

@@ -6,5 +6,17 @@ interface SpeakerEmbedder : AutoCloseable {
     fun embed(samples: ShortArray): FloatArray?
 }
 
-/** Speaker labelling for one transcription: the model and the speakers found so far. */
-class SpeakerLabeling(val embedder: SpeakerEmbedder, val tracker: SpeakerTracker)
+/**
+ * Speaker labelling for one transcription: the model, the speakers found so far, the pacing of
+ * embeddings, and the phrase voices recorded since the transcriber last took them ([takeVoices]),
+ * to be saved for the final pass.
+ */
+class SpeakerLabeling(
+    val embedder: SpeakerEmbedder,
+    val tracker: SpeakerTracker,
+    val pacer: EmbeddingPacer = EmbeddingPacer(),
+) {
+    val voices = mutableListOf<PhraseVoice>()
+
+    fun takeVoices(): List<PhraseVoice> = voices.toList().also { voices.clear() }
+}

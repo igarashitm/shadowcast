@@ -7,9 +7,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * The named voices of one podcast (#41): the unit sum of every phrase embedding that was given a
- * name, by the user or a publisher transcript. A new episode's speakers are matched against them,
- * so recurring hosts get their names without renaming each episode.
+ * The named voices of one podcast (#41): for each name, the unit sum of the phrase embeddings that
+ * were given that name, by the user or a publisher transcript, kept per episode so an episode can
+ * be learned again (after a rename, or when its labels are redone) without counting twice. A new
+ * episode's speakers are matched against them, so recurring hosts get their names without
+ * renaming each episode.
  *
  * Centroids average away the noise of single phrases, so one voice's centroids from two episodes
  * are far closer than two of its phrases; [MATCH_THRESHOLD] is set above the phrase threshold
@@ -17,23 +19,45 @@ import org.json.JSONObject
  * swapped.
  */
 class PodcastVoices(val voices: List<Voice> = emptyList()) {
-    class Voice(val name: String, val sum: FloatArray, val phrases: Int) {
-        val centroid: FloatArray get() = SpeakerClustering.normalized(sum)
+    /** One episode's share of a voice. */
+    class Part(val sum: FloatArray, val phrases: Int)
+
+    class Voice(val name: String, val parts: Map<String, Part>) {
+        val phrases: Int get() = parts.values.sumOf { it.phrases }
+
+        val centroid: FloatArray
+            get() {
+                val first = parts.values.first().sum
+                return SpeakerClustering.normalized(
+                    FloatArray(first.size) { i ->
+                        parts.values.sumOf { it.sum[i].toDouble() }.toFloat()
+                    },
+                )
+            }
     }
 
-    /** These voices with [embeddings] added to [name]'s (a new voice when it isn't known yet). */
-    fun learn(name: String, embeddings: List<FloatArray>): PodcastVoices {
-        if (embeddings.isEmpty()) return this
+    /**
+     * These voices with [episode]'s contribution replaced by [learned] (name → phrase embeddings):
+     * names it no longer has lose that episode's part, and voices left with no part are dropped.
+     */
+    fun learn(episode: String, learned: Map<String, List<FloatArray>>): PodcastVoices {
+        val names = (voices.map { it.name } + learned.keys).distinct()
+        val next = names.mapNotNull { name ->
+            val old = voices.firstOrNull { it.name == name }?.parts.orEmpty() - episode
+            val embeddings = learned[name].orEmpty()
+            val parts = if (embeddings.isEmpty()) old else old + (episode to part(embeddings))
+            parts.takeIf { it.isNotEmpty() }?.let { Voice(name, it) }
+        }
+        return PodcastVoices(next)
+    }
+
+    private fun part(embeddings: List<FloatArray>): Part {
         val sum = FloatArray(embeddings.first().size)
         for (e in embeddings) {
             val u = SpeakerClustering.normalized(e)
             for (i in sum.indices) sum[i] += u[i]
         }
-        val old = voices.firstOrNull { it.name == name }
-        val merged =
-            old?.let { v -> Voice(name, FloatArray(sum.size) { v.sum[it] + sum[it] }, v.phrases + embeddings.size) }
-                ?: Voice(name, sum, embeddings.size)
-        return PodcastVoices(voices.filter { it.name != name } + merged)
+        return Part(sum, embeddings.size)
     }
 
     /** These voices without [name], when the user says it was learned wrong. */
@@ -56,15 +80,23 @@ class PodcastVoices(val voices: List<Voice> = emptyList()) {
     fun names(centroids: Map<Int, FloatArray>, rejected: Map<Int, Set<String>> = emptyMap()): Map<Int, String> {
         val pairs = centroids.mapNotNull { (label, c) ->
             match(c, rejected[label].orEmpty())?.let { Triple(label, it.first, it.second) }
-        }
-            .sortedByDescending { it.third }
+        }.sortedByDescending { it.third }
         val out = HashMap<Int, String>()
         for ((label, name, _) in pairs) if (label !in out && name !in out.values) out[label] = name
         return out
     }
 
     fun encode(): String = JSONArray(
-        voices.map { JSONObject().put("name", it.name).put("phrases", it.phrases).put("sum", Vectors.encode(it.sum)) },
+        voices.map { v ->
+            JSONObject().put("name", v.name).put(
+                "parts",
+                JSONObject(
+                    v.parts.mapValues { (_, p) ->
+                        JSONObject().put("phrases", p.phrases).put("sum", Vectors.encode(p.sum))
+                    },
+                ),
+            )
+        },
     ).toString()
 
     companion object {
@@ -78,7 +110,14 @@ class PodcastVoices(val voices: List<Voice> = emptyList()) {
                 PodcastVoices(
                     (0 until array.length()).map { i ->
                         val o = array.getJSONObject(i)
-                        Voice(o.getString("name"), Vectors.decode(o.getString("sum")), o.getInt("phrases"))
+                        val parts = o.getJSONObject("parts")
+                        Voice(
+                            o.getString("name"),
+                            parts.keys().asSequence().associateWith { k ->
+                                val p = parts.getJSONObject(k)
+                                Part(Vectors.decode(p.getString("sum")), p.getInt("phrases"))
+                            },
+                        )
                     },
                 )
             }.getOrDefault(PodcastVoices())

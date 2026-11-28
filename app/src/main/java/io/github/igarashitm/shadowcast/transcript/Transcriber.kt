@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.transcript
 
 import android.net.Uri
+import io.github.igarashitm.shadowcast.speaker.PhraseVoice
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import kotlinx.coroutines.flow.Flow
 
@@ -45,8 +46,8 @@ sealed interface TranscriptionUpdate {
     /** Speaker tracking state after a phrase, to save so a resumed transcription keeps its labels. */
     data class SpeakerState(val snapshot: String) : TranscriptionUpdate
 
-    /** At the end: speaker labels to merge or renumber in the saved transcript (old → new). */
-    data class SpeakerRelabel(val mapping: Map<String, String>) : TranscriptionUpdate
+    /** A phrase's voice (its time and embedding, if computed yet), to save for the final speaker pass (#41). */
+    data class Voice(val voice: PhraseVoice) : TranscriptionUpdate
 
     /** Recognition is slower than the audio over the last phrases ([realTimeFactor] > ~0.8); offer a smaller model. */
     data class Slow(val realTimeFactor: Double) : TranscriptionUpdate

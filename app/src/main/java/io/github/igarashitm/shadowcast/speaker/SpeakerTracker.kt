@@ -14,15 +14,12 @@ import org.json.JSONObject
  * Phrases shorter than [minPhraseMs] carry too little voice to judge and continue the previous
  * speaker without changing any average.
  *
- * Online clustering can create a spurious speaker from a few odd phrases (a laugh, music under a
- * voice), so [cleanup] merges speakers with less than [minShare] of the voiced time into their
- * nearest neighbour once the episode is done.
+ * These labels are provisional, shown while the episode is transcribed: comparing each phrase with
+ * running centroids depends on the order, and one early wrong merge makes a centroid the average
+ * of two voices that every later phrase of either is close to. Once the episode is done,
+ * [SpeakerClustering] groups all phrases again and [SpeakerFinal] relabels what changed (#41).
  */
-class SpeakerTracker(
-    private val threshold: Float = DEFAULT_THRESHOLD,
-    private val minPhraseMs: Long = 1_000,
-    private val minShare: Double = 0.1,
-) {
+class SpeakerTracker(private val threshold: Float = DEFAULT_THRESHOLD, private val minPhraseMs: Long = 1_000) {
     private class Speaker(val sum: FloatArray, var count: Int, var voicedMs: Long) {
         val centroid: FloatArray get() = normalized(sum)
     }
@@ -60,23 +57,9 @@ class SpeakerTracker(
 
     data class Assignment(val speaker: Int?, val similarity: Float?)
 
-    /**
-     * Speakers to merge or renumber after the episode, as speaker number → new number: rare
-     * speakers join their nearest frequent one, and the rest are numbered again in order.
-     */
-    fun cleanup(): Map<Int, Int> {
-        val total = speakers.sumOf { it.voicedMs }.takeIf { it > 0 } ?: return emptyMap()
-        val kept = speakers.indices.filter { speakers[it].voicedMs.toDouble() / total >= minShare }
-            .ifEmpty { listOf(speakers.indices.maxBy { speakers[it].voicedMs }) }
-        val renumber = kept.withIndex().associate { (n, index) -> index to n }
-        val mapping = HashMap<Int, Int>()
-        for (index in speakers.indices) {
-            val target = renumber[index]
-                ?: renumber.getValue(kept.maxBy { cosine(speakers[it].centroid, speakers[index].centroid) })
-            if (target != index) mapping[index + 1] = target + 1
-        }
-        return mapping
-    }
+    /** The unit centroid of [speaker] (from 1) and how many phrases shaped it, or null for an unknown speaker. */
+    fun centroid(speaker: Int): Pair<FloatArray, Int>? =
+        speakers.getOrNull(speaker - 1)?.takeIf { it.count > 0 }?.let { it.centroid to it.count }
 
     /** The tracker's state, saved with the transcript so a resumed transcription keeps its numbers. */
     fun snapshot(): String = JSONObject()
@@ -113,8 +96,14 @@ class SpeakerTracker(
     }
 
     companion object {
-        /** Cosine similarity above which two phrases count as the same voice; tuned on a device. */
-        const val DEFAULT_THRESHOLD = 0.45f
+        /**
+         * Phrase-to-centroid cosine similarity above which a phrase joins a speaker. 0.45 (#36)
+         * merged the two hosts of every episode tried on the TB336FU; WeSpeaker gives 0.82–0.90
+         * between phrases of one voice on the test podcast, so 0.6 keeps one voice together while
+         * holding apart voices that a shared microphone makes about 0.5 alike. The final pass
+         * ([ClusterSettings.DEFAULT_THRESHOLD]) has the last word.
+         */
+        const val DEFAULT_THRESHOLD = 0.6f
 
         fun label(speaker: Int): String = "Speaker $speaker"
 

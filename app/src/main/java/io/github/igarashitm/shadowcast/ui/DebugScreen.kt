@@ -46,6 +46,7 @@ fun DebugScreen(
     hasTestPodcast: Boolean,
     onOpenTestPodcast: () -> Unit,
     onTimingReport: () -> Unit,
+    onSpeakerReport: () -> Unit,
     lookupAnswerDirectly: Boolean,
     onLookupAnswerDirectly: (Boolean) -> Unit,
     slowParakeet: Boolean,
@@ -112,13 +113,18 @@ fun DebugScreen(
                 )
             }
             if (benchmark != null) {
-                OutlinedButton(
-                    onClick = {
-                        onOpenBenchmark()
-                        showBenchmark = true
-                    },
-                    modifier = Modifier.padding(bottom = 4.dp),
-                ) { Text("ASR benchmark…") }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            onOpenBenchmark()
+                            showBenchmark = true
+                        },
+                    ) { Text("ASR benchmark…") }
+                    OutlinedButton(onClick = onSpeakerReport) { Text("Speaker report") }
+                }
             }
             Text(
                 "${lines.size} lines · long-press to select text",

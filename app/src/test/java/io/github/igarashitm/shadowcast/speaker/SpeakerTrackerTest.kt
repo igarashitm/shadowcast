@@ -26,7 +26,6 @@ class SpeakerTrackerTest {
 
         assertEquals(listOf(1, 1, 2, 1, 2, 2, 1), labels)
         assertEquals(2, tracker.count)
-        assertTrue(tracker.cleanup().isEmpty())
     }
 
     @Test
@@ -50,27 +49,13 @@ class SpeakerTrackerTest {
     }
 
     @Test
-    fun rareSpeakersMergeIntoTheNearestAndTheRestAreRenumbered() {
+    fun centroidsAreKnownForSpeakersWithPhrases() {
         val tracker = SpeakerTracker()
-        tracker.assign(voice("odd"), 1_500)
-        repeat(10) { tracker.assign(voice("linda"), 4_000) }
-        repeat(10) { tracker.assign(voice("sam"), 4_000) }
-
-        assertEquals(3, tracker.count)
-        val mapping = tracker.cleanup()
-        assertEquals(setOf(1, 2, 3), mapping.keys)
-        assertEquals(1, mapping[2])
-        assertEquals(2, mapping[3])
-        assertTrue(mapping.getValue(1) in 1..2)
-    }
-
-    @Test
-    fun cleanupKeepsTheLargestWhenAllAreRare() {
-        val tracker = SpeakerTracker(minShare = 0.9)
-        repeat(3) { tracker.assign(voice("a"), 3_000) }
-        repeat(2) { tracker.assign(voice("b"), 3_000) }
-        assertEquals(mapOf(2 to 1), tracker.cleanup())
-        assertTrue(SpeakerTracker().cleanup().isEmpty())
+        tracker.assign(voice("linda"), 3_000)
+        tracker.assign(voice("linda"), 3_000)
+        assertEquals(2, tracker.centroid(1)?.second)
+        assertNull(tracker.centroid(2))
+        assertNull(SpeakerTracker().centroid(1))
     }
 
     @Test

@@ -51,8 +51,8 @@ class SpeakerClusteringTest {
         val crossSimilarity = SpeakerClustering.dot(a, b)
         assertTrue("voices share the channel: $crossSimilarity", crossSimilarity in 0.4f..0.7f)
 
-        val online = SpeakerScore.online(phrases, truth)
-        assertEquals("the online tracker merges both voices, as on the device", 1, online.found)
+        val online = SpeakerScore.online(phrases, truth, threshold = 0.45f)
+        assertEquals("the online tracker at #36's 0.45 merges both voices, as on the device", 1, online.found)
 
         val clusters = SpeakerClustering.cluster(phrases)
         val result = SpeakerScore.score(phrases, clusters, truth)
@@ -154,10 +154,23 @@ class SpeakerClusteringTest {
         val linda = voice()
         val sam = voice()
         val voices = PodcastVoices()
-            .learn("Linda", List(8) { phrase(linda) })
-            .learn("Sam", List(8) { phrase(sam) })
-            .learn("Sam", List(4) { phrase(sam) })
-        assertEquals(12, voices.voices.first { it.name == "Sam" }.phrases)
+            .learn("ep1", mapOf("Linda" to List(8) { phrase(linda) }, "Sam" to List(8) { phrase(sam) }))
+            .learn("ep2", mapOf("Sam" to List(4) { phrase(sam) }))
+            .learn("ep2", mapOf("Sam" to List(4) { phrase(sam) }))
+        assertEquals("learning an episode again replaces it", 12, voices.voices.first { it.name == "Sam" }.phrases)
+        assertEquals(8, voices.learn("ep2", emptyMap()).voices.first { it.name == "Sam" }.phrases)
+        assertEquals(
+            listOf("Sam"),
+            PodcastVoices().learn(
+                "ep1",
+                mapOf("Sam" to listOf(phrase(sam))),
+            ).learn("ep1", emptyMap()).learn("ep2", mapOf("Sam" to listOf(phrase(sam)))).voices.map {
+                it.name
+            },
+        )
+        assertTrue(
+            PodcastVoices().learn("ep1", mapOf("Sam" to listOf(phrase(sam)))).learn("ep1", emptyMap()).voices.isEmpty(),
+        )
 
         val episode = mapOf(
             1 to
@@ -179,11 +192,11 @@ class SpeakerClusteringTest {
 
         val decoded = PodcastVoices.decode(voices.encode())
         assertEquals(listOf("Linda", "Sam"), decoded.voices.map { it.name })
-        assertArrayEquals(voices.voices[0].sum, decoded.voices[0].sum, 1e-6f)
+        assertArrayEquals(voices.voices[0].centroid, decoded.voices[0].centroid, 1e-6f)
+        assertEquals(12, decoded.voices[1].phrases)
         assertEquals(listOf("Linda"), decoded.forget("Sam").voices.map { it.name })
         assertTrue(PodcastVoices.decode("not json").voices.isEmpty())
         assertTrue(PodcastVoices.decode(null).voices.isEmpty())
-        assertEquals(voices, voices.learn("Nobody", emptyList()))
     }
 
     @Test
