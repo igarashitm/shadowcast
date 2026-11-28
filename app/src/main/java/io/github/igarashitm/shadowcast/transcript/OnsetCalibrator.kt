@@ -1,19 +1,13 @@
 package io.github.igarashitm.shadowcast.transcript
 
 /**
- * Decides whether a phrase starts with something other than speech (music, a jingle), using when
- * its first word showed up in partial results.
+ * Learns how late partial results arrive compared to the words they contain.
  *
- * Partials always arrive somewhat after the words they contain; on device this lag was ~1.1 s of
- * audio, varying ±0.5 s. So the lag is learned from phrases that start with speech (where the
- * energy-based voiced start is right), and only a first word that still lands more than
- * [leadInThresholdMs] after the voiced start, once corrected for the lag, counts as a lead-in.
+ * On device this lag was ~1.1 s of audio, varying ±0.5 s. It is learned from phrases that start
+ * with speech, where the energy-based voiced start is right. [WordTimingEstimator.checkpoints]
+ * subtracts it before deciding whether a word follows music.
  */
-class OnsetCalibrator(
-    private val defaultLagMs: Long = 1_200,
-    private val leadInThresholdMs: Long = 1_200,
-    private val window: Int = 15,
-) {
+class OnsetCalibrator(private val defaultLagMs: Long = 1_200, private val window: Int = 15) {
     private val recentLags = ArrayDeque<Long>()
 
     /** Current lag estimate: the median of recent phrases, or the default before any. */
@@ -21,20 +15,14 @@ class OnsetCalibrator(
         get() = if (recentLags.isEmpty()) defaultLagMs else recentLags.sorted()[recentLags.size / 2]
 
     /**
-     * Where the first word sits once corrected for the lag, without learning from it: for phrases
-     * that are probably mostly music, which would skew the lag.
+     * Learns from a phrase whose first word appeared at [rawFirstWordMs] (from
+     * [WordTimingEstimator.firstWordFromProgress]). Ignored when that word still lands more than
+     * [WordTimingEstimator.GAP_THRESHOLD_MS] after [voicedStartMs] once corrected: that is music
+     * before the speech, not lag. Callers skip sparse phrases, which are mostly music too.
      */
-    fun correct(rawFirstWordMs: Long): Long = rawFirstWordMs - lagMs
-
-    /**
-     * Returns where speech really starts if [rawFirstWordMs] (from [WordTimingEstimator.firstWordFromProgress])
-     * shows a lead-in before it, or null when the phrase starts with speech at [voicedStartMs].
-     */
-    fun leadInEnd(rawFirstWordMs: Long, voicedStartMs: Long): Long? {
-        val corrected = rawFirstWordMs - lagMs
-        if (corrected - voicedStartMs > leadInThresholdMs) return corrected
+    fun learn(rawFirstWordMs: Long, voicedStartMs: Long) {
+        if (rawFirstWordMs - lagMs - voicedStartMs > WordTimingEstimator.GAP_THRESHOLD_MS) return
         recentLags.addLast(rawFirstWordMs - voicedStartMs)
         if (recentLags.size > window) recentLags.removeFirst()
-        return null
     }
 }

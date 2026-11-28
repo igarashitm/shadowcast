@@ -30,8 +30,7 @@ ML Kit only gives per-word timestamps in streaming mode, which has to be fed at 
 2. Cut it into phrases at pauses with an energy-based voice detector (`audio/PhraseSegmenter`). Each phrase's start time is measured from the audio, so it is exact.
 3. Recognize each phrase in one-shot mode (`transcript/MlKitTranscriber`).
 4. Estimate word start times within the phrase by word length (`transcript/WordTimingEstimator`). Errors stay within the phrase, typically a few hundred ms at most.
-5. Catch music or jingles at the start of a phrase, which the voice detector counts as speech: if the first word shows up in ML Kit's partial results well after the detected start (corrected for ML Kit's learned latency), words start there instead (`transcript/OnsetCalibrator`).
-6. Never give words more time than a slow speaker would need: a few words in a long voiced span (an intermission music bed, a jingle) are packed where partial results place them, instead of being spread over the music.
+5. Catch music the voice detector counts as speech (an intro, a jingle, an intermission bed): ML Kit's partial results show roughly when each word was heard. A word that shows up well after where the length-based estimate puts it (corrected for ML Kit's learned latency, `transcript/OnsetCalibrator`) starts there instead, and the words before it keep only the time a slow speaker would need, so the highlight waits through the music instead of running ahead.
 
 When ML Kit reports "no speech" for a phrase, Shadowcast keeps any partial text it had already produced, then retries with silence padding, then as two halves; anything still unrecognized shows as a "no speech recognized" row.
 

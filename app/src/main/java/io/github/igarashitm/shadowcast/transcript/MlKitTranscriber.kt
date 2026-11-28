@@ -239,18 +239,8 @@ class MlKitTranscriber(
         result: RecognitionResult,
         counters: Counters,
     ) {
-        // Words are spread over the voiced span; a music lead-in moves its start later.
-        val raw = WordTimingEstimator.firstWordFromProgress(
-            result.progress,
-            result.processingMs,
-            phrase.startMs - result.padMs,
-            phrase.endMs + result.padMs,
-        )?.coerceIn(phrase.startMs, phrase.endMs)
-        val timed = if (WordTimingEstimator.isSparse(result.text, phrase.voicedStartMs, phrase.voicedEndMs)) {
-            sparseWords(phrase, result, raw, counters)
-        } else {
-            denseWords(phrase, result, raw, counters)
-        }
+        // Words are spread over the voiced span; partial results that show music before a word move it later.
+        val timed = estimateWords(phrase, result, counters)
         val segmentIndex = counters.segments++
         if (timed.isEmpty()) {
             // Keep a visible gap so playback highlighting doesn't stick to the previous phrase.
@@ -274,54 +264,47 @@ class MlKitTranscriber(
         )
     }
 
-    /**
-     * Too few words for the voiced span: the rest is music, so the words are packed where partial
-     * results place them. The lead-in threshold doesn't apply and the lag isn't learned from these.
-     */
-    private fun sparseWords(
+    private fun estimateWords(
         phrase: Phrase,
         result: RecognitionResult,
-        raw: Long?,
         counters: Counters,
     ): List<Pair<String, Long>> {
-        val anchor = raw?.let { counters.onsets.correct(it) }
-        val timed = WordTimingEstimator.estimate(
+        val audioStartMs = phrase.startMs - result.padMs
+        val audioEndMs = phrase.endMs + result.padMs
+        val lagMs = counters.onsets.lagMs
+        val checkpoints = WordTimingEstimator.checkpoints(
+            result.progress,
+            result.processingMs,
+            audioStartMs,
+            audioEndMs,
+            lagMs,
+        )
+        val estimate = WordTimingEstimator.estimate(
             result.text,
             phrase.startMs,
             phrase.voicedStartMs,
             phrase.voicedEndMs,
-            anchorMs = anchor,
+            checkpoints,
         )
-        DebugLog.i(
-            TAG,
-            "  sparse: ${timed.size} words in ${phrase.voicedEndMs - phrase.voicedStartMs} ms voiced, " +
-                "placed ${timed.first().second}-${timed.last().second} ms " +
-                (
-                    raw?.let { "(first partial maps to $it ms, recognizer lag ~${counters.onsets.lagMs} ms)" }
-                        ?: "(no partials)"
-                    ),
-        )
-        return timed
-    }
-
-    private fun denseWords(
-        phrase: Phrase,
-        result: RecognitionResult,
-        raw: Long?,
-        counters: Counters,
-    ): List<Pair<String, Long>> {
-        val leadInEnd = raw?.let { counters.onsets.leadInEnd(it, phrase.voicedStartMs) }
-            ?.coerceAtMost(phrase.voicedEndMs - MIN_SPEECH_MS)
-            ?.takeIf { it > phrase.voicedStartMs }
-        if (leadInEnd != null) {
+        for (anchor in estimate.anchors) {
             DebugLog.i(
                 TAG,
-                "  lead-in before speech: words start at $leadInEnd ms, not ${phrase.voicedStartMs} ms " +
-                    "(first partial maps to $raw ms, recognizer lag ~${counters.onsets.lagMs} ms)",
+                "  gap before word ${anchor.wordIndex} \"${estimate.words[anchor.wordIndex].first}\": " +
+                    "anchored at ${anchor.ms} ms, spread had it at ${anchor.spreadMs} ms (recognizer lag ~$lagMs ms)",
             )
         }
-        val speechStart = leadInEnd ?: phrase.voicedStartMs
-        return WordTimingEstimator.estimate(result.text, phrase.startMs, speechStart, phrase.voicedEndMs)
+        if (WordTimingEstimator.isSparse(result.text, phrase.voicedStartMs, phrase.voicedEndMs)) {
+            DebugLog.i(
+                TAG,
+                "  sparse: ${estimate.words.size} words in ${phrase.voicedEndMs - phrase.voicedStartMs} ms voiced, " +
+                    "placed ${estimate.words.first().second}-${estimate.words.last().second} ms" +
+                    if (checkpoints.isEmpty()) " (no partials)" else "",
+            )
+        } else {
+            WordTimingEstimator.firstWordFromProgress(result.progress, result.processingMs, audioStartMs, audioEndMs)
+                ?.let { counters.onsets.learn(it.coerceIn(phrase.startMs, phrase.endMs), phrase.voicedStartMs) }
+        }
+        return estimate.words
     }
 
     private class RecognitionResult(
@@ -424,8 +407,5 @@ class MlKitTranscriber(
         const val MAX_CONSECUTIVE_ERRORS = 3
         const val RETRY_PAD_MS = 400L
         const val MAX_TRANSIENT_RETRIES = 5
-
-        /** A detected lead-in never pushes the first word closer than this to the end of the speech. */
-        const val MIN_SPEECH_MS = 800L
     }
 }
