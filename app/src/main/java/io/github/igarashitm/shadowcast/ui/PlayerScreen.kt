@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +66,7 @@ import io.github.igarashitm.shadowcast.transcript.activeWordIndex
 
 private const val REWIND_MS = 3_000L
 private val SPEEDS = listOf(0.75f, 0.85f, 1.0f)
+private val WORD_FONT_SIZE = 20.sp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -320,7 +323,7 @@ private fun Transcript(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SegmentRow(
     segment: TranscriptSegment,
@@ -362,7 +365,7 @@ private fun SegmentRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            segment.words.forEach { word ->
+            for (word in segment.words) {
                 val isWordActive = word.index == activeWordIndex
                 val isSelected = selection != null && word.index in selection
                 val background = when {
@@ -375,22 +378,54 @@ private fun SegmentRow(
                     isWordActive -> colors.onPrimaryContainer
                     else -> colors.onSurface
                 }
-                Text(
+                TranscriptWordText(
                     text = word.text,
-                    fontSize = 20.sp,
-                    fontWeight = if (isWordActive) FontWeight.Bold else FontWeight.Normal,
-                    color = foreground,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(background)
-                        .combinedClickable(
-                            onClick = { onWordTap(word) },
-                            onLongClick = { onWordLongPress(word) },
-                        )
-                        .padding(horizontal = 3.dp, vertical = 1.dp),
+                    isActive = isWordActive,
+                    background = background,
+                    foreground = foreground,
+                    onClick = { onWordTap(word) },
+                    onLongClick = { onWordLongPress(word) },
                 )
             }
         }
+    }
+}
+
+/**
+ * One transcript word. It always takes the width of its bold version, so bolding the active word
+ * never pushes it onto the next line and reflows the paragraph as the highlight moves.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TranscriptWordText(
+    text: String,
+    isActive: Boolean,
+    background: Color,
+    foreground: Color,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(background)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 3.dp, vertical = 1.dp),
+    ) {
+        Text(
+            text = text,
+            fontSize = WORD_FONT_SIZE,
+            fontWeight = FontWeight.Bold,
+            color = Color.Transparent,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+        Text(
+            text = text,
+            fontSize = WORD_FONT_SIZE,
+            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+            color = foreground,
+        )
     }
 }
 
