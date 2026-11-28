@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -85,6 +87,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
+import io.github.igarashitm.shadowcast.lookup.TextApp
+import io.github.igarashitm.shadowcast.lookup.TextApps
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
@@ -241,9 +245,11 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
         }
     }
 
+    val context = LocalContext.current
     state.lookup?.let { stack ->
         LookupSheet(
             stack,
+            state.textApps,
             LookupSheetActions(
                 onLanguage = vm::setLookupLanguage,
                 onBack = vm::lookupBack,
@@ -253,6 +259,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 onWordTap = vm::tapAnswerWord,
                 onLookUpSelection = vm::lookUpAnswerSelection,
                 onClearSelection = vm::clearAnswerSelection,
+                onOpenWith = { app -> openWith(context, app, stack.top.request.expression) },
                 onDismiss = vm::dismissLookup,
             ),
         )
@@ -790,5 +797,14 @@ private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
                 ) { Text("${state.speed}x") }
             }
         }
+    }
+}
+
+/** Starts [app] from this activity, so a popup-style app (e.g. Translate) shows over the player. */
+private fun openWith(context: Context, app: TextApp, text: String) {
+    try {
+        context.startActivity(TextApps.intent(app, text))
+    } catch (e: ActivityNotFoundException) {
+        DebugLog.w("Lookup", "${app.label} is no longer installed", e)
     }
 }

@@ -68,6 +68,10 @@ redirects. Every request uses HTTPS: `http://` addresses in feeds and redirects 
 Android blocks unencrypted connections and Shadowcast keeps it that way. Publishers often route downloads through an analytics or hosting service to count
 listeners, which is how many shows get paid, so Shadowcast deliberately doesn't bypass it.
 
+*Open with* in the lookup sheet hands the looked-up expression to another app you pick (e.g. a
+translator) through Android's text-processing intent; Shadowcast makes no connection for it, and
+that app follows its own privacy terms.
+
 Requests carry no identifier, cookie or account information. As with any podcast app, the
 servers you fetch from see your IP address and the app's User-Agent. Search terms go to Apple
 only when you search.
