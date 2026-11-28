@@ -14,14 +14,17 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class PhraseTranscriberTest {
-    private class Call(val startMs: Long, val endMs: Long, val padMs: Long)
+    private class Call(val startMs: Long, val endMs: Long, val padMs: Long, val voicedStartMs: Long) {
+        /** Test phrases are voiced from their start, so a later voiced start means lead-in audio was sent first. */
+        val leadIn: Boolean get() = voicedStartMs != startMs
+    }
 
     private class FakeRecognizer(private val answer: (Call) -> RecognitionResult) : PhraseRecognizer {
         val calls = mutableListOf<Call>()
         var resets = 0
 
         override suspend fun recognize(phrase: Phrase, padMs: Long): RecognitionResult {
-            val call = Call(phrase.startMs, phrase.endMs, padMs)
+            val call = Call(phrase.startMs, phrase.endMs, padMs, phrase.voicedStartMs)
             calls += call
             return answer(call)
         }
@@ -87,8 +90,9 @@ class PhraseTranscriberTest {
         }
         val segments = transcriber(recognizer, ResumePoint(0, 7, 0)).transcribe(phrase(0, 4_000))
 
-        assertEquals(4, recognizer.calls.size)
-        assertEquals(listOf(0L, 400L, 400L, 400L), recognizer.calls.map { it.padMs })
+        assertEquals(5, recognizer.calls.size)
+        assertEquals(listOf(0L, 400L, 400L, 0L, 400L), recognizer.calls.map { it.padMs })
+        assertTrue(log.lines.any { it.contains("(retry 2/2) (lead-in)") })
         assertEquals(listOf(7, 8), segments.map { it.index })
         assertEquals(
             listOf("first", "half", "words", "second", "half", "words"),
@@ -172,8 +176,12 @@ class PhraseTranscriberTest {
     fun sparseTextIsRecognizedAgainInHalves() = runTest {
         val recognizer = FakeRecognizer { call ->
             when {
-                call.endMs - call.startMs == 8_000L -> text("I love it")
-                call.startMs == 0L -> text("So this is what we were talking about yesterday before we started")
+                !call.leadIn && call.endMs - call.startMs == 8_000L -> text("I love it")
+
+                !call.leadIn && call.startMs == 0L -> text(
+                    "So this is what we were talking about yesterday before we started",
+                )
+
                 else -> text("the show and honestly I have to say that I really love it")
             }
         }
@@ -188,13 +196,176 @@ class PhraseTranscriberTest {
     @Test
     fun sparseTextIsKeptWhenHalvesFindNothingMore() = runTest {
         val recognizer = FakeRecognizer { call ->
-            if (call.endMs - call.startMs == 12_000L) text("la la") else error("NO_SPEECH_DETECTED", call.padMs)
+            if (!call.leadIn &&
+                call.endMs - call.startMs == 12_000L
+            ) {
+                text("la la")
+            } else {
+                error("NO_SPEECH_DETECTED", call.padMs)
+            }
         }
         val segments = transcriber(recognizer).transcribe(phrase(0, 12_000))
 
         assertEquals(1, segments.size)
         assertEquals(listOf("la", "la"), segments.single().words.map { it.text })
         assertTrue(log.lines.any { it.endsWith("using whole") })
+    }
+
+    private fun progress(vararg points: Pair<Long, Int>) = points.map { (at, count) -> RecognitionProgress(at, count) }
+
+    @Test
+    fun noSpeechIsRetriedWithTheAudioBeforeIt() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            when {
+                call.endMs == 3_000L -> text("we were talking about the weather")
+
+                call.startMs == 3_000L -> error("NO_SPEECH_DETECTED", call.padMs)
+
+                else -> RecognitionResult(
+                    "about the weather and then we left",
+                    null,
+                    "Partial×4, Final×1",
+                    progress(500L to 1, 1_500L to 3, 3_500L to 5, 4_500L to 7),
+                    5_000,
+                    0,
+                )
+            }
+        }
+        val phrases = transcriber(recognizer)
+        phrases.transcribe(phrase(0, 3_000))
+        val segment = phrases.transcribe(phrase(3_000, 5_000)).single()
+
+        assertEquals(
+            listOf(0L to 3_000L, 3_000L to 5_000L, 0L to 5_000L),
+            recognizer.calls.map {
+                it.startMs to it.endMs
+            },
+        )
+        assertEquals(listOf("and", "then", "we", "left"), segment.words.map { it.text })
+        assertTrue(segment.words.all { it.startMs in 3_000L..5_000L })
+        assertTrue(log.lines.any { it.contains("(retry, lead-in) 3000-5000 ms") })
+        assertTrue(
+            log.lines.any {
+                it.contains("lead-in 3000 ms before 3000 ms") &&
+                    it.contains("stripped 3 words \"about the weather\"") &&
+                    it.contains("kept 4 words \"and then we left\"")
+            },
+        )
+    }
+
+    @Test
+    fun leadInIsSkippedAfterAGap() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            if (call.startMs == 0L) text("first phrase here") else error("NO_SPEECH_DETECTED", call.padMs)
+        }
+        val phrases = transcriber(recognizer)
+        phrases.transcribe(phrase(0, 2_000))
+        phrases.transcribe(phrase(2_500, 4_500))
+
+        assertEquals(listOf(0L, 0L, 400L), recognizer.calls.map { it.padMs })
+        assertTrue(log.lines.none { it.contains("lead-in") })
+    }
+
+    @Test
+    fun leadInCanBeTurnedOff() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            if (call.endMs == 2_000L) text("first phrase here") else error("NO_SPEECH_DETECTED", call.padMs)
+        }
+        val phrases = PhraseTranscriber(recognizer, ModelGate(), ResumePoint.START, log, clock = { 0L }, leadInMs = 0)
+        phrases.transcribe(phrase(0, 2_000))
+        phrases.transcribe(phrase(2_000, 4_000))
+
+        assertTrue(log.lines.none { it.contains("lead-in") })
+    }
+
+    @Test
+    fun leadInThatOnlyRepeatsItsAudioFallsBackToPadding() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            when {
+                call.endMs == 3_000L -> text("we were talking about the weather")
+                call.startMs == 0L -> text("about the weather")
+                call.padMs == 0L -> error("NO_SPEECH_DETECTED")
+                else -> text("and then we left", call.padMs)
+            }
+        }
+        val phrases = transcriber(recognizer)
+        phrases.transcribe(phrase(0, 3_000))
+        val segment = phrases.transcribe(phrase(3_000, 5_000)).single()
+
+        assertEquals(listOf(0L, 0L, 0L, 400L), recognizer.calls.map { it.padMs })
+        assertEquals(listOf("and", "then", "we", "left"), segment.words.map { it.text })
+        assertTrue(log.lines.any { it.contains("kept 0 words") })
+    }
+
+    @Test
+    fun uncertainOverlapKeepsAllWordsAndSaysSo() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            when {
+                call.endMs == 3_000L -> text("we talked to the guests for an hour")
+                call.startMs == 3_000L -> error("NO_SPEECH_DETECTED", call.padMs)
+                else -> text("the show starts now")
+            }
+        }
+        val phrases = transcriber(recognizer)
+        phrases.transcribe(phrase(0, 3_000))
+        val segment = phrases.transcribe(phrase(3_000, 5_000)).single()
+
+        assertEquals(4, segment.words.size)
+        assertTrue(log.lines.any { it.contains("(uncertain overlap with") && it.endsWith("kept all)") })
+    }
+
+    @Test
+    fun sparseSecondHalfIsRecognizedWithTheFirstHalfBeforeIt() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            when {
+                !call.leadIn && call.endMs == 8_000L -> text("I love it")
+                !call.leadIn -> text("So this is what we were talking about yesterday before we started")
+                else -> text("before we started the show and honestly I have to say that I really love it")
+            }
+        }
+        val segments = transcriber(recognizer).transcribe(phrase(0, 8_000))
+
+        assertEquals(3, recognizer.calls.size)
+        assertEquals(recognizer.calls[1].endMs, recognizer.calls[2].voicedStartMs)
+        assertEquals(0L, recognizer.calls[2].startMs)
+        assertEquals(
+            "the show and honestly I have to say that I really love it",
+            segments[1].words.joinToString(" ") { it.text },
+        )
+        assertTrue(log.lines.any { it.contains("(sparse 2/2) (lead-in)") })
+    }
+
+    @Test
+    fun noSpeechKeepsTheErrorThroughALeadInRetry() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            if (call.endMs ==
+                3_000L
+            ) {
+                text("we were talking about the weather")
+            } else {
+                error("NO_SPEECH_DETECTED", call.padMs)
+            }
+        }
+        val phrases = transcriber(recognizer)
+        phrases.transcribe(phrase(0, 3_000))
+        val segments = phrases.transcribe(phrase(3_000, 6_000))
+
+        assertTrue(segments.all { it.words.isEmpty() })
+        assertTrue(log.lines.none { it.contains("stripped") })
+        assertTrue(log.lines.any { it.contains("(retry 1/2) (lead-in)") })
+    }
+
+    @Test
+    fun secondRetryHalfKeepsWordsWhenNothingWasKnownBeforeIt() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            if (call.leadIn) text("Let's go!") else error("NO_SPEECH_DETECTED", call.padMs)
+        }
+        val segments = transcriber(recognizer).transcribe(phrase(0, 4_000))
+
+        assertEquals(4, recognizer.calls.size)
+        assertEquals(listOf("Let's", "go!"), segments[1].words.map { it.text })
+        assertTrue(segments[1].words.all { it.startMs >= segments[1].startMs && it.startMs >= segments[0].endMs })
+        assertTrue(log.lines.any { it.endsWith("(no known words before it)") })
     }
 
     private class FakeEmbedder : SpeakerEmbedder {
