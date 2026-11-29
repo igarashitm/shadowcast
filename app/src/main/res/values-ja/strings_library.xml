@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Draft Japanese, for owner review (#64). -->
+    <string name="library_settings">設定</string>
+    <string name="library_debug">デバッグ</string>
+    <string name="library_add_podcast">ポッドキャストを追加</string>
+    <string name="library_open_audio_file">音声ファイルを開く</string>
+    <string name="library_tab_podcasts">ポッドキャスト</string>
+    <string name="library_tab_up_next">次に再生</string>
+    <string name="library_tab_recent">最近</string>
+    <string name="library_remove_episode_title">エピソードを削除しますか？</string>
+    <string name="library_remove_file_text">「%1$s」とその文字起こしを Shadowcast から削除します。音声ファイル自体は削除されません。</string>
+    <string name="library_remove_recent_text">「%1$s」を再生位置と文字起こしとともに「最近」から削除します。ポッドキャストには残ります。</string>
+    <string name="library_untitled">無題</string>
+
+    <string name="library_up_next_empty">「次に再生」は空です。\n\n新しくダウンロードしたエピソードは自動で追加されます。各エピソードのメニューからも追加できます。エピソードが終わると、次のエピソードが始まります。</string>
+    <string name="library_drag_to_reorder">ドラッグして並べ替え</string>
+    <string name="library_waiting_for_download">ダウンロード待ち</string>
+    <string name="library_time_left">残り %1$s</string>
+    <string name="library_play_next">すぐ次に再生</string>
+    <string name="library_move_to_end">最後に移動</string>
+    <string name="library_remove_from_up_next">「次に再生」から削除</string>
+    <string name="library_add_to_up_next">「次に再生」に追加</string>
+    <string name="library_transcript_ready">文字起こし済み</string>
+    <string name="library_publisher_transcript">配信元の文字起こし</string>
+    <string name="library_transcribing">文字起こし中</string>
+    <string name="library_transcribing_percent">文字起こし中 %1$d%%</string>
+    <string name="library_transcribed_to">%1$s まで文字起こし済み</string>
+    <string name="library_recent_empty">ポッドキャストのエピソード（MP3、M4A、OGG など）を開いて始めましょう。\n\n聞いている間に、Shadowcast がこの端末で文字起こしします。単語をタップするとその位置へ移動し、長押しすると単語や熟語を調べられます。</string>
+    <string name="library_played">再生済み</string>
+    <string name="library_transcript_percent">文字起こし %1$d%%</string>
+    <string name="library_not_transcribed">未文字起こし</string>
+
+    <string name="library_podcasts_empty">RSS フィードのアドレスを貼り付けて、ポッドキャストを追加しましょう。\n\nほとんどのポッドキャストのサイトには「RSS」というリンクがあります。Apple Podcasts や Spotify のページには表示されません。</string>
+    <plurals name="library_episode_count">
+        <item quantity="other">%1$s 件のエピソード</item>
+    </plurals>
+    <plurals name="library_unplayed_count">
+        <item quantity="other">未再生 %d 件</item>
+    </plurals>
+    <string name="library_last_refresh_failed_short">前回の更新に失敗</string>
+    <string name="library_add_search_label">名前で検索、またはフィードのアドレスを貼り付け</string>
+    <string name="library_add_placeholder">Around the House</string>
+    <string name="library_import_opml">ほかのアプリの OPML ファイルを読み込む…</string>
+    <string name="library_subscribe">登録</string>
+    <string name="library_search">検索</string>
+    <string name="library_no_results">「%1$s」に一致するポッドキャストは見つかりませんでした。別の言葉で検索するか、フィードのアドレスを貼り付けてください。</string>
+    <string name="library_explicit">成人向け</string>
+    <string name="library_subscribed">登録済み</string>
+    <string name="library_filter_all">すべて</string>
+    <string name="library_filter_all_detecting">すべて（判定中…）</string>
+    <string name="library_has_transcripts">文字起こしあり</string>
+    <string name="library_filter_active">配信中</string>
+    <string name="library_filter_hide_explicit">成人向けを除く</string>
+    <plurals name="library_filtered_out">
+        <item quantity="other">%1$d件のポッドキャストのうち、条件（%2$s）に一致するものはありません。</item>
+    </plurals>
+    <string name="library_filter_desc_active">3か月以内に配信</string>
+    <string name="library_filter_desc_no_explicit">成人向けを除く</string>
+    <string name="library_filter_desc_transcripts">文字起こしあり</string>
+    <string name="library_filter_desc_separator">、</string>
+    <string name="library_clear_filters">条件をクリア</string>
+
+    <string name="library_import_title">登録を読み込み中</string>
+    <string name="library_import_reading">ファイルを読み込んでいます…</string>
+    <plurals name="library_import_progress">
+        <item quantity="other">%2$d件中%1$d件のフィード</item>
+    </plurals>
+    <string name="library_import_failed_title">読み込めませんでした</string>
+    <plurals name="library_imported_title">
+        <item quantity="other">%d 件のポッドキャストを読み込みました</item>
+    </plurals>
+    <plurals name="library_import_skipped">
+        <item quantity="other">%d 件はすでに登録済みです。</item>
+    </plurals>
+    <plurals name="library_import_failed_count">
+        <item quantity="other">%d 件は追加できませんでした：</item>
+    </plurals>
+    <string name="library_import_failed_line">%1$s：%2$s</string>
+    <string name="library_import_mark_older_text">新しいポッドキャストを最新のエピソードから始めますか？古いエピソードは再生済みになり、新しいエピソードだけが自動でダウンロードされます。</string>
+    <string name="library_mark_older_played">古いエピソードを再生済みにする</string>
+    <string name="library_keep_all_unplayed">すべて未再生のままにする</string>
+    <string name="library_import_unreadable">ファイルを読み込めませんでした。</string>
+    <string name="library_file_unopenable">ファイルを開けませんでした。</string>
+    <plurals name="library_export_done">
+        <item quantity="other">%d 件のポッドキャストを書き出しました。</item>
+    </plurals>
+    <string name="library_export_failed">ファイルを保存できませんでした（%1$s）。別の場所を選んでください。</string>
+
+    <string name="library_back_to_podcasts">‹ ポッドキャスト</string>
+    <string name="library_refresh">更新</string>
+    <string name="library_menu_downloads_and_up_next">ダウンロードと「次に再生」…</string>
+    <string name="library_menu_language">言語…</string>
+    <string name="library_menu_language_current">言語：%1$s…</string>
+    <string name="library_menu_retranscribe">ダウンロード済みエピソードの文字起こしをやり直す…</string>
+    <string name="library_mark_all_played">すべて再生済みにする</string>
+    <string name="library_unsubscribe">登録解除</string>
+    <string name="library_website">ウェブサイト</string>
+    <string name="library_less">閉じる</string>
+    <string name="library_language_from_feed">フィードに従う（%1$s）</string>
+    <string name="library_language_study_default">学習する言語（フィードに指定なし）</string>
+    <string name="library_start_newest_title">最新のエピソードから始めますか？</string>
+    <plurals name="library_start_newest_text">
+        <item quantity="other">このポッドキャストには %d 件のエピソードがあります。最新のもの以外を再生済みにすると、新しいエピソードだけが未再生として表示され、自動でダウンロードされます。どのエピソードも引き続き再生できます。</item>
+    </plurals>
+    <string name="library_retranscribe_what">「%1$s」のダウンロード済みエピソード</string>
+    <string name="library_unsubscribe_title">登録を解除しますか？</string>
+    <string name="library_unsubscribe_text">「%1$s」とそのエピソードの文字起こしが削除されます。</string>
+    <plurals name="library_new_episodes">
+        <item quantity="other">新しいエピソード %d 件</item>
+    </plurals>
+    <string name="library_refresh_failed">更新できませんでした（%1$s）。しばらくしてからもう一度お試しください。</string>
+    <string name="library_add_failed">このポッドキャストを追加できませんでした（%1$s）。アドレスを確認して、もう一度お試しください。</string>
+    <string name="library_search_failed">検索に失敗しました。もう一度お試しください。</string>
+
+    <string name="library_downloads_and_up_next">ダウンロードと「次に再生」</string>
+    <string name="library_download_new">新しいエピソードをダウンロード</string>
+    <string name="library_keep_newest">ダウンロードしておく未再生の最新エピソード：</string>
+    <string name="library_join_up_next">新しいダウンロードを「次に再生」に追加：</string>
+    <string name="library_queue_end">最後に</string>
+    <string name="library_queue_front">先頭に</string>
+    <string name="library_queue_off">追加しない</string>
+    <string name="library_updated">%1$s に更新</string>
+    <plurals name="library_keeps_newest">
+        <item quantity="other">最新 %d 件をダウンロード</item>
+    </plurals>
+    <string name="library_auto_downloads_off">自動ダウンロードはオフ</string>
+    <string name="library_last_refresh_failed">前回の更新に失敗しました：%1$s</string>
+
+    <string name="library_downloaded">ダウンロード済み</string>
+    <string name="library_no_audio">音声なし</string>
+    <string name="library_waiting_to_download">ダウンロード待ち</string>
+    <string name="library_downloading_percent">ダウンロード中 %1$d%%</string>
+    <string name="library_downloading_size">ダウンロード中 %1$s</string>
+    <string name="library_download_failed">ダウンロード失敗</string>
+    <string name="library_episode_details">エピソードの詳細</string>
+    <string name="library_delete_download">ダウンロードを削除</string>
+    <string name="library_cancel_download">ダウンロードをキャンセル</string>
+    <string name="library_mark_unplayed">未再生にする</string>
+    <string name="library_mark_played">再生済みにする</string>
+
+    <string name="library_back_to_episodes">‹ エピソード</string>
+    <string name="library_resume">再開</string>
+    <string name="library_chapters">チャプター</string>
+    <string name="library_chapters_hint">チャプターから再生するには、エピソードをダウンロードしてください。</string>
+    <string name="library_chapters_loading">チャプターを読み込んでいます…</string>
+    <string name="library_show_notes">番組ノート</string>
+    <string name="library_untitled_chapter">無題のチャプター</string>
+
+    <string name="library_feed_unreachable">%1$s に接続できませんでした。接続とアドレスを確認して、もう一度お試しください。</string>
+    <string name="library_feed_http_refused">サーバーの応答は %1$d でした。サーバーがアクセスを拒否しました。非公開や有料のフィードにはまだ対応していません。</string>
+    <string name="library_feed_http_not_found">サーバーの応答は %1$d でした。このアドレスにフィードはありません。URL を確認してください。</string>
+    <string name="library_feed_http_server">サーバーの応答は %1$d でした。ポッドキャストのサーバーに問題があります。しばらくしてからもう一度お試しください。</string>
+    <string name="library_feed_http_other">サーバーの応答は %1$d でした。アドレスを確認して、もう一度お試しください。</string>
+    <string name="library_feed_too_large">このフィードは 30 MB を超えているため、Shadowcast ではまだ扱えません。</string>
+    <string name="library_feed_interrupted">フィードのダウンロードが中断されました。もう一度お試しください。</string>
+    <string name="library_feed_not_a_feed">このアドレスはポッドキャストのフィード（RSS または Atom）ではありません。</string>
+    <string name="library_feed_not_opml">このファイルは OPML の登録リストではありません。ポッドキャストアプリから書き出して、もう一度お試しください。</string>
+    <string name="library_feed_not_an_address">ウェブアドレスではないようです。ポッドキャストの RSS フィードの URL を貼り付けてください。</string>
+    <string name="library_feed_no_feed">サーバーからフィードが届きませんでした。もう一度お試しください。</string>
+    <string name="library_search_status">ポッドキャストのディレクトリの応答は %1$d でした。しばらくしてからもう一度お試しください。</string>
+    <string name="library_search_unreachable">ポッドキャストのディレクトリに接続できませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="library_search_unexpected">ポッドキャストのディレクトリから予期しない応答がありました。しばらくしてからもう一度お試しください。</string>
+
+    <string name="library_download_cant_connect">エピソードをダウンロードするための接続ができませんでした。接続が戻ると再試行します。</string>
+    <string name="library_download_start_over">ダウンロードを最初からやり直しました。</string>
+    <string name="library_download_server_busy">ポッドキャストのサーバーの応答は %1$d でした。後で再試行します。</string>
+    <string name="library_download_gone">ポッドキャストのサーバーの応答は %1$d でした。エピソードが削除された可能性があります。</string>
+    <string name="library_download_no_space">空き容量が足りません。エピソードに %1$s、さらに空きとして残す %2$s が必要です。</string>
+    <string name="library_download_interrupted">ダウンロードが中断されました。止まったところから続けます。</string>
+    <string name="library_download_stopped_early">ダウンロードが途中で止まりました。止まったところから続けます。</string>
+    <string name="library_download_empty">サーバーから空のファイルが届きました。</string>
+    <string name="library_download_cant_save">ダウンロードしたファイルを保存できませんでした。</string>
+    <string name="library_download_unexpected">ダウンロードに失敗しました（%1$s）。もう一度お試しください。</string>
+
+    <string name="library_download_channel">ダウンロード</string>
+    <string name="library_download_channel_description">エピソードのダウンロードの進行状況と失敗</string>
+    <string name="library_download_preparing">ダウンロードを準備中</string>
+    <string name="library_download_one">「%1$s」をダウンロード中</string>
+    <plurals name="library_download_many">
+        <item quantity="other">%d 件のエピソードをダウンロード中</item>
+    </plurals>
+    <string name="library_download_size_of">%1$s / %2$s MB</string>
+    <string name="library_download_percent">%1$d%%</string>
+    <string name="library_download_title_percent">%1$s %2$d%%</string>
+    <string name="library_download_cancel_all">すべてキャンセル</string>
+    <string name="library_download_failed_title">「%1$s」をダウンロードできませんでした</string>
+    <string name="library_download_failed_hint">Shadowcast でエピソードを開き、「ダウンロード」をタップしてもう一度お試しください。</string>
+    <string name="library_download_failed_text">%1$s%2$s</string>
+
+    <string name="library_retranscribing">「%1$s」の文字起こしをやり直し中</string>
+    <string name="library_retranscribing_percent">「%1$s」の文字起こしをやり直し中 %2$d%%</string>
+    <plurals name="library_retranscribe_waiting">
+        <item quantity="other">文字起こしをやり直すエピソード %d 件</item>
+    </plurals>
+    <plurals name="library_retranscribe_more_waiting">
+        <item quantity="other">ほか %d 件が待機中</item>
+    </plurals>
+    <string name="library_retranscribe_while_open">%1$s（Shadowcast を開いている間）</string>
+</resources>

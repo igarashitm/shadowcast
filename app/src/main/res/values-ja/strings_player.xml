@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Draft Japanese, for owner review (#64). -->
+    <string name="player_back_to_library">‹ ライブラリ</string>
+    <string name="player_up_next">次に再生</string>
+    <string name="player_translate">翻訳…</string>
+    <string name="player_translate_current">翻訳: %1$s…</string>
+    <string name="player_language_current">言語: %1$s…</string>
+    <string name="player_stop_and_close">停止して閉じる</string>
+    <string name="player_show_publisher_transcript">配信元の文字起こしを表示</string>
+    <string name="player_show_device_transcript">端末内の文字起こしを表示</string>
+    <string name="player_transcribe_on_device_instead">代わりにこの端末で文字起こしする</string>
+    <string name="player_retranscribe_on_device">この端末で文字起こしをやり直す</string>
+    <string name="player_debug_log">デバッグログ</string>
+    <string name="player_debug">デバッグ</string>
+    <string name="player_copy_log">ログをコピー</string>
+    <string name="player_study_language">学習する言語</string>
+
+    <string name="player_playback_error">このファイルを再生できません（%1$s）。移動または削除された可能性があります。</string>
+    <string name="player_syncing">音声と同期しています…</string>
+    <string name="player_sync_permission">この文字起こしを音声と同期するには、Android の音声認識にマイクの権限が必要です（音声ファイルの場合も同様です）。Shadowcast はファイルを読むだけで、録音することはありません。</string>
+    <string name="player_allow">許可</string>
+    <plurals name="player_synced_ads">
+        <item quantity="other">音声と同期しました。挿入された広告 %d 件に印を付けています</item>
+    </plurals>
+    <string name="player_sync_failed">この文字起こしを音声と同期できませんでした。代わりに「この端末で文字起こしする」をタップしてください。</string>
+    <string name="player_timing_publisher">配信元の文字起こしを音声に合わせています。その間は端末内の文字起こしを表示します。</string>
+    <string name="player_publisher_failed">配信元の文字起こしを読み込めませんでした（%1$s）。次にエピソードを開いたときにもう一度試します。</string>
+    <string name="player_translation_downloading">%1$sの翻訳モデルをダウンロードしています…</string>
+    <plurals name="player_translating">
+        <item quantity="other">%1$sに翻訳しています… %2$d / %3$d フレーズ</item>
+    </plurals>
+    <string name="player_translation_failed">%1$sに翻訳できませんでした: %2$s。モデルをまだダウンロードしていない場合は接続を確認してから、もう一度「翻訳」を選んでください。</string>
+    <string name="player_language_note">%1$sのエピソード: Parakeet と名前の補正は英語のみ対応のため、ML Kit で文字起こししています。</string>
+    <string name="player_transcript_label">文字起こし: %1$s</string>
+    <string name="player_engine_publisher">配信元（%1$s）</string>
+    <string name="player_engine_publisher_timed">配信元（端末内でタイミング付け）</string>
+    <string name="player_preparing">文字起こしを準備しています…</string>
+    <string name="player_transcribe_permission">文字起こしするには、Android の音声認識にマイクの権限が必要です（音声ファイルの場合も同様です）。Shadowcast はファイルを読むだけで、録音することはありません。</string>
+    <string name="player_allow_and_transcribe">許可して文字起こし</string>
+    <string name="player_loading_publisher">配信元の文字起こしを読み込んでいます…</string>
+    <string name="player_downloading_speech_model">音声認識モデルをダウンロードしています（初回のみ）…</string>
+    <string name="player_transcribing">文字起こししています… %1$s</string>
+    <plurals name="player_stats_phrases">
+        <item quantity="other">%d フレーズ</item>
+    </plurals>
+    <plurals name="player_stats_empty">
+        <item quantity="other">空 %d</item>
+    </plurals>
+    <plurals name="player_stats_errors">
+        <item quantity="other">エラー %d</item>
+    </plurals>
+    <string name="player_last_error">直近のエラー: %1$s</string>
+    <string name="player_transcription_failed">文字起こしに失敗しました: %1$s</string>
+    <string name="player_retry">再試行</string>
+    <string name="player_transcript_hint">文字起こしは作成されるそばからここに表示されます。単語をタップするとその位置に移動し、長押しすると調べられます。</string>
+    <string name="player_mic_denied">Android の音声認識には、音声ファイルの場合もマイクの権限が必要です（Shadowcast が録音することはありません）。設定 › アプリ › Shadowcast › 権限 で許可してください。</string>
+
+    <string name="player_error_recognizer_unavailable">この端末では端末内の音声認識を使えません（%1$s）。Android System Intelligence / AICore と Google Play 開発者サービスが最新か確認してください。</string>
+    <string name="player_error_speech_model_download">%1$s の音声認識モデルをダウンロードできませんでした: %2$s</string>
+    <string name="player_error_recognizer_lost">%1$s の音声認識が使えなくなりました（%2$s）</string>
+    <string name="player_error_keeps_failing">音声認識の失敗が続いています: %1$s</string>
+    <string name="player_error_model_load">%1$s を読み込めませんでした（%2$s）。設定 › 文字起こし で削除してダウンロードし直すか、ML Kit Basic を選んでください。</string>
+    <string name="player_error_no_engine">%1$sはまだ端末内で文字起こしできません。エピソードの再生はできます。%1$s用のエンジンは今後対応予定です。</string>
+    <string name="player_error_no_audio_track">このファイルには音声トラックがありません</string>
+
+    <string name="player_ad">%1$s  広告 · %2$s · タップでスキップ</string>
+    <string name="player_skip_ad">広告をスキップ</string>
+    <string name="player_rename_speaker">話者の名前を変更</string>
+    <string name="player_looping">%1$s  ↻ くり返し中</string>
+    <string name="player_no_speech">♪ ここでは音声が認識されませんでした（%1$s）</string>
+    <string name="player_quoted">「%1$s」</string>
+    <plurals name="player_selection_hint">
+        <item quantity="other">ドラッグで %d 語まで選択できます。単語をタップすると近い方の端を動かせます</item>
+    </plurals>
+    <string name="player_explain">説明</string>
+
+    <string name="player_translate_title">文字起こしを翻訳</string>
+    <string name="player_translate_text">各フレーズの下に、この端末で作った翻訳を表示します。言語を初めて使うときはモデル（約30 MB）をダウンロードします。</string>
+    <string name="player_speaker_name">名前</string>
+    <string name="player_rename_text">名前はこの声に付きます。この後のフレーズや、ポッドキャストの次のエピソードにも同じ名前が付きます。</string>
+    <string name="player_not_speaker">%1$sではない</string>
+    <string name="player_rename">変更</string>
+    <string name="player_spoken_language">話されている言語</string>
+    <string name="player_spoken_language_text">エピソードの文字起こし、単語検索、翻訳の方法が決まります。既存の文字起こしを新しい言語で作り直すには、文字起こしをやり直してください。</string>
+
+    <string name="player_loop_phrase">フレーズをくり返す</string>
+    <string name="player_stop_looping">フレーズのくり返しを止める</string>
+    <string name="player_previous_phrase">前のフレーズ</string>
+    <string name="player_next_phrase">次のフレーズ</string>
+    <string name="player_back_3_seconds">3秒戻る</string>
+    <string name="player_speed">%1$sx</string>
+    <string name="player_speed_description">再生速度 %1$s倍</string>
+
+    <string name="player_model_high_accuracy">高精度</string>
+    <string name="player_model_standard">標準</string>
+    <string name="player_model_detail_large">人名、数字、句読点に強い。文字起こし中は約1 GB のメモリを使用</string>
+    <string name="player_model_detail_small">約3倍速く、必要なメモリも少ない。数字は単語で書かれる</string>
+    <string name="player_model_recommended">%1$s（おすすめ）</string>
+    <string name="player_model_offer_title">この端末でより正確な文字起こし</string>
+    <string name="player_model_offer_text">Parakeet は内蔵の音声認識よりずっと正確に音声を認識し、これもこの端末で動作します。モデルは Hugging Face から一度だけダウンロードされ、音声が端末の外に出ることはありません。その間、このエピソードは内蔵の音声認識で文字起こしします。</string>
+    <string name="player_model_offer_footer">%1$s モデルは 設定 › 文字起こし で切り替えられます。</string>
+    <string name="player_use_standard">標準を使う</string>
+    <string name="player_gigabytes">%1$s GB</string>
+    <string name="player_advice_low_memory">この端末のメモリは %1$s です。高精度モデルは文字起こし中に約1 GB を使用します。</string>
+    <string name="player_advice_slow_measured">この端末では高精度モデルが音声 1秒あたり %1$s 秒かかりました。標準モデルなら再生より先に文字起こしを進められます。</string>
+    <string name="player_advice_slow_predicted">この端末では高精度モデルが音声 1秒あたり約 %1$s 秒かかる見込みです。標準モデルなら再生より先に文字起こしを進められます。</string>
+    <string name="player_advice_fits">この端末のメモリは %1$s です。</string>
+    <string name="player_advice_fits_speed">この端末のメモリは %1$s で、音声 1秒あたり約 %2$s 秒で文字起こしできる見込みです。</string>
+    <string name="player_slow_note">この端末では文字起こしに音声 1秒あたり約 %1$s 秒かかるため、再生に追いつかないことがあります。</string>
+    <string name="player_slow_note_large">この端末では文字起こしに音声 1秒あたり約 %1$s 秒かかるため、再生に追いつかないことがあります。標準モデルは約3倍速く動作します。</string>
+    <string name="player_fell_back">%1$sで文字起こし中に Shadowcast が 2回停止しました。メモリ不足と思われるため、%2$sに切り替えました。設定 › 文字起こし で元に戻せます。</string>
+    <plurals name="player_retranscribe_title">
+        <item quantity="other">エピソード %d 件の文字起こしをやり直しますか？</item>
+    </plurals>
+    <string name="player_retranscribe_text">%1$sを、Shadowcast を開いている間に 1件ずつこの端末で文字起こしし直します。翻訳と話者ラベルも作り直されます。順番が来るまでは今の文字起こしが残ります。「キャンセル」を押すと、まだ待機中のものを中止します。</string>
+    <string name="player_retranscribe">やり直す</string>
+
+    <string name="player_lookup_back">戻る</string>
+    <string name="player_no_voice">%1$sの音声読み上げ用の音声がインストールされていません。</string>
+    <string name="player_install_voice">音声をインストール</string>
+    <string name="player_no_tts_engine">音声読み上げエンジンがインストールされていません。標準の発音を聞くには、Play ストアからエンジン（例: Google の音声サービス）をインストールしてください。</string>
+    <string name="player_as_said_here">▶ この場面の発音</string>
+    <string name="player_standard_voice">▶ 標準の発音</string>
+    <string name="player_dictionary_offer">%1$s辞書（%2$s）を入手すると、定義と発音をオフラインですぐに表示できます。後から 設定 › 辞書 でも入手できます。</string>
+    <string name="player_look_up">調べる</string>
+    <string name="player_asking_gemini">Gemini Nano に問い合わせています…</string>
+    <string name="player_downloading_gemini">Gemini Nano をダウンロードしています（初回のみ）…</string>
+    <string name="player_downloading_lookup_translation">%1$sの翻訳モデルをダウンロードしています（初回のみ、約30 MB）…</string>
+    <string name="player_answer_label">%1$s：</string>
+    <string name="player_dictionary_common">常用</string>
+    <string name="player_pitch_accent">アクセント: %1$s</string>
+    <string name="player_pronunciation_regions">%1$s（%2$s）</string>
+    <string name="player_lookup_gemini_off">単語検索には Gemini Nano を使いますが、設定でオフになっています。説明を表示するには、設定で「利用できる場合は単語検索に Gemini Nano を使う」をオンにしてください。</string>
+    <string name="player_lookup_gemini_download_failed">Gemini Nano をダウンロードできませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="player_lookup_gemini_unavailable">単語検索には Gemini Nano を使いますが、この端末では利用できません。</string>
+    <string name="player_lookup_gemini_busy">Gemini Nano は現在ほかのアプリで使用中のようです。少し待ってから、もう一度お試しください。</string>
+    <string name="player_lookup_translation_download_failed">%1$sの翻訳モデルをダウンロードできませんでした。接続を確認してもう一度お試しいただくか、説明の言語を切り替えてください。</string>
+    <string name="player_lookup_same_language">%1$s この表現はすでに%2$sのため、翻訳で代わりにすることはできません。機械翻訳を表示するには、上で別の説明の言語を選んでください。</string>
+    <string name="player_lookup_failed">単語検索に失敗しました: %1$s。戻るかシートを閉じてから、もう一度調べてください。</string>
+    <string name="player_lookup_not_validated">Gemini Nano は%1$sでの動作が検証されていないため、この説明は正確でない可能性があります。</string>
+    <string name="player_lookup_machine_translation_only">機械翻訳のみ: %1$s</string>
+</resources>

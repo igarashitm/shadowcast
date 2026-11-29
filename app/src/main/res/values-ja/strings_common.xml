@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Draft Japanese, for owner review (#64). -->
+    <string name="common_cancel">キャンセル</string>
+    <string name="common_close">閉じる</string>
+    <string name="common_save">保存</string>
+    <string name="common_delete">削除</string>
+    <string name="common_remove">削除</string>
+    <string name="common_download">ダウンロード</string>
+    <string name="common_ok">OK</string>
+    <string name="common_not_now">後で</string>
+    <string name="common_play">再生</string>
+    <string name="common_pause">一時停止</string>
+    <string name="common_dismiss">閉じる</string>
+    <string name="common_more">もっと見る</string>
+    <string name="common_off">オフ</string>
+    <string name="common_megabytes">%1$s MB</string>
+    <string name="common_separator">" · "</string>
+</resources>
