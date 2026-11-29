@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -68,11 +69,17 @@ private val PICKABLE_TYPES = arrayOf("audio/*", "video/*", "application/ogg", "a
 /** OPML exports come with all kinds of MIME types (or none), so any file can be picked; the parser checks it. */
 private val OPML_TYPES = arrayOf("*/*")
 
+/**
+ * The library: Podcasts, Up Next and Recent tabs. [podcastDetail], a podcast's page or one of its
+ * episodes' pages, shows as the Podcasts tab's content, so the tabs stay at hand and switching away
+ * and back keeps it open.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     tab: LibraryTab,
     onTabChange: (LibraryTab) -> Unit,
+    podcastDetail: (@Composable () -> Unit)?,
     episodes: List<Episode>,
     queue: List<Episode>,
     transcribingAhead: String?,
@@ -125,8 +132,10 @@ fun LibraryScreen(
         },
         floatingActionButton = {
             when (tab) {
-                LibraryTab.Podcasts -> ExtendedFloatingActionButton(onClick = { adding = true }) {
-                    Text(stringResource(R.string.library_add_podcast))
+                LibraryTab.Podcasts -> if (podcastDetail == null) {
+                    ExtendedFloatingActionButton(onClick = { adding = true }) {
+                        Text(stringResource(R.string.library_add_podcast))
+                    }
                 }
 
                 LibraryTab.Recent -> ExtendedFloatingActionButton(onClick = { picker.launch(PICKABLE_TYPES) }) {
@@ -137,21 +146,25 @@ fun LibraryScreen(
             }
         },
     ) { scaffoldPadding ->
-        Column(Modifier.fillMaxSize().padding(scaffoldPadding)) {
+        Column(Modifier.fillMaxSize().padding(scaffoldPadding).consumeWindowInsets(scaffoldPadding)) {
             PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                 for (t in LibraryTab.entries) {
                     Tab(selected = tab == t, onClick = { onTabChange(t) }, text = { Text(stringResource(t.label)) })
                 }
             }
             when (tab) {
-                LibraryTab.Podcasts -> PodcastList(
-                    library,
-                    refreshingPodcasts,
-                    onRefreshPodcasts,
-                    PaddingValues(),
-                    onOpenPodcast,
-                    onLibraryFilters,
-                )
+                LibraryTab.Podcasts -> if (podcastDetail != null) {
+                    podcastDetail()
+                } else {
+                    PodcastList(
+                        library,
+                        refreshingPodcasts,
+                        onRefreshPodcasts,
+                        PaddingValues(),
+                        onOpenPodcast,
+                        onLibraryFilters,
+                    )
+                }
 
                 LibraryTab.UpNext -> UpNext(
                     UpNextActions(onOpenEpisode, onDequeue, onMoveInQueue, onPlayNext, onPlayLast),

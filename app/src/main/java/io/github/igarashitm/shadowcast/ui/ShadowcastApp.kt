@@ -35,7 +35,7 @@ private val BottomBars: WindowInsets
     @Composable get() = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
 
 /**
- * Screens: the library (podcasts, Up Next, recent episodes), a podcast's page, the full player, and
+ * Screens: the library (podcasts, Up Next, recent episodes; a podcast's page shows in its tab), the full player, and
  * settings or the debug log on top of any of them. A mini player below the other screens shows the
  * episode playing, or the one play would resume, whenever something can play.
  */
@@ -90,6 +90,65 @@ fun ShadowcastApp(
 
     val miniPick = miniPlayer.takeIf { !fullPlayer && !showDebug && !showSettings }
     val showMiniPlayer = miniPick != null
+    val podcastDetail: (@Composable () -> Unit)? = podcastId?.let {
+        {
+            val detail by remember(podcastId) { podcastsVm.detail(podcastId) }
+                .collectAsStateWithLifecycle(
+                    PodcastDetail(null, emptyList(), refreshing = false, message = null),
+                )
+            val episodePage = openEpisodePage?.let { id -> detail.episodes.firstOrNull { it.id == id } }
+            if (episodePage != null) {
+                val chaptersUrl = episodePage.chaptersUrl
+                val chapters by remember(chaptersUrl) {
+                    chaptersUrl?.let { podcastsVm.chapters(it) } ?: flowOf(null)
+                }.collectAsStateWithLifecycle(null)
+                BackHandler { podcastsVm.closeEpisodePage() }
+                EpisodeScreen(
+                    episode = episodePage,
+                    podcastTitle = detail.podcast?.title.orEmpty(),
+                    chapters = chapters,
+                    onBack = podcastsVm::closeEpisodePage,
+                    onPlay = { vm.openEpisode(episodePage) },
+                    onPlayFrom = { ms -> vm.playEpisodeFrom(episodePage, ms) },
+                    onDownload = { startDownload(episodePage) },
+                    onCancelDownload = { podcastsVm.cancelDownload(episodePage) },
+                    onSetQueued = { queued ->
+                        if (queued) podcastsVm.enqueue(episodePage) else podcastsVm.dequeue(episodePage)
+                    },
+                )
+            } else {
+                BackHandler { podcastsVm.closePodcast() }
+                PodcastScreen(
+                    detail = detail,
+                    onBack = podcastsVm::closePodcast,
+                    onRefresh = { podcastsVm.refresh(podcastId) },
+                    onUnsubscribe = { podcastsVm.unsubscribe(podcastId) },
+                    onOpenEpisode = vm::openEpisode,
+                    onShowEpisode = podcastsVm::openEpisodePage,
+                    onSetPlayed = podcastsVm::setPlayed,
+                    onDownload = startDownload,
+                    onCancelDownload = podcastsVm::cancelDownload,
+                    onDeleteDownload = podcastsVm::deleteDownload,
+                    onSetQueued = { episode, queued ->
+                        if (queued) podcastsVm.enqueue(episode) else podcastsVm.dequeue(episode)
+                    },
+                    onMarkAllPlayed = { podcastsVm.markOlderPlayed(podcastId, keep = 0) },
+                    onSetAutoDownload = { on, keep -> podcastsVm.setAutoDownload(podcastId, on, keep) },
+                    onSetQueueMode = { mode -> podcastsVm.setQueueMode(podcastId, mode) },
+                    onSetLanguage = { language -> podcastsVm.setLanguage(podcastId, language) },
+                    onPlayNext = { episode -> podcastsVm.playNext(episode, state.episode?.id) },
+                    onMarkOlderPlayed = { podcastsVm.markOlderPlayed(podcastId) },
+                    onDismissMarkOlderPlayed = { podcastsVm.dismissMarkOlderPlayed(podcastId) },
+                    onDismissMessage = { podcastsVm.dismissMessage(podcastId) },
+                    retranscription = Retranscription(
+                        status = retranscriptionStatus,
+                        onStart = podcastsVm::retranscribe,
+                        onCancel = podcastsVm::cancelRetranscription,
+                    ),
+                )
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).then(if (showMiniPlayer) Modifier.consumeWindowInsets(BottomBars) else Modifier)) {
             when {
@@ -208,74 +267,19 @@ fun ShadowcastApp(
                         vm = vm,
                         onShowQueue = {
                             vm.minimizePlayer()
-                            podcastsVm.closePodcast()
                             libraryTab = LibraryTab.UpNext
                         },
                         onShowDebug = { showDebug = true },
                     )
                 }
 
-                podcastId != null -> {
-                    val detail by remember(podcastId) { podcastsVm.detail(podcastId) }
-                        .collectAsStateWithLifecycle(
-                            PodcastDetail(null, emptyList(), refreshing = false, message = null),
-                        )
-                    val episodePage = openEpisodePage?.let { id -> detail.episodes.firstOrNull { it.id == id } }
-                    if (episodePage != null) {
-                        val chaptersUrl = episodePage.chaptersUrl
-                        val chapters by remember(chaptersUrl) {
-                            chaptersUrl?.let { podcastsVm.chapters(it) } ?: flowOf(null)
-                        }.collectAsStateWithLifecycle(null)
-                        BackHandler { podcastsVm.closeEpisodePage() }
-                        EpisodeScreen(
-                            episode = episodePage,
-                            podcastTitle = detail.podcast?.title.orEmpty(),
-                            chapters = chapters,
-                            onBack = podcastsVm::closeEpisodePage,
-                            onPlay = { vm.openEpisode(episodePage) },
-                            onPlayFrom = { ms -> vm.playEpisodeFrom(episodePage, ms) },
-                            onDownload = { startDownload(episodePage) },
-                            onCancelDownload = { podcastsVm.cancelDownload(episodePage) },
-                            onSetQueued = { queued ->
-                                if (queued) podcastsVm.enqueue(episodePage) else podcastsVm.dequeue(episodePage)
-                            },
-                        )
-                        return@Box
-                    }
-                    BackHandler { podcastsVm.closePodcast() }
-                    PodcastScreen(
-                        detail = detail,
-                        onBack = podcastsVm::closePodcast,
-                        onRefresh = { podcastsVm.refresh(podcastId) },
-                        onUnsubscribe = { podcastsVm.unsubscribe(podcastId) },
-                        onOpenEpisode = vm::openEpisode,
-                        onShowEpisode = podcastsVm::openEpisodePage,
-                        onSetPlayed = podcastsVm::setPlayed,
-                        onDownload = startDownload,
-                        onCancelDownload = podcastsVm::cancelDownload,
-                        onDeleteDownload = podcastsVm::deleteDownload,
-                        onSetQueued = { episode, queued ->
-                            if (queued) podcastsVm.enqueue(episode) else podcastsVm.dequeue(episode)
-                        },
-                        onMarkAllPlayed = { podcastsVm.markOlderPlayed(podcastId, keep = 0) },
-                        onSetAutoDownload = { on, keep -> podcastsVm.setAutoDownload(podcastId, on, keep) },
-                        onSetQueueMode = { mode -> podcastsVm.setQueueMode(podcastId, mode) },
-                        onSetLanguage = { language -> podcastsVm.setLanguage(podcastId, language) },
-                        onPlayNext = { episode -> podcastsVm.playNext(episode, state.episode?.id) },
-                        onMarkOlderPlayed = { podcastsVm.markOlderPlayed(podcastId) },
-                        onDismissMarkOlderPlayed = { podcastsVm.dismissMarkOlderPlayed(podcastId) },
-                        onDismissMessage = { podcastsVm.dismissMessage(podcastId) },
-                        retranscription = Retranscription(
-                            status = retranscriptionStatus,
-                            onStart = podcastsVm::retranscribe,
-                            onCancel = podcastsVm::cancelRetranscription,
-                        ),
-                    )
-                }
-
                 else -> LibraryScreen(
                     tab = libraryTab,
-                    onTabChange = { libraryTab = it },
+                    onTabChange = { tab ->
+                        if (tab == libraryTab && tab == LibraryTab.Podcasts) podcastsVm.closePodcast()
+                        libraryTab = tab
+                    },
+                    podcastDetail = podcastDetail,
                     episodes = library,
                     queue = queue,
                     transcribingAhead = transcribingAhead,
