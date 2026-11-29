@@ -68,4 +68,41 @@ class TranscriptCorrectorTest {
         val heard = recognized("completely different speech about cooking pasta at home tonight")
         assertEquals(heard to emptyList<TranscriptCorrector.Change>(), TranscriptCorrector.correct(heard, publisher))
     }
+
+    @Test
+    fun datesAcronymsAndInflectionsFromTheDeviceStayAsRecognized() {
+        val reference = listOf(
+            TranscriptParagraph(
+                "Jerod Santo",
+                "We met on November at the AI conference and wanted to talk, and we started early " +
+                    "because everybody's " +
+                    "something's coming up with Stacoviak and friends here today.",
+            ),
+        )
+        val heard = recognized(
+            "We met on November9th, at the AIE conference and want to talk, and we start early because everybody " +
+                "something coming up with Stackoviac and friends here today.",
+        )
+        val (fixed, changes) = TranscriptCorrector.correct(heard, reference)
+
+        assertEquals(listOf("Stackoviac" to "Stacoviak"), changes.map { it.from to it.to })
+        assertTrue(text(fixed).contains("November9th, at the AIE conference and want to talk, and we start early"))
+        assertTrue(text(fixed).contains("because everybody something coming"))
+    }
+
+    @Test
+    fun protectedWordsAndStems() {
+        assertTrue(TranscriptCorrector.protected("9th"))
+        assertTrue(TranscriptCorrector.protected("AIE"))
+        assertTrue(TranscriptCorrector.protected("GitHub's").not())
+        assertTrue(TranscriptCorrector.protected("I").not())
+        assertEquals("want", TranscriptCorrector.stem("wanted"))
+        assertEquals("try", TranscriptCorrector.stem("tried"))
+        assertEquals("start", TranscriptCorrector.stem("starting"))
+        assertEquals("everybody", TranscriptCorrector.stem("everybody's"))
+        assertEquals("bus", TranscriptCorrector.stem("bus"))
+        assertTrue(TranscriptCorrector.inflectionOnly("something", "somethings"))
+        assertTrue(TranscriptCorrector.inflectionOnly("tried", "try"))
+        assertTrue(TranscriptCorrector.inflectionOnly("jared", "jerod").not())
+    }
 }
