@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.asr.AsrModels
+import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
 import io.github.igarashitm.shadowcast.speaker.SpeakerModels
 
 /** One downloadable model's credit: what it is, who made it, its licence and where it comes from. */
@@ -41,6 +42,23 @@ val MODEL_CREDITS = listOf(
             "(k2-fsa, Apache-2.0).",
         licence = "CC BY 4.0 · creativecommons.org/licenses/by/4.0",
         source = "huggingface.co/" + AsrModels.PARAKEET_SMALL.repo,
+    ),
+    ModelCredit(
+        title = "Wiktionary (English and Japanese dictionaries)",
+        use = "Offline dictionary entries in lookups (downloaded)",
+        credit = "Definitions and examples from the English and Japanese Wiktionary, by their contributors; " +
+            "extracted with wiktextract (kaikki.org), converted to SQLite and reduced (definitions, short " +
+            "examples, inflected forms).",
+        licence = "CC BY-SA 4.0 and GFDL · creativecommons.org/licenses/by-sa/4.0",
+        source = "github.com/igarashitm/dictpack (releases)",
+    ),
+    ModelCredit(
+        title = "JMdict (Japanese → English dictionary)",
+        use = "Japanese lookups answered in English (downloaded)",
+        credit = DictionaryPacks.JMDICT_ATTRIBUTION + " Converted to SQLite and reduced (spellings, readings, " +
+            "parts of speech, English glosses).",
+        licence = "CC BY-SA 4.0 · www.edrdg.org/edrdg/licence.html",
+        source = "github.com/igarashitm/dictpack (releases)",
     ),
     ModelCredit(
         title = "Kuromoji with mecab-ipadic",

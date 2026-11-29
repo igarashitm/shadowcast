@@ -14,6 +14,7 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.settings.Settings
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import io.github.igarashitm.shadowcast.speaker.ModelState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -62,6 +63,30 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     fun downloadParakeetModel(model: AsrModel) = parakeet.download(model)
 
     fun deleteParakeetModel(model: AsrModel) = parakeet.delete(model)
+
+    private val dictionaries = app.container.dictionaries
+
+    /** Each dictionary pack's state, by id (#50). */
+    val dictionaryStates: StateFlow<Map<String, ModelState>> = dictionaries.states
+
+    fun downloadDictionary(id: String) {
+        app.container.appScope.launch { dictionaries.download(id) }
+    }
+
+    fun deleteDictionary(id: String) = dictionaries.delete(id)
+
+    /** Installs a dictionary pack from a file the user picked, for testing before packs are published. */
+    fun loadDictionary(uri: Uri) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { app.contentResolver.openInputStream(uri)?.use { dictionaries.load(it) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w("Dictionary", "Couldn't load a dictionary pack from the file", e)
+            }
+        }
+    }
 
     val defaultSpeakerModel: StateFlow<ModelState> = speakerModels.default
     val customSpeakerModel: StateFlow<ModelState> = speakerModels.custom

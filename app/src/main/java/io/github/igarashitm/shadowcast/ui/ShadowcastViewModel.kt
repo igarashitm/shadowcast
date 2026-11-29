@@ -244,6 +244,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val lookups = LookupEngine(
         Explainer(GeminiNano(), modelGate, enabled = { settings.current.useGeminiNano }),
         app.container.translator,
+        dictionary = app.container.dictionaries,
     )
 
     private val translator = app.container.translator

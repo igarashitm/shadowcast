@@ -64,14 +64,25 @@ class LookupEngine(
     private val explainer: Explainer,
     private val translator: Translator,
     private val log: Logger = Logger.debugLog("Lookup"),
+    private val dictionary: DictionarySource = DictionarySource { null },
 ) {
+    /**
+     * Answers [request]. A dictionary entry (#50) comes first, at once, and stays on the card:
+     * under Gemini Nano's explanation in context when there is one, and in place of "unavailable"
+     * when there isn't.
+     */
     fun lookUp(request: LookupRequest, answerDirectly: Boolean = false): Flow<LookupUpdate> = flow {
+        val entry = dictionaryLines(request)
+        if (entry != null) emit(LookupUpdate.Answer(entry, done = false))
         val explained = Explainer.LANGUAGE
         val direct = answerDirectly && request.answer != explained
         val translate = request.answer != explained && !direct
         if (translate) {
             for (from in listOf(explained, request.source).distinct()) {
-                if (from != request.answer && !prepare(from, request.answer)) return@flow
+                if (from != request.answer && !prepare(from, request.answer)) {
+                    if (entry != null) emit(LookupUpdate.Answer(entry, done = true))
+                    return@flow
+                }
             }
         }
         val explanationLanguage = if (direct) request.answer else explained
@@ -85,7 +96,7 @@ class LookupEngine(
                     explanation = it.text
                     emit(
                         LookupUpdate.Answer(
-                            noted(request, lines(explanation, explanationLanguage, request.source)),
+                            noted(request, lines(explanation, explanationLanguage, request.source)) + entry.orEmpty(),
                             done = false,
                         ),
                     )
@@ -93,7 +104,7 @@ class LookupEngine(
 
                 is ExplainUpdate.Unavailable -> {
                     explanation = ""
-                    emit(withoutModel(request, it.reason, direct))
+                    emit(withEntry(withoutModel(request, it.reason, direct), entry))
                 }
             }
         }
@@ -103,7 +114,63 @@ class LookupEngine(
         } else {
             lines(explanation, explanationLanguage, request.source)
         }
-        emit(LookupUpdate.Answer(noted(request, answer), done = true))
+        emit(LookupUpdate.Answer(noted(request, answer) + entry.orEmpty(), done = true))
+    }
+
+    /** [update] with the dictionary [entry] first; an entry turns "unavailable" into an answer. */
+    private fun withEntry(update: LookupUpdate, entry: List<AnswerLine>?): LookupUpdate = when {
+        entry == null -> update
+        update is LookupUpdate.Answer -> update.copy(lines = entry + update.lines)
+        else -> LookupUpdate.Answer(entry, done = true)
+    }
+
+    /**
+     * The dictionary entry as card lines in the lookup language: definitions translated when the
+     * pack is in the expression's language and the lookup language differs; headword and examples
+     * stay as written. Null without an entry.
+     */
+    private suspend fun FlowCollector<LookupUpdate>.dictionaryLines(request: LookupRequest): List<AnswerLine>? {
+        val result = try {
+            dictionary.find(request)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.w("Dictionary lookup failed", e)
+            null
+        } ?: return null
+        log.i("Dictionary: \"${result.hit.matched}\" → ${result.hit.entries.size} entries")
+        val translate = result.glosses != request.answer &&
+            translator.isReady(result.glosses.code, request.answer.code).let { ready ->
+                ready ||
+                    prepareQuietly(result.glosses, request.answer)
+            }
+        return DictionaryAnswer.lines(result, request.source) { gloss ->
+            if (result.glosses == request.answer ||
+                !translate
+            ) {
+                gloss
+            } else {
+                translate(gloss, result.glosses, request.answer)
+            }
+        }.map { line ->
+            if (translate &&
+                line.language == result.glosses
+            ) {
+                line.copy(language = request.answer)
+            } else {
+                line
+            }
+        }
+    }
+
+    private suspend fun prepareQuietly(source: LookupLanguage, target: LookupLanguage): Boolean = try {
+        translator.download(source.code, target.code)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log.w("Translation models ${source.code} → ${target.code} failed to download; showing the entry as written", e)
+        false
     }
 
     /**

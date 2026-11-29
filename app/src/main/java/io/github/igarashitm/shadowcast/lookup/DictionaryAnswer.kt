@@ -1,0 +1,43 @@
+package io.github.igarashitm.shadowcast.lookup
+
+import io.github.igarashitm.shadowcast.dictionary.DictionaryHit
+
+/** Where lookups find dictionary entries (#50): the installed packs on a device, a fake in tests. */
+fun interface DictionarySource {
+    /** The entry for [request] from the pack its languages route to, or null when none has it. */
+    suspend fun find(request: LookupRequest): DictionaryResult?
+}
+
+/** A dictionary entry found for a lookup: its definitions are in [glosses]; [attribution] names the source. */
+data class DictionaryResult(val hit: DictionaryHit, val glosses: LookupLanguage, val attribution: String)
+
+/** A dictionary entry as lines of a lookup card. */
+object DictionaryAnswer {
+    /** Senses shown per entry, and entries per lookup; the rest are rarely what a learner needs. */
+    const val MAX_SENSES = 5
+    const val MAX_ENTRIES = 2
+
+    /**
+     * The headword (with reading and part of speech), numbered definitions passed through
+     * [gloss] (a translation, when the pack's language isn't the lookup language), examples in
+     * the expression's language [source], and the pack's attribution, as its licence asks.
+     */
+    suspend fun lines(
+        result: DictionaryResult,
+        source: LookupLanguage,
+        gloss: suspend (String) -> String,
+    ): List<AnswerLine> {
+        val out = mutableListOf<AnswerLine>()
+        for (entry in result.hit.entries.take(MAX_ENTRIES)) {
+            val head = entry.headword + (entry.reading?.let { "（$it）" } ?: "")
+            out += AnswerLine(null, head + (entry.partOfSpeech?.let { " · $it" } ?: ""), source)
+            for ((i, sense) in entry.senses.take(MAX_SENSES).withIndex()) {
+                val tags = sense.tags.takeIf { it.isNotEmpty() }?.joinToString(", ", "(", ") ").orEmpty()
+                out += AnswerLine("${i + 1}", tags + gloss(sense.gloss), result.glosses)
+                for (example in sense.examples) out += AnswerLine(null, "“$example”", source)
+            }
+        }
+        out += AnswerLine(null, result.attribution, null)
+        return out
+    }
+}

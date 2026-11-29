@@ -37,6 +37,7 @@ import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.asr.Engine
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
+import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
 import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.settings.Settings
@@ -53,6 +54,7 @@ fun SettingsScreen(
     onExportOpml: (Uri) -> Unit,
     speakerModels: SpeakerModelsState,
     parakeetModels: ParakeetModelsState,
+    dictionaries: DictionariesState,
     retranscription: EngineRetranscription,
     onBack: () -> Unit,
 ) {
@@ -63,6 +65,9 @@ fun SettingsScreen(
         return
     }
     var confirmEngine by remember { mutableStateOf<Pair<String?, Int>?>(null) }
+    val dictionaryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(dictionaries.onLoad)
+    }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(speakerModels.onImport)
     }
@@ -171,6 +176,40 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
+            HorizontalDivider()
+            SectionTitle("Dictionaries")
+            Text(
+                "Offline dictionaries answer lookups at once, with or without Gemini Nano. Each is downloaded " +
+                    "once; lookups stay on your device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            for (pack in DictionaryPacks.ALL) {
+                val state = dictionaries.states[pack.id] ?: ModelState.Missing
+                ModelRow(
+                    title = pack.name,
+                    detail = if (pack.url !=
+                        null
+                    ) {
+                        "${pack.bytes / 1_000_000} MB download"
+                    } else {
+                        "Not published yet; load a pack file"
+                    },
+                    selected = state is ModelState.Ready,
+                    state = state,
+                    onSelect = {},
+                    action = if (state is ModelState.Ready) {
+                        "Delete" to { dictionaries.onDelete(pack.id) }
+                    } else {
+                        "Download" to { dictionaries.onDownload(pack.id) }
+                    },
+                )
+            }
+            TextButton(
+                onClick = { dictionaryPicker.launch(arrayOf("*/*")) },
+                modifier = Modifier.padding(horizontal = 8.dp),
+            ) { Text("Load dictionary pack from file…") }
             HorizontalDivider()
             SectionTitle("Speaker labels")
             SwitchRow(
@@ -340,6 +379,14 @@ class EngineRetranscription(
 )
 
 private fun engineName(engine: String?): String = engine ?: "an earlier version (engine not recorded)"
+
+/** Dictionary pack states and actions, from `SettingsViewModel` (#50). */
+class DictionariesState(
+    val states: Map<String, ModelState>,
+    val onDownload: (String) -> Unit,
+    val onDelete: (String) -> Unit,
+    val onLoad: (Uri) -> Unit,
+)
 
 /** Parakeet model status, this device's recommendation and actions, from `SettingsViewModel`. */
 class ParakeetModelsState(

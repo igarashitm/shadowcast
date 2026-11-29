@@ -1,0 +1,85 @@
+package io.github.igarashitm.shadowcast.dictionary
+
+import io.github.igarashitm.shadowcast.language.Languages
+import io.github.igarashitm.shadowcast.language.WordForm
+
+/** What a lookup found in a pack: the entries for [headwordKey], and the text that led there. */
+data class DictionaryHit(val headwordKey: String, val matched: String, val entries: List<DictionaryEntry>)
+
+/**
+ * Finds a selection in a dictionary pack (#50). Multi-word expressions come first, since a learner
+ * selecting "got the hang of it" wants the idiom, not "got": every run of the selection's words is
+ * tried, longest first, as written and with its first word reduced to a dictionary form
+ * ([Lemmatizer]), and each candidate also through the pack's forms ("got the hang of" → "get the
+ * hang of"). Japanese is tried as selected and in Kuromoji's dictionary form (食べました → 食べる).
+ */
+object DictionaryLookup {
+    /** Words of a selection tried together at most; idioms are rarely longer. */
+    const val MAX_WORDS = 6
+
+    fun find(
+        pack: DictionaryPack,
+        expression: String,
+        language: String,
+        forms: List<WordForm> = emptyList(),
+    ): DictionaryHit? {
+        for (candidate in candidates(expression, language, forms)) {
+            val key = DictionaryPack.key(candidate)
+            if (key.isEmpty()) continue
+            pack.entries(key).takeIf { it.isNotEmpty() }?.let { return DictionaryHit(key, candidate, it) }
+            for (lemma in pack.lemmas(key)) {
+                pack.entries(lemma).takeIf { it.isNotEmpty() }?.let { return DictionaryHit(lemma, candidate, it) }
+            }
+        }
+        return null
+    }
+
+    /** What to look up, most specific first. */
+    fun candidates(expression: String, language: String, forms: List<WordForm> = emptyList()): List<String> {
+        val out = linkedSetOf<String>()
+        if (language == Languages.JAPANESE) {
+            out += expression.trim { !it.isLetterOrDigit() }
+            if (forms.isNotEmpty()) {
+                out += forms.dropLast(1).joinToString("") { it.surface } + (forms.last().base ?: forms.last().surface)
+                forms.first().base?.let { out += it }
+                for (form in forms) form.base?.let { out += it }
+            }
+            return out.filter { it.isNotBlank() }
+        }
+        val words = expression.split(Regex("\\s+")).map { w ->
+            w.trim { !it.isLetterOrDigit() && it != '\'' && it != '-' }
+        }
+            .filter { it.isNotEmpty() }.take(MAX_WORDS)
+        for (length in words.size downTo 1) {
+            for (start in 0..words.size - length) {
+                val run = words.subList(start, start + length)
+                out += run.joinToString(" ")
+                for (lemma in Lemmatizer.english(run.first()).drop(1)) {
+                    out +=
+                        (listOf(lemma) + run.drop(1)).joinToString(" ")
+                }
+            }
+        }
+        return out.toList()
+    }
+}
+
+/**
+ * Which pack answers a lookup (#50), keeping answers in the lookup language the user chose (an
+ * owner rule: never back into the transcript's language): a dictionary of the expression's own
+ * language when the lookup language is the same; else a bilingual pack into the lookup language
+ * (JMdict for Japanese → English); else the expression's own-language dictionary, with its
+ * definitions translated into the lookup language.
+ */
+object DictionaryRouting {
+    data class Route(val packId: String, val translateGlosses: Boolean)
+
+    fun id(source: String, target: String) = "$source-$target"
+
+    fun route(source: String, answer: String, installed: Set<String>): Route? = when {
+        source == answer -> Route(id(source, source), false).takeIf { it.packId in installed }
+        id(source, answer) in installed -> Route(id(source, answer), false)
+        id(source, source) in installed -> Route(id(source, source), true)
+        else -> null
+    }
+}

@@ -2,6 +2,9 @@ package io.github.igarashitm.shadowcast.lookup
 
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.debug.RecordingLogger
+import io.github.igarashitm.shadowcast.dictionary.DictionaryEntry
+import io.github.igarashitm.shadowcast.dictionary.DictionaryHit
+import io.github.igarashitm.shadowcast.dictionary.Sense
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -212,5 +215,86 @@ class LookupEngineTest {
         assertNull(last.lines.first().language)
         val english = lookUp(engine(), LookupLanguage.ENGLISH).last() as LookupUpdate.Answer
         assertTrue(english.lines.none { it.text.startsWith("Gemini Nano isn't validated") })
+    }
+
+    private fun entry(glosses: LookupLanguage, gloss: String = "To begin to understand.") = DictionaryResult(
+        DictionaryHit(
+            "get the hang of",
+            "get the hang of",
+            listOf(
+                DictionaryEntry(
+                    "get the hang of",
+                    null,
+                    "verb",
+                    listOf(Sense(gloss, listOf("You'll get the hang of it."), listOf("idiomatic"))),
+                ),
+            ),
+        ),
+        glosses,
+        "From Wiktionary, by its contributors, CC BY-SA 4.0 and GFDL.",
+    )
+
+    private fun dictionaryEngine(
+        model: FakeModel,
+        translator: Translator = FakeTranslator(),
+        result: DictionaryResult?,
+    ) = LookupEngine(Explainer(model, ModelGate(), log, clock = { 0L }), translator, log) { result }
+
+    @Test
+    fun withoutGeminiNanoTheDictionaryAnswersInsteadOfUnavailable() = runTest {
+        val engine =
+            dictionaryEngine(FakeModel(LanguageModel.Availability.UNAVAILABLE), result = entry(LookupLanguage.ENGLISH))
+        val updates = engine.lookUp(request(LookupLanguage.ENGLISH)).toList()
+        assertTrue(updates.none { it is LookupUpdate.Unavailable })
+        val last = updates.last() as LookupUpdate.Answer
+        assertTrue(last.done)
+        assertEquals(
+            listOf(
+                "get the hang of · verb",
+                "1: (idiomatic) To begin to understand.",
+                "“You'll get the hang of it.”",
+                "From Wiktionary, by its contributors, CC BY-SA 4.0 and GFDL.",
+            ),
+            last.shown(),
+        )
+        assertNull(last.lines.last().language)
+    }
+
+    @Test
+    fun withGeminiNanoTheEntryComesFirstThenSitsUnderTheExplanation() = runTest {
+        val updates = dictionaryEngine(
+            FakeModel(),
+            result = entry(LookupLanguage.ENGLISH),
+        ).lookUp(request(LookupLanguage.ENGLISH)).toList()
+        assertEquals("get the hang of · verb", (updates.first() as LookupUpdate.Answer).shown().first())
+        val last = updates.last() as LookupUpdate.Answer
+        assertEquals("Meaning: to learn how to do something.", last.shown().first())
+        assertTrue(last.shown().contains("1: (idiomatic) To begin to understand."))
+    }
+
+    @Test
+    fun definitionsAreTranslatedIntoTheLookupLanguageWhenThePackIsntInIt() = runTest {
+        val translator = FakeTranslator()
+        val request = LookupRequest("行動", "行動を起こす。", null, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH)
+        val engine =
+            dictionaryEngine(
+                FakeModel(LanguageModel.Availability.UNAVAILABLE),
+                translator,
+                entry(LookupLanguage.JAPANESE, "あることを行うこと。"),
+            )
+        val last = engine.lookUp(request).toList().last() as LookupUpdate.Answer
+        val sense = last.lines.first { it.label == "1" }
+        assertEquals("(idiomatic) [en] あることを行うこと。", sense.text)
+        assertEquals(LookupLanguage.ENGLISH, sense.language)
+        assertTrue(last.shown().any { it.startsWith("「[en] 行動」") })
+    }
+
+    @Test
+    fun noEntryKeepsTheOldBehaviour() = runTest {
+        val updates = dictionaryEngine(
+            FakeModel(LanguageModel.Availability.UNAVAILABLE),
+            result = null,
+        ).lookUp(request(LookupLanguage.ENGLISH)).toList()
+        assertTrue(updates.last() is LookupUpdate.Unavailable)
     }
 }

@@ -236,6 +236,8 @@ dependencies {
     testImplementation(libs.kxml2)
     // Real org.json for JVM unit tests (android.jar only has stubs)
     testImplementation(libs.org.json)
+    // Reads the dictionary fixture packs (#50) with the same SQL as Android's SQLite.
+    testImplementation(libs.sqlite.jdbc)
 }
 
 // List each test's outcome in the build output (CI logs are the only place to see them).

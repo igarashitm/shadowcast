@@ -16,6 +16,7 @@ import io.github.igarashitm.shadowcast.data.PodcastRepository
 import io.github.igarashitm.shadowcast.data.RefreshWorker
 import io.github.igarashitm.shadowcast.data.RetranscribeStore
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
+import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
 import io.github.igarashitm.shadowcast.download.ActiveDownloads
 import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
@@ -73,6 +74,7 @@ class AppContainer(app: Application) {
     val translator: Translator by lazy { MlKitTranslator() }
     val asrModels: AsrModelStore by lazy { AsrModelStore(File(app.filesDir, "models/asr"), downloader) }
     val parakeet: ParakeetSetup by lazy { ParakeetSetup(app, asrModels, settings, appScope) }
+    val dictionaries: DictionaryStore by lazy { DictionaryStore(File(app.filesDir, "dictionaries"), downloader) }
     val sync: LibrarySync by lazy { LibrarySync(database, podcasts, downloads, settings) }
 }
 

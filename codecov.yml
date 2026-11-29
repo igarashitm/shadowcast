@@ -24,6 +24,7 @@ component_management:
         - app/src/main/java/io/github/igarashitm/shadowcast/ai/**
         - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/**
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/**
+        - app/src/main/java/io/github/igarashitm/shadowcast/dictionary/**
         - app/src/main/java/io/github/igarashitm/shadowcast/language/**
         - app/src/main/java/io/github/igarashitm/shadowcast/speaker/**
         - "!app/src/main/java/io/github/igarashitm/shadowcast/audio/AudioDecoder.kt"
@@ -71,6 +72,7 @@ component_management:
         - app/src/main/java/io/github/igarashitm/shadowcast/speaker/SpeakerPass.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/SpeakerReportRunner.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/FleursSet.kt
+        - app/src/main/java/io/github/igarashitm/shadowcast/dictionary/DictionaryStore.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/AsrModelStore.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/ParakeetEngine.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/ParakeetSetup.kt

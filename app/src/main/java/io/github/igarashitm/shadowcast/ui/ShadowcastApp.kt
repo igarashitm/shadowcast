@@ -134,6 +134,7 @@ fun ShadowcastApp(
                     val customSpeakerModel by settingsVm.customSpeakerModel.collectAsStateWithLifecycle()
                     val transcriptEngines by settingsVm.transcriptEngines.collectAsStateWithLifecycle()
                     val asrModelStates by settingsVm.asrModels.collectAsStateWithLifecycle()
+                    val dictionaryStates by settingsVm.dictionaryStates.collectAsStateWithLifecycle()
                     SettingsScreen(
                         settings = settings,
                         onChange = settingsVm::update,
@@ -152,6 +153,12 @@ fun ShadowcastApp(
                             onChoose = settingsVm::chooseParakeetModel,
                             onDownload = settingsVm::downloadParakeetModel,
                             onDelete = settingsVm::deleteParakeetModel,
+                        ),
+                        dictionaries = DictionariesState(
+                            states = dictionaryStates,
+                            onDownload = settingsVm::downloadDictionary,
+                            onDelete = settingsVm::deleteDictionary,
+                            onLoad = settingsVm::loadDictionary,
                         ),
                         retranscription = EngineRetranscription(
                             engines = transcriptEngines,

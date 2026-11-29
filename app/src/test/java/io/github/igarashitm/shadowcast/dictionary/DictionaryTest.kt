@@ -1,0 +1,148 @@
+package io.github.igarashitm.shadowcast.dictionary
+
+import io.github.igarashitm.shadowcast.language.JapaneseWords
+import java.io.File
+import java.sql.DriverManager
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DictionaryTest {
+    /** A fixture pack (see src/test/resources/dictionary/README.md) read through JDBC, with the app's queries. */
+    private fun pack(id: String): DictionaryPack {
+        val connection = DriverManager.getConnection(
+            "jdbc:sqlite:" + File("src/test/resources/dictionary/$id.sqlite").absolutePath,
+        )
+        return SqlDictionaryPack { sql, args ->
+            connection.prepareStatement(sql).use { statement ->
+                args.forEachIndexed { i, a -> statement.setString(i + 1, a) }
+                statement.executeQuery().use { rs ->
+                    val columns = (1..rs.metaData.columnCount).map { rs.metaData.getColumnLabel(it) }
+                    buildList { while (rs.next()) add(columns.associateWith { rs.getString(it) }) }
+                }
+            }
+        }
+    }
+
+    private val english by lazy { pack("en-en") }
+    private val japanese by lazy { pack("ja-ja") }
+    private val jmdict by lazy { pack("ja-en") }
+
+    @Test
+    fun packsDescribeThemselves() {
+        val meta = english.meta()
+        assertEquals("en-en", meta["id"])
+        assertEquals("1", meta["schema"])
+        assertTrue(meta.getValue("attribution").contains("CC BY-SA 4.0"))
+        assertTrue(
+            jmdict.meta().getValue("attribution").startsWith("This package uses the JMdict/EDICT dictionary files."),
+        )
+    }
+
+    @Test
+    fun englishWordsAreReducedToTheirDictionaryForm() {
+        assertEquals(listOf("getting", "gett", "get", "gette"), Lemmatizer.english("Getting"))
+        assertTrue(Lemmatizer.english("tried").contains("try"))
+        assertTrue(Lemmatizer.english("boxes").contains("box"))
+        assertTrue(Lemmatizer.english("happier").contains("happy"))
+        assertTrue(Lemmatizer.english("happiest").contains("happy"))
+        assertTrue(Lemmatizer.english("bigger").contains("big"))
+        assertEquals("happy", DictionaryLookup.find(english, "happier", "en")?.headwordKey)
+        assertTrue(Lemmatizer.english("running").contains("run"))
+        assertTrue(Lemmatizer.english("hangs,").contains("hang"))
+        assertEquals(listOf("box"), Lemmatizer.english("box"))
+        assertTrue(Lemmatizer.english("...").isEmpty())
+    }
+
+    @Test
+    fun idiomsComeBeforeTheirWords() {
+        val hit = requireNotNull(DictionaryLookup.find(english, "got the hang of it", "en"))
+        assertEquals("get the hang of", hit.headwordKey)
+        assertEquals("got the hang of", hit.matched)
+        assertTrue(hit.entries.single().senses.first().gloss.startsWith("To begin to understand"))
+        assertEquals("get the hang of", DictionaryLookup.find(english, "Getting the hang of", "en")?.headwordKey)
+        assertEquals("break the ice", DictionaryLookup.find(english, "broke the ice.", "en")?.headwordKey)
+    }
+
+    @Test
+    fun singleWordsAreFoundInflected() {
+        assertEquals("get", DictionaryLookup.find(english, "got", "en")?.headwordKey)
+        assertEquals("run", DictionaryLookup.find(english, "Running", "en")?.headwordKey)
+        assertEquals("try", DictionaryLookup.find(english, "tried", "en")?.headwordKey)
+        assertEquals("box", DictionaryLookup.find(english, "boxes", "en")?.headwordKey)
+        assertEquals("hang", DictionaryLookup.find(english, "the hang", "en")?.headwordKey)
+        assertNull(DictionaryLookup.find(english, "xyzzy", "en"))
+        val get = requireNotNull(DictionaryLookup.find(english, "get", "en"))
+        assertTrue(get.entries.size > 1)
+        assertTrue(get.entries.first().senses.isNotEmpty())
+    }
+
+    @Test
+    fun japaneseIsFoundInItsDictionaryForm() {
+        val forms = JapaneseWords.words("食べました").flatMap { it.forms }
+        val hit = requireNotNull(DictionaryLookup.find(japanese, "食べました", "ja", forms))
+        assertEquals("たべる", hit.headwordKey)
+        assertTrue(hit.entries.first().senses.first().gloss.contains("口から"))
+        assertEquals("行動", DictionaryLookup.find(japanese, "行動", "ja")?.entries?.first()?.headword)
+        assertEquals("こうどう", DictionaryLookup.find(japanese, "行動", "ja")?.entries?.first()?.reading)
+        val english = requireNotNull(DictionaryLookup.find(jmdict, "たべる", "ja"))
+        assertEquals("食べる", english.entries.single().headword)
+        assertEquals("to eat", english.entries.single().senses.first().gloss)
+        assertEquals("食べる", DictionaryLookup.find(jmdict, "食べました", "ja", forms)?.headwordKey)
+    }
+
+    @Test
+    fun candidatesTryLongerRunsFirst() {
+        val english = DictionaryLookup.candidates("getting the hang", "en")
+        assertEquals(listOf("getting the hang", "gett the hang", "get the hang"), english.take(3))
+        assertTrue(english.indexOf("getting the") < english.indexOf("the hang"))
+        assertTrue(english.indexOf("the hang") < english.indexOf("getting"))
+        assertEquals("hang", english.last())
+        val japanese = DictionaryLookup.candidates("食べました", "ja", JapaneseWords.words("食べました").flatMap { it.forms })
+        assertEquals("食べました", japanese.first())
+        assertTrue(japanese.toString(), "食べる" in japanese)
+        assertEquals(listOf("行動"), DictionaryLookup.candidates("「行動」", "ja"))
+    }
+
+    @Test
+    fun answersStayInTheLookupLanguage() {
+        val all = setOf("en-en", "ja-ja", "ja-en")
+        assertEquals(DictionaryRouting.Route("en-en", false), DictionaryRouting.route("en", "en", all))
+        assertEquals(DictionaryRouting.Route("ja-ja", false), DictionaryRouting.route("ja", "ja", all))
+        assertEquals(DictionaryRouting.Route("ja-en", false), DictionaryRouting.route("ja", "en", all))
+        assertEquals(DictionaryRouting.Route("ja-ja", true), DictionaryRouting.route("ja", "en", setOf("ja-ja")))
+        assertEquals(DictionaryRouting.Route("en-en", true), DictionaryRouting.route("en", "ja", all))
+        assertNull(DictionaryRouting.route("en", "en", setOf("ja-ja")))
+        assertNull(DictionaryRouting.route("ja", "ja", setOf("ja-en")))
+    }
+
+    @Test
+    fun keysIgnoreCaseWidthAndTypographicMarks() {
+        assertEquals("don't stop", DictionaryPack.key("  Don’t   Stop "))
+        assertEquals("abc", DictionaryPack.key("ＡＢＣ"))
+        assertTrue(DictionaryPack.senses("not json").isEmpty())
+        assertEquals(
+            listOf(Sense("to eat", listOf("I eat."), listOf("informal"))),
+            DictionaryPack.senses("""[{"g":"to eat","x":["I eat."],"t":["informal"]}]"""),
+        )
+    }
+
+    @Test
+    fun theCatalogueCarriesEveryPacksAttribution() {
+        assertEquals(listOf("en-en", "ja-ja", "ja-en"), DictionaryPacks.ALL.map { it.id })
+        assertEquals("ja", DictionaryPacks.of("ja-en")?.sourceLanguage)
+        assertNull(DictionaryPacks.of("xx-yy"))
+        assertTrue(
+            DictionaryPacks.JMDICT_ATTRIBUTION.startsWith(
+                "This package uses the JMdict/EDICT dictionary files. These files are the property of the " +
+                    "Electronic Dictionary Research and Development Group, and are used in conformance with the Group's licence.",
+            ),
+        )
+        assertTrue(DictionaryPacks.ALL.all { it.attribution.isNotBlank() })
+        assertEquals(
+            jmdict.meta().getValue("attribution").substringBefore(" https://"),
+            DictionaryPacks.JMDICT_ATTRIBUTION.substringBefore(" https://"),
+        )
+    }
+}
