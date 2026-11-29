@@ -173,6 +173,10 @@ class DictionaryTest {
         )
         assertEquals(
             "pitch accent: heiban (Kyoto, Osaka)",
+            io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.pronunciation(listOf(accent), pitchAccent = true),
+        )
+        assertNull(
+            "pitch accent is hidden by default",
             io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.pronunciation(listOf(accent)),
         )
         assertNull(io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.pronunciation(emptyList()))

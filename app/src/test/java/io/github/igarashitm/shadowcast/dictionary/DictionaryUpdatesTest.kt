@@ -87,6 +87,15 @@ class DictionaryUpdatesTest {
         }
     }
 
+    @Test
+    fun theAppTrustsOnlyDictpacksKey() {
+        assertFalse(
+            "a manifest signed with another key is rejected",
+            DictionaryManifest.verify(manifestBytes, signature, DictionaryPacks.SIGNING_KEY),
+        )
+        assertTrue(DictionaryPacks.SIGNING_KEY.startsWith("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE"))
+    }
+
     private companion object {
         const val EN_SHA = "56ce607f9c6667fc9bdad0103939fa5c9499f8704b62e0784c8e1a4387a1b645"
         const val JA_SHA = "b0ab69e9ff54b48a035a82dabe1bbb3aed351c444d18da3d232203a375580c8d"

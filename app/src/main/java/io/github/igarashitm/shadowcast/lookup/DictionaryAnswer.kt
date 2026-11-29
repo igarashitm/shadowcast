@@ -20,14 +20,22 @@ object DictionaryAnswer {
      * pitch-accent types with the regions they were recorded for, so a Kyoto or Osaka accent isn't
      * taken for the standard Tokyo one.
      */
-    fun pronunciation(pronunciations: List<Pronunciation>): String? {
-        if (pronunciations.isEmpty()) return null
-        return pronunciations.joinToString(" · ") { p ->
+    fun pronunciation(pronunciations: List<Pronunciation>, pitchAccent: Boolean = SHOW_PITCH_ACCENT): String? {
+        val shown = pronunciations.filter { it.ipa != null || pitchAccent }
+        if (shown.isEmpty()) return null
+        return shown.joinToString(" · ") { p ->
             val tags = p.tags.map { ACCENT_NAMES[it] ?: it }.distinct().joinToString(", ")
             val what = p.ipa ?: "pitch accent: ${p.accent?.lowercase()}"
             if (tags.isEmpty()) what else "$what ($tags)"
         }
     }
+
+    /**
+     * Whether Japanese pitch-accent types are shown. Off: the current Japanese Wiktionary extract
+     * records them mostly for Kyoto and Osaka, which a learner of standard (Tokyo) Japanese could
+     * take as the norm. The packs keep them, so they can be shown once the owner decides.
+     */
+    const val SHOW_PITCH_ACCENT = false
 
     private val ACCENT_NAMES = mapOf("Received-Pronunciation" to "UK", "General-American" to "US")
 

@@ -41,11 +41,12 @@ object DictionaryPacks {
     const val LATEST_RELEASE_API = "https://api.github.com/repos/igarashitm/dictpack/releases/latest"
 
     /**
-     * dictpack's manifest signing key (ECDSA P-256, X.509 SubjectPublicKeyInfo, DER, Base64).
-     * Empty until the owner creates the key; while empty no update is trusted, and packs come
-     * from the pinned [RELEASE] only.
+     * dictpack's manifest signing key (ECDSA P-256, X.509 SubjectPublicKeyInfo, DER, Base64): the
+     * public half of the key dictpack's release workflow signs with, also published there as
+     * `dictpack-public.pem`. Only manifests signed by it are trusted.
      */
-    const val SIGNING_KEY = ""
+    const val SIGNING_KEY =
+        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEr8IoUC0mqSW7Tfbazd7QKYd0VhI1M5yciUocHNPD6HoZXXWWH+B4o4hVbQQqfEBMQthNx9Kj8dltLNUqToYBgg=="
     private const val BASE = "https://github.com/igarashitm/dictpack/releases/download/$RELEASE"
 
     val ALL = listOf(
