@@ -24,16 +24,17 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -74,7 +76,6 @@ private val OPML_TYPES = arrayOf("*/*")
  * episodes' pages, shows as the Podcasts tab's content, so the tabs stay at hand and switching away
  * and back keeps it open.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     tab: LibraryTab,
@@ -121,15 +122,6 @@ fun LibraryScreen(
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    TextButton(onClick = onShowSettings) { Text(stringResource(R.string.library_settings)) }
-                    TextButton(onClick = onShowDebug) { Text(stringResource(R.string.library_debug)) }
-                },
-            )
-        },
         floatingActionButton = {
             when (tab) {
                 LibraryTab.Podcasts -> if (podcastDetail == null) {
@@ -147,11 +139,7 @@ fun LibraryScreen(
         },
     ) { scaffoldPadding ->
         Column(Modifier.fillMaxSize().padding(scaffoldPadding).consumeWindowInsets(scaffoldPadding)) {
-            PrimaryTabRow(selectedTabIndex = tab.ordinal) {
-                for (t in LibraryTab.entries) {
-                    Tab(selected = tab == t, onClick = { onTabChange(t) }, text = { Text(stringResource(t.label)) })
-                }
-            }
+            LibraryTabs(tab, onTabChange, onShowSettings, onShowDebug)
             when (tab) {
                 LibraryTab.Podcasts -> if (podcastDetail != null) {
                     podcastDetail()
@@ -226,6 +214,50 @@ fun LibraryScreen(
                 TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.common_cancel)) }
             },
         )
+    }
+}
+
+/**
+ * The tabs with Settings and Debug on the same line, where an app bar used to be. The tabs are only
+ * as wide as their labels and scroll when a narrow window can't fit them, so a label (Japanese
+ * ones are wider) is never cut off by the icons.
+ */
+@Composable
+private fun LibraryTabs(
+    tab: LibraryTab,
+    onTabChange: (LibraryTab) -> Unit,
+    onShowSettings: () -> Unit,
+    onShowDebug: () -> Unit,
+) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PrimaryScrollableTabRow(
+                selectedTabIndex = tab.ordinal,
+                modifier = Modifier.weight(1f),
+                edgePadding = 0.dp,
+                minTabWidth = 0.dp,
+                divider = {},
+            ) {
+                for (t in LibraryTab.entries) {
+                    Tab(selected = tab == t, onClick = { onTabChange(t) }) {
+                        Text(
+                            stringResource(t.label),
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                        )
+                    }
+                }
+            }
+            IconButton(onClick = onShowSettings) {
+                Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.library_settings))
+            }
+            IconButton(onClick = onShowDebug) {
+                Icon(painterResource(R.drawable.ic_bug_report), stringResource(R.string.library_debug))
+            }
+        }
+        HorizontalDivider()
     }
 }
 
