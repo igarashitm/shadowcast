@@ -266,13 +266,27 @@ fun ShadowcastApp(
                             else -> vm.minimizePlayer()
                         }
                     }
+                    val episode = state.episode
+                    val chaptersUrl = episode?.chaptersUrl
+                    val chapters by remember(chaptersUrl) {
+                        chaptersUrl?.let { podcastsVm.chapters(it) } ?: flowOf(null)
+                    }.collectAsStateWithLifecycle(null)
                     PlayerScreen(
                         state = state,
                         vm = vm,
-                        onShowQueue = {
-                            vm.minimizePlayer()
-                            libraryTab = LibraryTab.UpNext
-                        },
+                        pages = PlayerPages(
+                            podcastTitle = podcasts.firstOrNull { it.podcast.id == episode?.podcastId }?.podcast?.title,
+                            chapters = chapters,
+                            queue = queue,
+                            transcribingAhead = transcribingAhead,
+                            upNext = UpNextActions(
+                                vm::openEpisode,
+                                podcastsVm::dequeue,
+                                podcastsVm::moveInQueue,
+                                { next -> podcastsVm.playNext(next, episode?.id) },
+                                podcastsVm::playLast,
+                            ),
+                        ),
                         onShowDebug = onShowDebug,
                     )
                 }

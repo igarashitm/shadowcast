@@ -2,7 +2,8 @@
 <resources>
     <!-- Draft Japanese, for owner review (#64). -->
     <string name="player_back_to_library">‹ ライブラリ</string>
-    <string name="player_up_next">次に再生</string>
+    <string name="player_page_details">詳細</string>
+    <string name="player_page_transcript">文字起こし</string>
     <string name="player_translate">翻訳…</string>
     <string name="player_translate_current">翻訳: %1$s…</string>
     <string name="player_language_current">言語: %1$s…</string>

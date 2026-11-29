@@ -48,7 +48,6 @@ fun EpisodeScreen(
     onCancelDownload: () -> Unit,
     onSetQueued: (Boolean) -> Unit,
 ) {
-    val notes = remember(episode.description) { ShowNotes.parse(episode.description) }
     val playable = episode.uri != null
     Scaffold(
         contentWindowInsets = WindowInsets(0),
@@ -62,122 +61,165 @@ fun EpisodeScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        EpisodeDetails(
+            episode = episode,
+            podcastTitle = null,
+            chapters = chapters,
+            onChapter = onPlayFrom.takeIf { playable },
             modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
-            item(key = "header") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Artwork(episode.artworkUrl, 96.dp, Modifier.padding(end = 16.dp))
-                    Column {
-                        Text(episode.title, style = MaterialTheme.typography.titleMedium)
-                        val details = listOfNotNull(
-                            episode.publishedAt?.let(::formatDate),
-                            episode.durationMs.takeIf { it > 0 }?.let(::formatTime),
-                            stringResource(R.string.library_played).takeIf {
-                                episode.progress == EpisodeProgress.Played
-                            },
-                            downloadLabel(episode).takeIf { !playable },
+            actions = {
+                EpisodeActions(episode, onPlay, onDownload, onCancelDownload, onSetQueued)
+            },
+        )
+    }
+}
+
+/**
+ * An episode's details, shared by its page and the player's Details page: title, date, length,
+ * played and download state, then [actions] if any, its chapters and its show notes.
+ * [onChapter] jumps to a chapter; null when the audio isn't on the device yet, which the list says.
+ * [podcastTitle] is shown above the episode's title where no bar names the podcast.
+ */
+@Composable
+fun EpisodeDetails(
+    episode: Episode,
+    podcastTitle: String?,
+    chapters: ChaptersState?,
+    onChapter: ((Long) -> Unit)?,
+    modifier: Modifier = Modifier,
+    actions: (@Composable () -> Unit)? = null,
+) {
+    val notes = remember(episode.description) { ShowNotes.parse(episode.description) }
+    val playable = episode.uri != null
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier,
+    ) {
+        item(key = "header") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Artwork(episode.artworkUrl, 96.dp, Modifier.padding(end = 16.dp))
+                Column {
+                    podcastTitle?.let {
+                        Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(episode.title, style = MaterialTheme.typography.titleMedium)
+                    val details = listOfNotNull(
+                        episode.publishedAt?.let(::formatDate),
+                        episode.durationMs.takeIf { it > 0 }?.let(::formatTime),
+                        stringResource(R.string.library_played).takeIf {
+                            episode.progress == EpisodeProgress.Played
+                        },
+                        downloadLabel(episode).takeIf { !playable },
+                    )
+                    Text(
+                        details.joinToString(stringResource(R.string.common_separator)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        if (actions != null) item(key = "actions") { actions() }
+        when (chapters) {
+            is ChaptersState.Loaded -> if (chapters.chapters.isNotEmpty()) {
+                item(key = "chapters-title") { SectionHeading(stringResource(R.string.library_chapters)) }
+                items(chapters.chapters, key = { "chapter-${it.startMs}-${it.title}" }) { chapter ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = onChapter != null) { onChapter?.invoke(chapter.startMs) }
+                            .padding(vertical = 6.dp),
+                    ) {
+                        Text(
+                            formatTime(chapter.startMs),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(end = 12.dp),
                         )
                         Text(
-                            details.joinToString(stringResource(R.string.common_separator)),
+                            chapter.title ?: stringResource(R.string.library_untitled_chapter),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                if (onChapter == null) {
+                    item(key = "chapters-hint") {
+                        Text(
+                            stringResource(R.string.library_chapters_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             }
-            item(key = "actions") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val downloading = episode.download == DownloadState.Queued ||
-                        episode.download == DownloadState.Downloading
-                    when {
-                        playable -> Button(onClick = onPlay) {
-                            Text(
-                                stringResource(
-                                    if (episode.progress == EpisodeProgress.InProgress) {
-                                        R.string.library_resume
-                                    } else {
-                                        R.string.common_play
-                                    },
-                                ),
-                            )
-                        }
 
-                        downloading -> OutlinedButton(onClick = onCancelDownload) {
-                            Text(stringResource(R.string.library_cancel_download))
-                        }
-
-                        episode.audioUrl != null -> Button(onClick = onDownload) {
-                            Text(stringResource(R.string.common_download))
-                        }
-                    }
-                    val queued = episode.queuePosition != null
-                    if (queued || episode.audioUrl != null) {
-                        OutlinedButton(onClick = { onSetQueued(!queued) }) {
-                            Text(
-                                stringResource(
-                                    if (queued) {
-                                        R.string.library_remove_from_up_next
-                                    } else {
-                                        R.string.library_add_to_up_next
-                                    },
-                                ),
-                            )
-                        }
-                    }
-                }
+            ChaptersState.Loading -> item(key = "chapters-loading") {
+                Text(
+                    stringResource(R.string.library_chapters_loading),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            when (chapters) {
-                is ChaptersState.Loaded -> if (chapters.chapters.isNotEmpty()) {
-                    item(key = "chapters-title") { SectionHeading(stringResource(R.string.library_chapters)) }
-                    items(chapters.chapters, key = { "chapter-${it.startMs}-${it.title}" }) { chapter ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = playable) { onPlayFrom(chapter.startMs) }
-                                .padding(vertical = 6.dp),
-                        ) {
-                            Text(
-                                formatTime(chapter.startMs),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(end = 12.dp),
-                            )
-                            Text(
-                                chapter.title ?: stringResource(R.string.library_untitled_chapter),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                    if (!playable) {
-                        item(key = "chapters-hint") {
-                            Text(
-                                stringResource(R.string.library_chapters_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
 
-                ChaptersState.Loading -> item(key = "chapters-loading") {
-                    Text(
-                        stringResource(R.string.library_chapters_loading),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                ChaptersState.Failed, null -> Unit
+            ChaptersState.Failed, null -> Unit
+        }
+        if (notes.isNotEmpty()) {
+            item(key = "notes-title") {
+                HorizontalDivider()
+                SectionHeading(stringResource(R.string.library_show_notes))
             }
-            if (notes.isNotEmpty()) {
-                item(key = "notes-title") {
-                    HorizontalDivider()
-                    SectionHeading(stringResource(R.string.library_show_notes))
-                }
-                item(key = "notes") { ShowNotesText(notes) }
+            item(key = "notes") { ShowNotesText(notes) }
+        }
+    }
+}
+
+/** The episode page's play or download button and its Up Next toggle. */
+@Composable
+private fun EpisodeActions(
+    episode: Episode,
+    onPlay: () -> Unit,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onSetQueued: (Boolean) -> Unit,
+) {
+    val playable = episode.uri != null
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val downloading = episode.download == DownloadState.Queued ||
+            episode.download == DownloadState.Downloading
+        when {
+            playable -> Button(onClick = onPlay) {
+                Text(
+                    stringResource(
+                        if (episode.progress == EpisodeProgress.InProgress) {
+                            R.string.library_resume
+                        } else {
+                            R.string.common_play
+                        },
+                    ),
+                )
+            }
+
+            downloading -> OutlinedButton(onClick = onCancelDownload) {
+                Text(stringResource(R.string.library_cancel_download))
+            }
+
+            episode.audioUrl != null -> Button(onClick = onDownload) {
+                Text(stringResource(R.string.common_download))
+            }
+        }
+        val queued = episode.queuePosition != null
+        if (queued || episode.audioUrl != null) {
+            OutlinedButton(onClick = { onSetQueued(!queued) }) {
+                Text(
+                    stringResource(
+                        if (queued) {
+                            R.string.library_remove_from_up_next
+                        } else {
+                            R.string.library_add_to_up_next
+                        },
+                    ),
+                )
             }
         }
     }

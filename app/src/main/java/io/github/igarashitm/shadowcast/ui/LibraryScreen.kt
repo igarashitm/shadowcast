@@ -271,7 +271,7 @@ enum class LibraryTab(@param:StringRes val label: Int) {
 }
 
 /** What the Up Next list can do with an episode. */
-private class UpNextActions(
+internal class UpNextActions(
     val open: (Episode) -> Unit,
     val remove: (Episode) -> Unit,
     val move: (Episode, Int) -> Unit,
@@ -284,7 +284,7 @@ private class UpNextActions(
  * while dragging and the new position is saved on release.
  */
 @Composable
-private fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAhead: String?) {
+internal fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAhead: String?) {
     if (queue.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Text(

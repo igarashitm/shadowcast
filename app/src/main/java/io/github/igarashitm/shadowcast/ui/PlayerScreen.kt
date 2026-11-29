@@ -3,6 +3,7 @@ package io.github.igarashitm.shadowcast.ui
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -44,10 +47,12 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -57,6 +62,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +94,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.asr.AsrModels
+import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.language.Languages
@@ -104,15 +111,37 @@ import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.activeWordIndex
 import io.github.igarashitm.shadowcast.transcript.startsSpeakerTurn
 import io.github.igarashitm.shadowcast.transcript.wordAt
+import kotlinx.coroutines.launch
 
 private const val REWIND_MS = 3_000L
 private val SPEEDS = listOf(0.75f, 0.85f, 1.0f)
 private val WORD_FONT_SIZE = 20.sp
 
-/** The full player. [onShowDebug] is null while the debug menu is off, which also hides the live debug panel. */
+/** What the player's Details and Up Next pages show and do, from the library's view model. */
+internal class PlayerPages(
+    val podcastTitle: String?,
+    val chapters: ChaptersState?,
+    val queue: List<Episode>,
+    val transcribingAhead: String?,
+    val upNext: UpNextActions,
+)
+
+/** The player's pages, in pager order. */
+private enum class PlayerPage(@param:StringRes val label: Int) {
+    Details(R.string.player_page_details),
+    Transcript(R.string.player_page_transcript),
+    UpNext(R.string.library_tab_up_next),
+}
+
+/**
+ * The full player: a top bar and the playback controls around three pages, Details, Transcript
+ * and Up Next, which a tab row and horizontal swipes move between. Every opening of the player
+ * starts on the transcript. [onShowDebug] is null while the debug menu is off, which also hides
+ * the live debug panel.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () -> Unit, onShowDebug: (() -> Unit)?) {
+internal fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, pages: PlayerPages, onShowDebug: (() -> Unit)?) {
     val debugMode by DebugLog.enabled.collectAsStateWithLifecycle()
     val debug = debugMode && onShowDebug != null
     val llmStates by vm.llmStates.collectAsStateWithLifecycle()
@@ -189,13 +218,6 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                             onClick = {
                                 menuOpen = false
                                 vm.toggleShadowing()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.player_up_next)) },
-                            onClick = {
-                                menuOpen = false
-                                onShowQueue()
                             },
                         )
                         DropdownMenuItem(
@@ -292,49 +314,86 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
             }
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
-        ) {
-            // Selectable so errors can be long-pressed and copied.
-            val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-                vm.onMicPermissionResult(it)
+        val pagerState = rememberPagerState(initialPage = PlayerPage.Transcript.ordinal) { PlayerPage.entries.size }
+        val scope = rememberCoroutineScope()
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            PrimaryTabRow(selectedTabIndex = pagerState.currentPage) {
+                for (page in PlayerPage.entries) {
+                    Tab(
+                        selected = pagerState.currentPage == page.ordinal,
+                        onClick = { scope.launch { pagerState.animateScrollToPage(page.ordinal) } },
+                    ) {
+                        Text(
+                            stringResource(page.label),
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            modifier = Modifier.padding(vertical = 10.dp),
+                        )
+                    }
+                }
             }
-            SelectionContainer {
-                StatusLine(
-                    state,
-                    onRequestPermission = { micPermission.launch(Manifest.permission.RECORD_AUDIO) },
-                    onRetry = vm::retryTranscription,
-                )
+            HorizontalPager(
+                state = pagerState,
+                // A selection drag and the lookup sheet own horizontal movement while they last.
+                userScrollEnabled = state.selection == null && state.lookup == null,
+                beyondViewportPageCount = 1,
+                key = { PlayerPage.entries[it].name },
+                modifier = Modifier.weight(1f),
+            ) { index ->
+                when (PlayerPage.entries[index]) {
+                    PlayerPage.Details -> state.episode?.let { episode ->
+                        EpisodeDetails(
+                            episode = episode,
+                            podcastTitle = pages.podcastTitle,
+                            chapters = pages.chapters,
+                            onChapter = vm::seek,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+
+                    PlayerPage.Transcript -> Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                        // Selectable so errors can be long-pressed and copied.
+                        val micPermission = rememberLauncherForActivityResult(
+                            ActivityResultContracts.RequestPermission(),
+                        ) { vm.onMicPermissionResult(it) }
+                        SelectionContainer {
+                            StatusLine(
+                                state,
+                                onRequestPermission = { micPermission.launch(Manifest.permission.RECORD_AUDIO) },
+                                onRetry = vm::retryTranscription,
+                            )
+                        }
+                        state.engineNote?.let { note ->
+                            EngineNoteRow(
+                                note,
+                                onUseSmaller = { vm.chooseParakeetModel(AsrModels.PARAKEET_SMALL) },
+                                onDismiss = vm::dismissEngineNote,
+                            )
+                        }
+                        if (debug) DebugPanel()
+                        Transcript(
+                            segments = state.segments,
+                            activeWordIndex = activeIndex,
+                            activeSegment = activeSegment,
+                            loopSegment = state.loopSegment,
+                            selection = state.selection,
+                            autoScroll = state.isPlaying && state.selection == null && !holdHighlight,
+                            onWordTap = vm::onWordTap,
+                            onGapTap = vm::playFrom,
+                            onWordLongPress = vm::startSelection,
+                            onSelectionDrag = vm::dragSelection,
+                            translations = state.translation?.texts.orEmpty(),
+                            onRenameSpeaker = vm::renameSpeaker,
+                            unspaced = Words.unspaced(state.language),
+                            autoSpeakers = state.autoSpeakers,
+                            onRejectSpeaker = vm::rejectSpeakerName,
+                            adsBefore = state.adsBefore,
+                        )
+                    }
+
+                    PlayerPage.UpNext -> UpNext(pages.upNext, pages.queue, pages.transcribingAhead)
+                }
             }
-            state.engineNote?.let { note ->
-                EngineNoteRow(
-                    note,
-                    onUseSmaller = { vm.chooseParakeetModel(AsrModels.PARAKEET_SMALL) },
-                    onDismiss = vm::dismissEngineNote,
-                )
-            }
-            if (debug) DebugPanel()
-            Transcript(
-                segments = state.segments,
-                activeWordIndex = activeIndex,
-                activeSegment = activeSegment,
-                loopSegment = state.loopSegment,
-                selection = state.selection,
-                autoScroll = state.isPlaying && state.selection == null && !holdHighlight,
-                onWordTap = vm::onWordTap,
-                onGapTap = vm::playFrom,
-                onWordLongPress = vm::startSelection,
-                onSelectionDrag = vm::dragSelection,
-                translations = state.translation?.texts.orEmpty(),
-                onRenameSpeaker = vm::renameSpeaker,
-                unspaced = Words.unspaced(state.language),
-                autoSpeakers = state.autoSpeakers,
-                onRejectSpeaker = vm::rejectSpeakerName,
-                adsBefore = state.adsBefore,
-            )
         }
     }
 
