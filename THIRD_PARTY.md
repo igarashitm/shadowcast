@@ -113,6 +113,6 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 
 | What | Licence |
 |---|---|
-| [Test podcast host voice: Piper en_US-ljspeech-high, trained from scratch on LJ Speech](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/high/MODEL_CARD) | LJ Speech: public domain |
-| [Test podcast guest voice: Piper en_US-libritts_r-medium (LibriTTS-R, fine-tuned from Piper en_US-lessac-medium)](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/libritts_r/medium/MODEL_CARD) | LibriTTS-R: CC BY 4.0; the lessac base voice's dataset: Blizzard 2013 Lessac research licence (under review, #54) |
+| [Test podcast host voice: Piper en_US-ljspeech-high, trained from scratch on LJ Speech (LibriVox)](https://huggingface.co/rhasspy/piper-voices/blob/7d1912925c997866f80a3948d2122926c87a6058/en/en_US/ljspeech/high/MODEL_CARD) | Public domain |
+| [Test podcast guest voice: Piper en_US-norman-medium, trained from scratch on LibriVox recordings](https://huggingface.co/rhasspy/piper-voices/blob/7d1912925c997866f80a3948d2122926c87a6058/en/en_US/norman/medium/MODEL_CARD) | Public domain |
 | [Dictionary test fixtures (small extracts of Wiktionary and JMdict)](https://github.com/igarashitm/dictpack) | CC BY-SA 4.0 (attribution in app/src/test/resources/dictionary/README.md) |

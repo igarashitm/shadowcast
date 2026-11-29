@@ -6,7 +6,7 @@
   <body>
     <outline text="Shadow Practice" title="Shadow Practice" type="rss" xmlUrl="https://example.com/shadow.xml" htmlUrl="https://example.com/"/>
     <outline text="Learning">
-      <outline text="All Ears English" type="rss" xmlUrl="http://allearsenglish.libsyn.com/rss"/>
+      <outline text="Everyday Talk English" type="rss" xmlUrl="http://podcasts.example.com/everyday-talk/rss"/>
       <outline text="Tom &amp; Jerry Talk" type="rss" XMLURL="https://example.org/tj.rss"/>
     </outline>
     <outline text="Duplicate of Shadow Practice" type="rss" xmlUrl="https://example.com/shadow.xml"/>

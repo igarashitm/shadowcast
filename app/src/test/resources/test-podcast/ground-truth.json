@@ -1,63 +1,63 @@
 {
   "title": "Shadow Practice \u2014 Shadowcast test episode",
   "sampleRate": 16000,
-  "durationMs": 67550,
+  "durationMs": 69420,
   "sentences": [
     {
       "index": 0,
       "speaker": "host",
       "text": "Welcome back to Shadow Practice, the show where we take everyday English one sentence at a time.",
       "startMs": 6000,
-      "endMs": 11340
+      "endMs": 11430
     },
     {
       "index": 1,
       "speaker": "host",
       "text": "I'm Linda, and today my friend Sam is here to help us wrap our heads around some common idioms.",
-      "startMs": 11840,
-      "endMs": 17960
+      "startMs": 11930,
+      "endMs": 18030
     },
     {
       "index": 2,
       "speaker": "guest",
       "text": "Thanks for having me. I have to admit, I almost called it a day before we even started recording.",
-      "startMs": 18360,
-      "endMs": 23780
+      "startMs": 18430,
+      "endMs": 24240
     },
     {
       "index": 3,
       "speaker": "host",
       "text": "Well, I'm glad you didn't. Let's get the ball rolling with something simple.",
-      "startMs": 24380,
-      "endMs": 28220
+      "startMs": 24840,
+      "endMs": 28710
     },
     {
       "index": 4,
       "speaker": "guest",
       "text": "Sure. When someone says a task is a piece of cake, they mean it's really easy, not that there's dessert involved.",
-      "startMs": 28470,
-      "endMs": 33970
+      "startMs": 28960,
+      "endMs": 35350
     },
     {
       "index": 5,
       "speaker": "host",
       "text": "And if you're feeling under the weather, you're a little sick, but probably not sick enough to stay in bed all day.",
-      "startMs": 34470,
-      "endMs": 40160
+      "startMs": 35850,
+      "endMs": 41680
     },
     {
       "index": 6,
       "speaker": "guest",
       "text": "Here's a longer one to practice your breathing: when you're learning a language, it's easy to bite off more than you can chew, so try to break things down into small pieces, repeat them out loud, and don't beat yourself up when you make mistakes, because everybody does.",
-      "startMs": 43860,
-      "endMs": 57070
+      "startMs": 45380,
+      "endMs": 59090
     },
     {
       "index": 7,
       "speaker": "host",
       "text": "That's great advice. Let's call it a day here, and we'll see you next week.",
-      "startMs": 57470,
-      "endMs": 62550
+      "startMs": 59490,
+      "endMs": 64420
     }
   ],
   "music": [
@@ -68,18 +68,18 @@
     },
     {
       "kind": "bed",
-      "startMs": 28470,
-      "endMs": 40160
+      "startMs": 28960,
+      "endMs": 41680
     },
     {
       "kind": "sting",
-      "startMs": 40860,
-      "endMs": 43860
+      "startMs": 42380,
+      "endMs": 45380
     },
     {
       "kind": "outro",
-      "startMs": 62550,
-      "endMs": 67550
+      "startMs": 64420,
+      "endMs": 69420
     }
   ]
 }

@@ -46,8 +46,8 @@
     {"name": "FLEURS ja test set (ASR benchmark)", "licence": "CC BY 4.0", "url": "https://huggingface.co/datasets/google/fleurs"}
   ],
   "test_data": [
-    {"name": "Test podcast host voice: Piper en_US-ljspeech-high, trained from scratch on LJ Speech", "licence": "LJ Speech: public domain", "url": "https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/high/MODEL_CARD"},
-    {"name": "Test podcast guest voice: Piper en_US-libritts_r-medium (LibriTTS-R, fine-tuned from Piper en_US-lessac-medium)", "licence": "LibriTTS-R: CC BY 4.0; the lessac base voice's dataset: Blizzard 2013 Lessac research licence (under review, #54)", "url": "https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/libritts_r/medium/MODEL_CARD"},
+    {"name": "Test podcast host voice: Piper en_US-ljspeech-high, trained from scratch on LJ Speech (LibriVox)", "licence": "Public domain", "url": "https://huggingface.co/rhasspy/piper-voices/blob/7d1912925c997866f80a3948d2122926c87a6058/en/en_US/ljspeech/high/MODEL_CARD"},
+    {"name": "Test podcast guest voice: Piper en_US-norman-medium, trained from scratch on LibriVox recordings", "licence": "Public domain", "url": "https://huggingface.co/rhasspy/piper-voices/blob/7d1912925c997866f80a3948d2122926c87a6058/en/en_US/norman/medium/MODEL_CARD"},
     {"name": "Dictionary test fixtures (small extracts of Wiktionary and JMdict)", "licence": "CC BY-SA 4.0 (attribution in app/src/test/resources/dictionary/README.md)", "url": "https://github.com/igarashitm/dictpack"}
   ]
 }

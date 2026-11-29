@@ -2,7 +2,7 @@
   "title": "Shadow Practice — Shadowcast test episode",
   "speakers": {
     "host": { "voice": "en_US-ljspeech-high" },
-    "guest": { "voice": "en_US-libritts_r-medium", "speaker_id": 20 }
+    "guest": {"voice": "en_US-norman-medium"}
   },
   "timeline": [
     { "music": "intro", "ms": 6000 },

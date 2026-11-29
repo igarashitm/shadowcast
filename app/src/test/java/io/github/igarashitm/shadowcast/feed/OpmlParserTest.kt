@@ -15,7 +15,7 @@ class OpmlParserTest {
         assertEquals(
             listOf(
                 OpmlFeed("Shadow Practice", "https://example.com/shadow.xml"),
-                OpmlFeed("All Ears English", "https://allearsenglish.libsyn.com/rss"),
+                OpmlFeed("Everyday Talk English", "https://podcasts.example.com/everyday-talk/rss"),
                 OpmlFeed("Tom & Jerry Talk", "https://example.org/tj.rss"),
                 OpmlFeed("Feed in url", "https://example.com/url.rss"),
             ),
