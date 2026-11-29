@@ -145,4 +145,16 @@ class DictionaryTest {
             DictionaryPacks.JMDICT_ATTRIBUTION.substringBefore(" https://"),
         )
     }
+
+    @Test
+    fun packsArePinnedToTheRelease() {
+        for (pack in DictionaryPacks.ALL) {
+            assertEquals(
+                "https://github.com/igarashitm/dictpack/releases/download/${DictionaryPacks.RELEASE}/${pack.id}.sqlite.gz",
+                pack.url,
+            )
+            assertTrue(pack.id, Regex("[0-9a-f]{64}").matches(pack.sha256.orEmpty()))
+            assertTrue(pack.id, pack.bytes > 1_000_000)
+        }
+    }
 }
