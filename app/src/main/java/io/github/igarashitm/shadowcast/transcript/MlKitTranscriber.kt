@@ -67,7 +67,7 @@ class MlKitTranscriber(
             emit(TranscriptionUpdate.Started(durationMs, engine = label(mode, locale)))
 
             val segmenter = PhraseSegmenter(startMs = resume.fromMs)
-            val corrector = NameCorrector(names, CommonWords.load(context)).takeIf { !it.isEmpty }
+            val corrector = NameFixers.create(names, language) { CommonWords.load(context) }
             if (corrector != null) DebugLog.i(TAG, "Watching for ${names.size} names from the episode's metadata")
             val phrases = PhraseTranscriber(
                 recognizer,

@@ -81,10 +81,11 @@ object MlKitLocales {
  */
 object LanguageFeatures {
     /**
-     * Name correction compares English sound keys and an English common-word list (#22, #45);
-     * on other languages it would "fix" words into names. #63 may add a Japanese matcher.
+     * Name correction has a matcher for English (sound keys and a common-word list, #22, #45) and
+     * for Japanese (readings, #63); on other languages the English one would "fix" words into
+     * names, so it's off there.
      */
-    fun nameCorrection(language: String): Boolean = language == Languages.ENGLISH
+    fun nameCorrection(language: String): Boolean = language == Languages.ENGLISH || language == Languages.JAPANESE
 
     /** The Parakeet models are trained on English only (#40). */
     fun parakeet(language: String): Boolean = language == Languages.ENGLISH
@@ -103,7 +104,7 @@ object LanguageFeatures {
         "Parakeet only supports English, so this ${Languages.englishName(language)} episode uses ML Kit."
 
     fun nameCorrectionReason(language: String) =
-        "Name correction is off: it only works for English, not ${Languages.englishName(language)}."
+        "Name correction is off: it only works for English and Japanese, not ${Languages.englishName(language)}."
 
     /**
      * Whether the player notes under the episode that features are off for its language, so their

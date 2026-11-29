@@ -70,8 +70,9 @@ import io.github.igarashitm.shadowcast.transcript.AdSpan
 import io.github.igarashitm.shadowcast.transcript.Alignment
 import io.github.igarashitm.shadowcast.transcript.AlignmentCodec
 import io.github.igarashitm.shadowcast.transcript.AudioFileKey
+import io.github.igarashitm.shadowcast.transcript.JapaneseTranscriptCorrector
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
-import io.github.igarashitm.shadowcast.transcript.NameCorrector
+import io.github.igarashitm.shadowcast.transcript.NameFixers
 import io.github.igarashitm.shadowcast.transcript.PhraseNavigation
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
@@ -829,10 +830,15 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         segments: List<TranscriptSegment>,
     ): List<TranscriptSegment> {
         if (episode.textTranscriptUrl == null || segments.isEmpty()) return segments
-        if (!LanguageFeatures.nameCorrection(languageOf(episode))) return segments
+        val language = languageOf(episode)
+        if (!LanguageFeatures.nameCorrection(language)) return segments
         val paragraphs = store.loadTextTranscript(episode.id) ?: return segments
         val (corrected, changes) = withContext(Dispatchers.Default) {
-            TranscriptCorrector.correct(segments, paragraphs)
+            if (language == Languages.JAPANESE) {
+                JapaneseTranscriptCorrector.correct(segments, paragraphs)
+            } else {
+                TranscriptCorrector.correct(segments, paragraphs)
+            }
         }
         if (changes.isNotEmpty()) {
             DebugLog.i("Transcription", "Corrected ${changes.size} words against the publisher's text")
@@ -1071,7 +1077,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             return emptyList()
         }
         val podcast = episode.podcastId?.let { getApplication<Application>().container.database.podcasts().get(it) }
-        return NameCorrector.namesIn(
+        return NameFixers.namesIn(
             listOfNotNull(
                 podcast?.title,
                 podcast?.author,
@@ -1079,6 +1085,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 FeedText.plain(episode.description),
                 FeedText.plain(podcast?.description),
             ),
+            language,
         )
     }
 

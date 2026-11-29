@@ -461,7 +461,14 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
         }
         if (LanguageFeatures.limited(state.language)) {
             Text(
-                stringResource(R.string.player_language_note, PlayerText.languageName(state.language)),
+                stringResource(
+                    if (LanguageFeatures.nameCorrection(state.language)) {
+                        R.string.player_language_note_parakeet
+                    } else {
+                        R.string.player_language_note
+                    },
+                    PlayerText.languageName(state.language),
+                ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

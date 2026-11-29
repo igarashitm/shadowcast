@@ -78,7 +78,7 @@ class PhraseTranscriber(
     resume: ResumePoint,
     private val log: Logger,
     private val clock: () -> Long = System::currentTimeMillis,
-    corrector: NameCorrector? = null,
+    corrector: NameFixer? = null,
     speakers: SpeakerLabeling? = null,
     private val leadInMs: Long = LEAD_IN_MS,
 ) {

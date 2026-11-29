@@ -43,6 +43,7 @@
     <string name="player_translation_failed">Couldn\'t translate into %1$s: %2$s. Check your connection if the model hasn\'t been downloaded yet, then choose Translate again.</string>
     <!-- Under a non-English episode; the argument is its language, e.g. "Japanese". -->
     <string name="player_language_note">%1$s episode: transcribed with ML Kit, as Parakeet and name correction only support English.</string>
+    <string name="player_language_note_parakeet">%1$s episode: transcribed with ML Kit, as Parakeet only supports English.</string>
     <!-- What made the transcript shown, e.g. "Transcript: ML Kit Basic". -->
     <string name="player_transcript_label">Transcript: %1$s</string>
     <!-- A transcript the podcast published; the argument is its format, e.g. "WebVTT". -->

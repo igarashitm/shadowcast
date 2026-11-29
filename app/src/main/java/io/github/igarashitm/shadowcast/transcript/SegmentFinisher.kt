@@ -14,7 +14,7 @@ import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
  * ([SpeakerTracker], #36). Shared, so ML Kit and Parakeet output get exactly the same treatment.
  */
 class SegmentFinisher(
-    private val corrector: NameCorrector?,
+    private val corrector: NameFixer?,
     private val speakers: SpeakerLabeling?,
     private val log: Logger,
     private val clock: () -> Long = System::currentTimeMillis,

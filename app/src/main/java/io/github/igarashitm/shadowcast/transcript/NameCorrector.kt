@@ -17,7 +17,7 @@ package io.github.igarashitm.shadowcast.transcript
  * needs a near-identical spelling ([MAX_COMMON_SPELLING_RATIO]) to be replaced, and a replacement
  * that would only change a word's number (plural or singular) is never made.
  */
-class NameCorrector(names: Collection<String>, private val common: Set<String> = emptySet()) {
+class NameCorrector(names: Collection<String>, private val common: Set<String> = emptySet()) : NameFixer {
     private class Name(val words: List<String>, val key: String, val plain: String)
 
     private val names: Map<Int, List<Name>> = names
@@ -29,13 +29,12 @@ class NameCorrector(names: Collection<String>, private val common: Set<String> =
         .map { words -> Name(words, phoneticKey(words.joinToString("")), plain(words.joinToString(" "))) }
         .groupBy { it.words.size }
 
-    val isEmpty: Boolean get() = names.isEmpty()
+    override val isEmpty: Boolean get() = names.isEmpty()
 
     /** A correction made in a segment, for the debug log. */
     data class Change(val from: String, val to: String)
 
-    /** [segment] with names corrected, and what was changed. Word times and indices are kept. */
-    fun correct(segment: TranscriptSegment): Pair<TranscriptSegment, List<Change>> {
+    override fun correct(segment: TranscriptSegment): Pair<TranscriptSegment, List<Change>> {
         if (names.isEmpty() || segment.words.isEmpty()) return segment to emptyList()
         val words = segment.words.toMutableList()
         val changes = ArrayList<Change>()

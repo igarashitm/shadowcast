@@ -32,6 +32,7 @@
     </plurals>
     <string name="player_translation_failed">%1$sに翻訳できませんでした: %2$s。モデルをまだダウンロードしていない場合は接続を確認してから、もう一度「翻訳」を選んでください。</string>
     <string name="player_language_note">%1$sのエピソード: Parakeet と名前の補正は英語のみ対応のため、ML Kit で文字起こししています。</string>
+    <string name="player_language_note_parakeet">%1$sのエピソード: Parakeet は英語のみ対応のため、ML Kit で文字起こししています。</string>
     <string name="player_transcript_label">文字起こし: %1$s</string>
     <string name="player_engine_publisher">配信元（%1$s）</string>
     <string name="player_engine_publisher_timed">配信元（端末内でタイミング付け）</string>

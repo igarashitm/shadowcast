@@ -11,7 +11,7 @@ import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 import io.github.igarashitm.shadowcast.transcript.CommonWords
-import io.github.igarashitm.shadowcast.transcript.NameCorrector
+import io.github.igarashitm.shadowcast.transcript.NameFixers
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.SegmentFinisher
 import io.github.igarashitm.shadowcast.transcript.Transcriber
@@ -49,7 +49,7 @@ class ParakeetTranscriber(
             val durationMs = AudioDecoder.durationMs(context, audio)
             emit(TranscriptionUpdate.Started(durationMs, engine = label(model)))
             val log = Logger.debugLog(TAG)
-            val corrector = NameCorrector(names, CommonWords.load(context)).takeIf { !it.isEmpty }
+            val corrector = NameFixers.create(names, language) { CommonWords.load(context) }
             if (corrector != null) DebugLog.i(TAG, "Watching for ${names.size} names from the episode's metadata")
             val phrases = ParakeetPhrases(
                 recognizer,

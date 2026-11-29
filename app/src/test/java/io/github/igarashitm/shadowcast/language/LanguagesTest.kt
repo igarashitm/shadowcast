@@ -53,14 +53,15 @@ class LanguagesTest {
     @Test
     fun englishOnlyFeaturesSwitchOffForJapanese() {
         assertTrue(LanguageFeatures.nameCorrection("en"))
-        assertFalse(LanguageFeatures.nameCorrection("ja"))
+        assertTrue("Japanese has its own matcher (#63)", LanguageFeatures.nameCorrection("ja"))
+        assertFalse(LanguageFeatures.nameCorrection("ko"))
         assertTrue(LanguageFeatures.parakeet("en"))
         assertFalse(LanguageFeatures.parakeet("ja"))
         assertTrue(LanguageFeatures.geminiValidated("en"))
         assertFalse(LanguageFeatures.geminiValidated("ja"))
         assertFalse(LanguageFeatures.limited("en"))
         assertTrue(LanguageFeatures.limited("ja"))
-        assertTrue(LanguageFeatures.nameCorrectionReason("ja").contains("Japanese"))
+        assertTrue(LanguageFeatures.nameCorrectionReason("ko").contains("Korean"))
     }
 
     @Test
