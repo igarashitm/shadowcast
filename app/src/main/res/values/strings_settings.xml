@@ -93,6 +93,9 @@
     <string name="settings_export_opml_summary">A file other podcast apps can import, for backup or moving.</string>
 
     <string name="settings_section_about">About</string>
+    <string name="settings_section_debug">Debug</string>
+    <string name="settings_debug_menu_title">Enable debug menu</string>
+    <string name="settings_debug_menu_summary">Shows the Debug screen, the player\'s debug log and its live diagnostics. The log is kept either way, so turning this on after a problem still shows what happened.</string>
     <string name="settings_credits">Model credits</string>
     <string name="settings_credits_summary">Who made the speech and speaker models, and their licences.</string>
 

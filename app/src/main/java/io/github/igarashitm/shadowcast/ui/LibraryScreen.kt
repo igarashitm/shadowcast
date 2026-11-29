@@ -72,7 +72,7 @@ private val PICKABLE_TYPES = arrayOf("audio/*", "video/*", "application/ogg", "a
 private val OPML_TYPES = arrayOf("*/*")
 
 /**
- * The library: Podcasts, Up Next and Recent tabs. [podcastDetail], a podcast's page or one of its
+ * The library: Podcasts, Up Next and Recent tabs. [onShowDebug] is null while the debug menu is off. [podcastDetail], a podcast's page or one of its
  * episodes' pages, shows as the Podcasts tab's content, so the tabs stay at hand and switching away
  * and back keeps it open.
  */
@@ -100,7 +100,7 @@ fun LibraryScreen(
     onCancelAdd: () -> Unit,
     onRefreshPodcasts: () -> Unit,
     onShowSettings: () -> Unit,
-    onShowDebug: () -> Unit,
+    onShowDebug: (() -> Unit)?,
     onDequeue: (Episode) -> Unit,
     onMoveInQueue: (Episode, Int) -> Unit,
     onPlayNext: (Episode) -> Unit,
@@ -227,7 +227,7 @@ private fun LibraryTabs(
     tab: LibraryTab,
     onTabChange: (LibraryTab) -> Unit,
     onShowSettings: () -> Unit,
-    onShowDebug: () -> Unit,
+    onShowDebug: (() -> Unit)?,
 ) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -253,8 +253,10 @@ private fun LibraryTabs(
             IconButton(onClick = onShowSettings) {
                 Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.library_settings))
             }
-            IconButton(onClick = onShowDebug) {
-                Icon(painterResource(R.drawable.ic_bug_report), stringResource(R.string.library_debug))
+            if (onShowDebug != null) {
+                IconButton(onClick = onShowDebug) {
+                    Icon(painterResource(R.drawable.ic_bug_report), stringResource(R.string.library_debug))
+                }
             }
         }
         HorizontalDivider()

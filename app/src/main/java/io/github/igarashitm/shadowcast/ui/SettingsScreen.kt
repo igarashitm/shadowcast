@@ -391,6 +391,14 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            HorizontalDivider()
+            SectionTitle(stringResource(R.string.settings_section_debug))
+            SwitchRow(
+                title = stringResource(R.string.settings_debug_menu_title),
+                subtitle = stringResource(R.string.settings_debug_menu_summary),
+                checked = settings.debugMenu,
+                onChange = { on -> onChange { it.copy(debugMenu = on) } },
+            )
         }
     }
     confirmEngine?.let { (engine, count) ->

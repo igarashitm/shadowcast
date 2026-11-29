@@ -83,6 +83,9 @@
     <string name="settings_export_opml_summary">ほかのポッドキャストアプリで読み込めるファイルです。バックアップや乗り換えに使えます。</string>
 
     <string name="settings_section_about">このアプリについて</string>
+    <string name="settings_section_debug">デバッグ</string>
+    <string name="settings_debug_menu_title">デバッグメニューを有効にする</string>
+    <string name="settings_debug_menu_summary">デバッグ画面、プレーヤーのデバッグログと診断表示を出します。ログはオフでも記録されるので、問題が起きた後にオンにしても経緯を確認できます。</string>
     <string name="settings_credits">モデルのクレジット</string>
     <string name="settings_credits_summary">音声認識モデルと話者モデルの作者とライセンス</string>
 

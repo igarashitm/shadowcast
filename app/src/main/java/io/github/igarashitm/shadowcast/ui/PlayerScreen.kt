@@ -109,10 +109,12 @@ private const val REWIND_MS = 3_000L
 private val SPEEDS = listOf(0.75f, 0.85f, 1.0f)
 private val WORD_FONT_SIZE = 20.sp
 
+/** The full player. [onShowDebug] is null while the debug menu is off, which also hides the live debug panel. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () -> Unit, onShowDebug: () -> Unit) {
-    val debug by DebugLog.enabled.collectAsStateWithLifecycle()
+fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () -> Unit, onShowDebug: (() -> Unit)?) {
+    val debugMode by DebugLog.enabled.collectAsStateWithLifecycle()
+    val debug = debugMode && onShowDebug != null
     val llmStates by vm.llmStates.collectAsStateWithLifecycle()
     val shadowing by vm.shadowing.collectAsStateWithLifecycle()
     // The phrase under the playhead, if any (positions between phrases, e.g. music, have none).
@@ -263,13 +265,15 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                                 },
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.player_debug_log)) },
-                            onClick = {
-                                menuOpen = false
-                                onShowDebug()
-                            },
-                        )
+                        if (onShowDebug != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.player_debug_log)) },
+                                onClick = {
+                                    menuOpen = false
+                                    onShowDebug()
+                                },
+                            )
+                        }
                     }
                 },
             )

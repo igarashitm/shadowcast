@@ -88,7 +88,9 @@ fun ShadowcastApp(
     val podcastId = openPodcast
     val fullPlayer = state.episode != null && state.expanded
 
-    val miniPick = miniPlayer.takeIf { !fullPlayer && !showDebug && !showSettings }
+    val debugScreen = showDebug && settings.debugMenu
+    val onShowDebug = { showDebug = true }.takeIf { settings.debugMenu }
+    val miniPick = miniPlayer.takeIf { !fullPlayer && !debugScreen && !showSettings }
     val showMiniPlayer = miniPick != null
     val podcastDetail: (@Composable () -> Unit)? = podcastId?.let {
         {
@@ -152,7 +154,7 @@ fun ShadowcastApp(
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).then(if (showMiniPlayer) Modifier.consumeWindowInsets(BottomBars) else Modifier)) {
             when {
-                showDebug -> {
+                debugScreen -> {
                     BackHandler { showDebug = false }
                     DebugScreen(
                         onBack = { showDebug = false },
@@ -269,7 +271,7 @@ fun ShadowcastApp(
                             vm.minimizePlayer()
                             libraryTab = LibraryTab.UpNext
                         },
-                        onShowDebug = { showDebug = true },
+                        onShowDebug = onShowDebug,
                     )
                 }
 
@@ -299,7 +301,7 @@ fun ShadowcastApp(
                     onCancelAdd = podcastsVm::cancelAdd,
                     onRefreshPodcasts = podcastsVm::refreshAll,
                     onShowSettings = { showSettings = true },
-                    onShowDebug = { showDebug = true },
+                    onShowDebug = onShowDebug,
                     onDequeue = podcastsVm::dequeue,
                     onMoveInQueue = podcastsVm::moveInQueue,
                     onPlayNext = { episode -> podcastsVm.playNext(episode, state.episode?.id) },

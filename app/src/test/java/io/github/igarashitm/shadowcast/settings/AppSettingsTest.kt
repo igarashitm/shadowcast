@@ -1,0 +1,83 @@
+package io.github.igarashitm.shadowcast.settings
+
+import android.content.SharedPreferences
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppSettingsTest {
+    /** SharedPreferences in memory: Android's own is a stub in JVM tests. */
+    private class MemoryPreferences : SharedPreferences {
+        val values = mutableMapOf<String, Any?>()
+
+        override fun getAll(): Map<String, *> = values.toMap()
+
+        override fun getString(key: String, defValue: String?) = values[key] as String? ?: defValue
+
+        @Suppress("UNCHECKED_CAST")
+        override fun getStringSet(key: String, defValues: Set<String>?) = values[key] as Set<String>? ?: defValues
+
+        override fun getInt(key: String, defValue: Int) = values[key] as Int? ?: defValue
+
+        override fun getLong(key: String, defValue: Long) = values[key] as Long? ?: defValue
+
+        override fun getFloat(key: String, defValue: Float) = values[key] as Float? ?: defValue
+
+        override fun getBoolean(key: String, defValue: Boolean) = values[key] as Boolean? ?: defValue
+
+        override fun contains(key: String) = key in values
+
+        override fun edit(): SharedPreferences.Editor = Editor()
+
+        override fun registerOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+
+        override fun unregisterOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+
+        private inner class Editor : SharedPreferences.Editor {
+            private val pending = mutableMapOf<String, Any?>()
+            private var clear = false
+
+            override fun putString(key: String, value: String?) = apply { pending[key] = value }
+
+            override fun putStringSet(key: String, values: Set<String>?) = apply { pending[key] = values?.toSet() }
+
+            override fun putInt(key: String, value: Int) = apply { pending[key] = value }
+
+            override fun putLong(key: String, value: Long) = apply { pending[key] = value }
+
+            override fun putFloat(key: String, value: Float) = apply { pending[key] = value }
+
+            override fun putBoolean(key: String, value: Boolean) = apply { pending[key] = value }
+
+            override fun remove(key: String) = apply { pending[key] = null }
+
+            override fun clear() = apply { clear = true }
+
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                if (clear) values.clear()
+                for ((key, value) in pending) if (value == null) values.remove(key) else values[key] = value
+            }
+        }
+    }
+
+    @Test
+    fun theDebugMenuIsOnUntilTurnedOffAndStaysOff() {
+        val prefs = MemoryPreferences()
+        assertTrue(AppSettings(prefs).current.debugMenu)
+
+        AppSettings(prefs).update { it.copy(debugMenu = false) }
+        assertFalse("read back after a restart", AppSettings(prefs).current.debugMenu)
+
+        AppSettings(prefs).update { it.copy(debugMenu = true) }
+        assertTrue(AppSettings(prefs).current.debugMenu)
+    }
+}

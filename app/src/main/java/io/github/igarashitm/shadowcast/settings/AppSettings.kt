@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.settings
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.igarashitm.shadowcast.asr.Engine
 import io.github.igarashitm.shadowcast.feed.ShowFilters
@@ -86,6 +87,13 @@ data class Settings(
     val libraryTranscripts: Boolean = false,
     /** The notification permission was asked for once (on the first download); never ask again. */
     val askedNotificationPermission: Boolean = false,
+    /**
+     * Show the debug entry points: the Debug screen, the player's debug log item and its live debug
+     * panel. [io.github.igarashitm.shadowcast.debug.DebugLog] records either way, so turning this on
+     * after a problem still shows what led to it. On while the app is in testing; the default flips
+     * to false before the first release.
+     */
+    val debugMenu: Boolean = true,
 ) {
     /** The library filters as [ShowFilters]. */
     val libraryFilters: ShowFilters
@@ -109,8 +117,9 @@ data class Settings(
 }
 
 /** Stores [Settings] in SharedPreferences and publishes changes. */
-class AppSettings(context: Context) {
-    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+class AppSettings(private val prefs: SharedPreferences) {
+    constructor(context: Context) : this(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+
     private val _settings = MutableStateFlow(read())
     val settings: StateFlow<Settings> = _settings.asStateFlow()
     val current: Settings get() = _settings.value
@@ -151,6 +160,7 @@ class AppSettings(context: Context) {
             putString(KEY_LIBRARY_LANGUAGE, next.libraryLanguage)
             putString(KEY_LIBRARY_CATEGORY, next.libraryCategory)
             putBoolean(KEY_LIBRARY_TRANSCRIPTS, next.libraryTranscripts)
+            putBoolean(KEY_DEBUG_MENU, next.debugMenu)
         }
         _settings.value = next
     }
@@ -200,6 +210,7 @@ class AppSettings(context: Context) {
             libraryLanguage = prefs.getString(KEY_LIBRARY_LANGUAGE, null) ?: defaults.libraryLanguage,
             libraryCategory = prefs.getString(KEY_LIBRARY_CATEGORY, null) ?: defaults.libraryCategory,
             libraryTranscripts = prefs.getBoolean(KEY_LIBRARY_TRANSCRIPTS, defaults.libraryTranscripts),
+            debugMenu = prefs.getBoolean(KEY_DEBUG_MENU, defaults.debugMenu),
         )
     }
 
@@ -237,5 +248,6 @@ class AppSettings(context: Context) {
         const val KEY_LIBRARY_LANGUAGE = "libraryLanguage"
         const val KEY_LIBRARY_CATEGORY = "libraryCategory"
         const val KEY_LIBRARY_TRANSCRIPTS = "libraryTranscripts"
+        const val KEY_DEBUG_MENU = "debugMenu"
     }
 }
