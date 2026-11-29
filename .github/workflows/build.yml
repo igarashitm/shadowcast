@@ -37,6 +37,9 @@ jobs:
           fi
           scripts/check-commit-message.sh --range "$range"
 
+      - name: Third-party inventory is current
+        run: python3 scripts/third-party/generate.py --check
+
   build:
     name: Verify and build
     runs-on: ubuntu-latest

@@ -1,0 +1,53 @@
+{
+  "about": "Licences of what Shadowcast uses, for scripts/third-party/generate.py. Keys are Maven group:name from gradle/libs.versions.toml (a group alone covers all its artifacts) or plugin ids. Every catalogue entry needs one; the generator fails otherwise.",
+  "libraries": {
+    "androidx.compose": {"name": "Jetpack Compose (BOM, UI, Material 3, tooling)", "licence": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/compose"},
+    "androidx.compose.ui": {"name": "Jetpack Compose UI", "licence": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/compose-ui"},
+    "androidx.compose.material3": {"name": "Compose Material 3", "licence": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/compose-material3"},
+    "androidx.activity": {"name": "AndroidX Activity", "licence": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/activity"},
+    "androidx.lifecycle": {"name": "AndroidX Lifecycle", "licence": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/lifecycle"},
+    "androidx.media3": {"name": "AndroidX Media3 (ExoPlayer, session)", "licence": "Apache-2.0", "url": "https://github.com/androidx/media"},
+    "androidx.room": {"name": "AndroidX Room", "licence": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/room"},
+    "androidx.work": {"name": "AndroidX WorkManager", "licence": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/work"},
+    "org.jetbrains.kotlinx": {"name": "kotlinx.coroutines", "licence": "Apache-2.0", "url": "https://github.com/Kotlin/kotlinx.coroutines"},
+    "com.google.mlkit": {"name": "Google ML Kit (GenAI Speech Recognition, GenAI Prompt, Translation, Language ID)", "licence": "ML Kit Terms of Service", "url": "https://developers.google.com/ml-kit/terms"},
+    "com.google.ai.edge.litertlm": {"name": "LiteRT-LM (with LiteRT, Gson, kotlin-reflect)", "licence": "Apache-2.0", "url": "https://github.com/google-ai-edge/LiteRT-LM"},
+    "org.json": {"name": "JSON-java", "licence": "Public domain", "url": "https://github.com/stleary/JSON-java"},
+    "junit": {"name": "JUnit 4", "licence": "EPL-1.0", "url": "https://junit.org/junit4/"},
+    "org.xerial": {"name": "SQLite JDBC", "licence": "Apache-2.0", "url": "https://github.com/xerial/sqlite-jdbc"},
+    "com.atilika.kuromoji": {"name": "Kuromoji (IPADIC)", "licence": "Apache-2.0; mecab-ipadic under the NAIST licence (notice in app/src/main/assets/kuromoji-ipadic-NOTICE.md)", "url": "https://github.com/atilika/kuromoji"},
+    "com.squareup.okhttp3": {"name": "OkHttp (and MockWebServer for tests)", "licence": "Apache-2.0", "url": "https://square.github.io/okhttp/"},
+    "net.sf.kxml": {"name": "kXML 2", "licence": "MIT", "url": "https://kxml.sourceforge.net/"},
+    "io.coil-kt.coil3": {"name": "Coil", "licence": "Apache-2.0", "url": "https://github.com/coil-kt/coil"}
+  },
+  "plugins": {
+    "com.android.application": {"name": "Android Gradle Plugin", "licence": "Apache-2.0", "url": "https://developer.android.com/build"},
+    "org.jetbrains.kotlin.plugin.compose": {"name": "Kotlin and its Compose compiler plugin", "licence": "Apache-2.0", "url": "https://github.com/JetBrains/kotlin"},
+    "com.diffplug.spotless": {"name": "Spotless (with ktlint)", "licence": "Apache-2.0 (ktlint: MIT)", "url": "https://github.com/diffplug/spotless"},
+    "com.google.devtools.ksp": {"name": "Kotlin Symbol Processing", "licence": "Apache-2.0", "url": "https://github.com/google/ksp"},
+    "androidx.room": {"name": "Room Gradle plugin", "licence": "Apache-2.0", "url": "https://developer.android.com/jetpack/androidx/releases/room"}
+  },
+  "fetched": [
+    {"name": "sherpa-onnx (Android AAR, fetched by the build with a pinned SHA-256; bundles ONNX Runtime, MIT)", "licence": "Apache-2.0", "url": "https://github.com/k2-fsa/sherpa-onnx"},
+    {"name": "Gradle wrapper", "licence": "Apache-2.0", "url": "https://gradle.org/"}
+  ],
+  "bundled": [
+    {"name": "SCOWL word lists 2020.12.07 (sizes 10–35), as app/src/main/assets/common-words.txt", "licence": "SCOWL licence (permissive; notice in common-words-LICENSE.txt)", "url": "http://wordlist.aspell.net/"},
+    {"name": "mecab-ipadic 2.7.0 (inside Kuromoji)", "licence": "NAIST licence (no-warranty notice in kuromoji-ipadic-NOTICE.md)", "url": "https://github.com/atilika/kuromoji"}
+  ],
+  "downloaded": [
+    {"name": "WeSpeaker ResNet34-LM speaker model (default for speaker labels), as converted by sherpa-onnx", "licence": "CC BY 4.0 (trained on VoxCeleb)", "url": "https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models"},
+    {"name": "Dictionary packs en-en and ja-ja: Wiktionary via wiktextract (kaikki.org), built by dictpack", "licence": "CC BY-SA 4.0 and GFDL", "url": "https://github.com/igarashitm/dictpack"},
+    {"name": "Dictionary pack ja-en: JMdict by the Electronic Dictionary Research and Development Group, built by dictpack", "licence": "CC BY-SA 4.0 (EDRDG licence)", "url": "https://www.edrdg.org/edrdg/licence.html"},
+    {"name": "ML Kit translation and language models, downloaded by ML Kit", "licence": "ML Kit Terms of Service", "url": "https://developers.google.com/ml-kit/terms"},
+    {"name": "Gemini Nano, managed by Android AICore", "licence": "Google terms for AICore and Gemini Nano", "url": "https://developer.android.com/ai/gemini-nano"}
+  ],
+  "debug": [
+    {"name": "FLEURS ja test set (ASR benchmark)", "licence": "CC BY 4.0", "url": "https://huggingface.co/datasets/google/fleurs"}
+  ],
+  "test_data": [
+    {"name": "Test podcast host voice: Piper en_US-ljspeech-high, trained from scratch on LJ Speech", "licence": "LJ Speech: public domain", "url": "https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/high/MODEL_CARD"},
+    {"name": "Test podcast guest voice: Piper en_US-libritts_r-medium (LibriTTS-R, fine-tuned from Piper en_US-lessac-medium)", "licence": "LibriTTS-R: CC BY 4.0; the lessac base voice's dataset: Blizzard 2013 Lessac research licence (under review, #54)", "url": "https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/libritts_r/medium/MODEL_CARD"},
+    {"name": "Dictionary test fixtures (small extracts of Wiktionary and JMdict)", "licence": "CC BY-SA 4.0 (attribution in app/src/test/resources/dictionary/README.md)", "url": "https://github.com/igarashitm/dictpack"}
+  ]
+}
