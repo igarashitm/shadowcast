@@ -1,0 +1,58 @@
+package io.github.igarashitm.shadowcast.sync
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class SyncFormatTest {
+    private val key = EpisodeKey("https://example.com/feed.xml", "guid-1")
+
+    @Test
+    fun aSyncFileReadsBackAsWritten() {
+        val file = SyncFile(
+            device = "d1",
+            writtenAt = 123,
+            podcasts = mapOf(
+                "https://example.com/feed.xml" to PodcastRecord(
+                    subscribed = Stamped(true, 1, "d1"),
+                    sort = Stamped("OldestFirst", 2, "d2"),
+                    autoDownload = Stamped(AutoDownload(false, 5), 3, "d1"),
+                    language = Stamped(null, 4, "d1"),
+                ),
+                "https://old.example.com/feed" to PodcastRecord(
+                    Stamped(false, 5, "d2"),
+                    movedTo = "https://example.com/feed.xml",
+                ),
+            ),
+            episodes = mapOf(key to EpisodeRecord(Stamped(true, 6, "d1"), Stamped(42_000L, 7, "d2"))),
+            upNext = Stamped(listOf(key), 8, "d1"),
+        )
+        assertEquals(file, SyncFormat.decode(SyncFormat.encode(file)))
+        assertEquals(SyncFile("d", 1), SyncFormat.decode(SyncFormat.encode(SyncFile("d", 1))))
+    }
+
+    @Test
+    fun theLocalStateReadsBackWithoutDefaultEpisodes() {
+        val other = EpisodeKey("https://example.com/feed.xml", "guid-2")
+        val state = LocalState(
+            podcasts = mapOf(
+                "https://example.com/feed.xml" to LocalPodcast("NewestFirst", AutoDownload(true, 3), "ja", 9),
+            ),
+            episodes = mapOf(key to LocalEpisode(true, 5), other to LocalEpisode(false, 0)),
+            upNext = listOf(other, key),
+        )
+        assertEquals(
+            state.copy(episodes = mapOf(key to LocalEpisode(true, 5))),
+            SyncFormat.decodeLocal(SyncFormat.encodeLocal(state)),
+        )
+    }
+
+    @Test
+    fun otherDataAndNewerFormatsAreRejected() {
+        assertThrows(SyncFormatException::class.java) { SyncFormat.decode("not json") }
+        assertThrows(SyncFormatException::class.java) {
+            SyncFormat.decode("""{"format": 99, "device": "d", "writtenAt": 1}""")
+        }
+        assertThrows(SyncFormatException::class.java) { SyncFormat.decode("""{"format": 1}""") }
+    }
+}

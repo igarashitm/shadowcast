@@ -86,7 +86,7 @@ debug key, not a release key, but it still stays out of the repository.
 ### Tests
 - Add or update unit tests for any change to pure logic. Tests must not need a device.
 - Keep patch coverage of the logic packages (`audio`, `transcript`, `data`, `feed`, `download`, `net`, `speaker`,
-  `lookup`, `ai`, `benchmark`, `asr`, `language`, `dictionary`) at 80% or more; Codecov checks it on PRs. UI coverage is informational.
+  `lookup`, `ai`, `benchmark`, `asr`, `language`, `dictionary`, `sync`) at 80% or more; Codecov checks it on PRs. UI coverage is informational.
   Android/ML Kit glue inside those packages is listed as the `platform` component in
   `codecov.yml` (informational too); add new glue files there, and keep glue thin.
 - `app/src/test/resources/test-podcast/` holds a synthetic podcast with known sentence timings,
