@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import java.nio.ByteOrder
 import kotlinx.coroutines.Dispatchers
@@ -38,15 +39,28 @@ object AudioDecoder {
      * Cancellation stops decoding promptly.
      */
     fun decode(context: Context, uri: Uri, fromMs: Long = 0L): Flow<ShortArray> = flow {
-        val extractor = MediaExtractor()
+        var extractor = MediaExtractor()
         var codec: MediaCodec? = null
+        var descriptor: ParcelFileDescriptor? = null
+        // Sample times of an extractor opened part-way into an MP3 start at 0; this is where that is.
+        var baseUs = 0L
         try {
             extractor.setDataSource(context, uri, null)
-            val (track, format) = audioTrack(extractor)
+            var (track, format) = audioTrack(extractor)
                 ?: throw IllegalArgumentException("No audio track found in this file")
             extractor.selectTrack(track)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
-            if (fromMs > 0) resumeAt(extractor, mime, fromMs)
+            val opened = if (fromMs > 0 && !DecodeResume.seeksExactly(mime)) openAtFrame(context, uri, fromMs) else null
+            if (opened != null) {
+                extractor.release()
+                extractor = opened.extractor
+                descriptor = opened.descriptor
+                baseUs = opened.baseUs
+                track = opened.track
+                format = opened.format
+            } else if (fromMs > 0) {
+                resumeAt(extractor, mime, fromMs)
+            }
 
             val decoder = MediaCodec.createDecoderByType(mime)
             codec = decoder
@@ -80,7 +94,7 @@ object AudioDecoder {
                             decoder.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputDone = true
                         } else {
-                            decoder.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, 0)
+                            decoder.queueInputBuffer(inIndex, 0, size, baseUs + extractor.sampleTime, 0)
                             extractor.advance()
                         }
                     }
@@ -133,8 +147,42 @@ object AudioDecoder {
                 it.release()
             }
             extractor.release()
+            descriptor?.close()
         }
     }.flowOn(Dispatchers.IO)
+
+    private class Opened(
+        val extractor: MediaExtractor,
+        val descriptor: ParcelFileDescriptor,
+        val baseUs: Long,
+        val track: Int,
+        val format: MediaFormat,
+    )
+
+    /**
+     * An extractor reading an MP3 from the frame just before [fromMs], found in its [Mp3Index]
+     * instead of walking every frame from the start; null when the file can't be indexed or
+     * opened that way, and the walk is used.
+     */
+    private fun openAtFrame(context: Context, uri: Uri, fromMs: Long): Opened? {
+        val index = runCatching { Mp3Indexes.get(context, uri) }
+            .onFailure { DebugLog.w("AudioDecoder", "Couldn't index $uri", it) }.getOrNull() ?: return null
+        val (offset, timeUs) = index.locate(fromMs * 1000)
+        val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return null
+        val extractor = MediaExtractor()
+        return try {
+            extractor.setDataSource(descriptor.fileDescriptor, offset, descriptor.statSize - offset)
+            val (track, format) = audioTrack(extractor) ?: throw IllegalStateException("no audio track at byte $offset")
+            extractor.selectTrack(track)
+            DebugLog.i("AudioDecoder", "Resuming at ${timeUs / 1000} ms from byte $offset (resume at $fromMs ms)")
+            Opened(extractor, descriptor, timeUs, track, format)
+        } catch (e: Exception) {
+            DebugLog.w("AudioDecoder", "Couldn't open $uri at byte $offset; walking the frames instead", e)
+            extractor.release()
+            descriptor.close()
+            null
+        }
+    }
 
     /** Moves [extractor] to just before [fromMs], exactly also in VBR MP3s ([DecodeResume]). */
     private suspend fun resumeAt(extractor: MediaExtractor, mime: String, fromMs: Long) {
