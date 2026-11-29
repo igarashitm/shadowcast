@@ -48,9 +48,9 @@ debug key, not a release key, but it still stays out of the repository.
 - Body explains *why*, wrapped at 72 columns. One logical change per commit.
 - While prototyping, committing directly to `main` is fine. CI must stay green.
 - Dependency updates come from Renovate (`renovate.json`): minor/patch updates automerge after CI
-  passes; Kotlin, ML Kit, Media3 and the Android build toolchain (AGP, Compose, Gradle wrapper,
-  grouped because a Compose BOM can require a newer AGP and compileSdk) always wait for review.
-  Bot commits are exempt from the commit message check.
+  passes; Kotlin, ML Kit and the Android build toolchain (AGP, Compose, Gradle wrapper, grouped
+  because a Compose BOM can require a newer AGP and compileSdk) always wait for review. Bot
+  commits are exempt from the commit message check.
 
 ### Code style
 - Follow the [Android Kotlin style guide](https://developer.android.com/kotlin/style-guide) and the
