@@ -6,7 +6,6 @@
     <string name="player_translate">翻訳…</string>
     <string name="player_translate_current">翻訳: %1$s…</string>
     <string name="player_language_current">言語: %1$s…</string>
-    <string name="player_stop_and_close">停止して閉じる</string>
     <string name="player_show_publisher_transcript">配信元の文字起こしを表示</string>
     <string name="player_show_device_transcript">端末内の文字起こしを表示</string>
     <string name="player_transcribe_on_device_instead">代わりにこの端末で文字起こしする</string>

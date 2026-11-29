@@ -225,13 +225,6 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                                 },
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.player_stop_and_close)) },
-                            onClick = {
-                                menuOpen = false
-                                vm.closePlayer()
-                            },
-                        )
                         if (TranscriptSource.PUBLISHER in state.sources) {
                             val showing = state.source
                             val other = if (showing == TranscriptSource.PUBLISHER) {

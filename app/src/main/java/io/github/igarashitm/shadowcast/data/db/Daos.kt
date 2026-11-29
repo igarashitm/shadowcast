@@ -79,6 +79,9 @@ interface EpisodeDao {
     @Query("SELECT * FROM episodes WHERE lastOpenedAt IS NOT NULL ORDER BY lastOpenedAt DESC LIMIT 1")
     suspend fun lastOpened(): EpisodeEntity?
 
+    @Query("SELECT * FROM episodes WHERE lastOpenedAt IS NOT NULL ORDER BY lastOpenedAt DESC LIMIT 1")
+    fun observeLastOpened(): Flow<EpisodeEntity?>
+
     @Query("SELECT * FROM episodes WHERE transcribedMs > 0 ORDER BY lastOpenedAt IS NULL, lastOpenedAt DESC")
     fun observeTranscribed(): Flow<List<EpisodeEntity>>
 

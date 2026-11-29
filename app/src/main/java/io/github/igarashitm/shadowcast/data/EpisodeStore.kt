@@ -54,6 +54,9 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     /** The episode opened most recently, for resuming playback after a reboot (#67). */
     suspend fun lastOpened(): Episode? = withLock { dao.lastOpened()?.toEpisode() }
 
+    /** [lastOpened] as it changes, for the mini player's pick when nothing is loaded. */
+    fun observeLastOpened(): Flow<Episode?> = dao.observeLastOpened().map { it?.toEpisode() }
+
     suspend fun get(id: String): Episode? = withLock { dao.get(id)?.toEpisode() }
 
     /** [id] as it changes (its transcription progress, sync, chosen source), for the playback service (#66). */

@@ -29,6 +29,7 @@ import io.github.igarashitm.shadowcast.benchmark.SpeakerReportRunner
 import io.github.igarashitm.shadowcast.benchmark.TimingReport
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.MiniPlayerPick
 import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.data.RetranscribeQueue
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
@@ -182,6 +183,8 @@ data class PlayerState(
     val expanded: Boolean = true,
     /** Duration reported by the player once the audio is loaded; 0 until then. */
     val durationMs: Long = 0L,
+    /** The episode played to the end and nothing came after it, so the mini player offers the next pick. */
+    val ended: Boolean = false,
     val translation: TranscriptTranslation? = null,
     /** Syncing a publisher transcript with this download's audio (#56); null for other transcripts. */
     val sync: SyncState? = null,
@@ -317,6 +320,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
+    /** What the mini player shows ([MiniPlayerPick]); null hides it. */
+    val miniPlayer: StateFlow<MiniPlayerPick?> =
+        combine(_state, store.observeLastOpened(), store.observeQueue()) { s, last, queue ->
+            MiniPlayerPick.of(s.episode, s.ended, s.positionMs, s.isPlaying, last, queue) { it.uri != null }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private var transcription: Job? = null
 
     /** The open episode's publisher transcript should be loaded (decided by [showTranscript]). */
@@ -373,6 +382,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch { trackPlayback() }
+        viewModelScope.launch { unloadWhenGone() }
         viewModelScope.launch { transcribeAhead() }
         viewModelScope.launch { retranscribeCurrentFirst() }
         viewModelScope.launch {
@@ -393,8 +403,15 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
-            val duration = player?.duration?.takeIf { it > 0 } ?: return
-            _state.update { if (it.durationMs == duration) it else it.copy(durationMs = duration) }
+            val ended = playbackState == Player.STATE_ENDED
+            val duration = player?.duration?.takeIf { it > 0 }
+            _state.update {
+                if (it.ended == ended && (duration == null || it.durationMs == duration)) {
+                    it
+                } else {
+                    it.copy(ended = ended, durationMs = duration ?: it.durationMs)
+                }
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -442,8 +459,32 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteEpisode(episode: Episode) {
         viewModelScope.launch {
+            if (_state.value.episode?.id == episode.id) unload()
             store.delete(episode.id)
             refreshLibrary()
+        }
+    }
+
+    /**
+     * The mini player's play button: plays or pauses the loaded episode, or loads the offered pick
+     * ([MiniPlayerPick]) and starts it right away, without opening the full player.
+     */
+    fun toggleMiniPlayer() {
+        val pick = miniPlayer.value ?: return
+        if (pick.loaded) togglePlay() else openPick(pick, play = true)
+    }
+
+    /** Tapping the mini player: the full player, loading the offered pick first (paused) if that's what it shows. */
+    fun expandMiniPlayer() {
+        val pick = miniPlayer.value ?: return
+        if (pick.loaded) expandPlayer() else openPick(pick, play = false)
+    }
+
+    private fun openPick(pick: MiniPlayerPick, play: Boolean) {
+        if (pick.episode.uri == null) return
+        viewModelScope.launch {
+            val opened = store.markOpened(pick.episode.id) ?: return@launch
+            open(opened, autoPlay = play, expand = !play)
         }
     }
 
@@ -456,8 +497,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { refreshLibrary() }
     }
 
-    /** Stops playback; the service saves the position when the player pauses. */
-    fun closePlayer() {
+    /**
+     * Stops playback and forgets the loaded episode, when it was removed from Recent or its audio is
+     * gone; the mini player moves on to the next pick. The service saves the position when the
+     * player pauses.
+     */
+    private fun unload() {
         player?.run {
             pause()
             stop()
@@ -467,6 +512,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         lookupJob?.cancel()
         _state.value = PlayerState(speed = _state.value.speed)
         viewModelScope.launch { refreshLibrary() }
+    }
+
+    /** Unloads the episode in the player once it's no longer in the database or its download was deleted. */
+    private suspend fun unloadWhenGone() {
+        _state.map { it.episode?.id }.distinctUntilChanged().collectLatest { id ->
+            id ?: return@collectLatest
+            store.observe(id).first { it == null || it.uri == null }
+            DebugLog.i("Player", "Episode $id is gone or lost its audio; unloading it")
+            unload()
+        }
     }
 
     private suspend fun refreshLibrary() {

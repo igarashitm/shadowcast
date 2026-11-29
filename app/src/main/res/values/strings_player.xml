@@ -8,7 +8,6 @@
     <string name="player_translate_current">Translate: %1$s…</string>
     <!-- The menu item for an opened file's spoken language; the argument is its name, e.g. "English". -->
     <string name="player_language_current">Language: %1$s…</string>
-    <string name="player_stop_and_close">Stop and close</string>
     <string name="player_show_publisher_transcript">Show the publisher\'s transcript</string>
     <string name="player_show_device_transcript">Show the on-device transcript</string>
     <string name="player_transcribe_on_device_instead">Transcribe on device instead</string>

@@ -6,29 +6,32 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.R
+import io.github.igarashitm.shadowcast.data.MiniPlayerPick
 
-/** The episode playing while browsing: tap to open the full player, ✕ to stop. */
+/** The episode playing while browsing, or the one play would resume ([MiniPlayerPick]): tap to open the full player. */
 @Composable
-fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, onTogglePlay: () -> Unit, onClose: () -> Unit) {
-    val episode = state.episode ?: return
+fun MiniPlayer(pick: MiniPlayerPick, onExpand: () -> Unit, onTogglePlay: () -> Unit) {
+    val episode = pick.episode
     Surface(tonalElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.navigationBarsPadding()) {
             val duration = episode.durationMs
             if (duration > 0) {
                 LinearProgressIndicator(
-                    progress = { (state.positionMs.toFloat() / duration).coerceIn(0f, 1f) },
+                    progress = { (pick.positionMs.toFloat() / duration).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -45,15 +48,19 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, onTogglePlay: () -> Uni
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        Formats.clock(state.positionMs) + if (duration > 0) " / ${Formats.clock(duration)}" else "",
+                        Formats.clock(pick.positionMs) + if (duration > 0) " / ${Formats.clock(duration)}" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = onTogglePlay) {
-                    Text(stringResource(if (state.isPlaying) R.string.common_pause else R.string.common_play))
+                IconButton(onClick = onTogglePlay, modifier = Modifier.padding(end = 4.dp)) {
+                    Icon(
+                        painterResource(if (pick.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                        contentDescription = stringResource(
+                            if (pick.isPlaying) R.string.common_pause else R.string.common_play,
+                        ),
+                    )
                 }
-                TextButton(onClick = onClose) { Text("✕") }
             }
         }
     }

@@ -36,8 +36,8 @@ private val BottomBars: WindowInsets
 
 /**
  * Screens: the library (podcasts, Up Next, recent episodes), a podcast's page, the full player, and
- * settings or the debug log on top of any of them. Leaving the full player keeps the episode playing
- * in a mini player below the other screens.
+ * settings or the debug log on top of any of them. A mini player below the other screens shows the
+ * episode playing, or the one play would resume, whenever something can play.
  */
 @Composable
 fun ShadowcastApp(
@@ -48,6 +48,7 @@ fun ShadowcastApp(
     llmBenchmarkVm: LlmBenchmarkViewModel = viewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val miniPlayer by vm.miniPlayer.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
     val podcasts by podcastsVm.podcasts.collectAsStateWithLifecycle()
     val podcastLibrary by podcastsVm.library.collectAsStateWithLifecycle()
@@ -87,7 +88,8 @@ fun ShadowcastApp(
     val podcastId = openPodcast
     val fullPlayer = state.episode != null && state.expanded
 
-    val showMiniPlayer = state.episode != null && !fullPlayer && !showDebug && !showSettings
+    val miniPick = miniPlayer.takeIf { !fullPlayer && !showDebug && !showSettings }
+    val showMiniPlayer = miniPick != null
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).then(if (showMiniPlayer) Modifier.consumeWindowInsets(BottomBars) else Modifier)) {
             when {
@@ -303,8 +305,8 @@ fun ShadowcastApp(
                 )
             }
         }
-        if (showMiniPlayer) {
-            MiniPlayer(state, onExpand = vm::expandPlayer, onTogglePlay = vm::togglePlay, onClose = vm::closePlayer)
+        if (miniPick != null) {
+            MiniPlayer(miniPick, onExpand = vm::expandMiniPlayer, onTogglePlay = vm::toggleMiniPlayer)
         }
     }
 }
