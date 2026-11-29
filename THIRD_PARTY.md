@@ -71,6 +71,7 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 |---|---|
 | [SCOWL word lists 2020.12.07 (sizes 10–35), as app/src/main/assets/common-words.txt](http://wordlist.aspell.net/) | SCOWL licence (permissive; notice in common-words-LICENSE.txt) |
 | [mecab-ipadic 2.7.0 (inside Kuromoji)](https://github.com/atilika/kuromoji) | NAIST licence (no-warranty notice in kuromoji-ipadic-NOTICE.md) |
+| [Material Symbols and Material Icons (google/material-design-icons), as drawables in app/src/main/res/drawable: ic_bug_report and ic_settings (Material Symbols); ic_download, ic_loop, ic_next_phrase, ic_pause, ic_play, ic_previous_phrase and ic_rewind (Material Icons)](https://github.com/google/material-design-icons) | Apache-2.0 |
 
 ## Downloaded models and data
 
