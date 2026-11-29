@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.asr
 
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
@@ -74,6 +75,10 @@ class SherpaOfflineAsr(model: AsrModel, dir: File, threads: Int = 2) : AutoClose
                         }
                         if (model.family == AsrModel.Family.NEMO_TRANSDUCER) modelType = "nemo_transducer"
                     }
+
+                    AsrModel.Family.NEMO_CTC ->
+                        nemo =
+                            OfflineNemoEncDecCtcModelConfig(model = path(AsrModel.Role.MODEL))
 
                     AsrModel.Family.SENSE_VOICE -> senseVoice = OfflineSenseVoiceModelConfig().apply {
                         this.model = path(AsrModel.Role.MODEL)

@@ -68,6 +68,7 @@ component_management:
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/SherpaOfflineAsr.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/speaker/SpeakerPass.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/SpeakerReportRunner.kt
+        - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/FleursSet.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/AsrModelStore.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/ParakeetEngine.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/ParakeetSetup.kt

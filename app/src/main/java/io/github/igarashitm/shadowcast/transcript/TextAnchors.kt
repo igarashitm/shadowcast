@@ -57,9 +57,11 @@ object TextAnchors {
             if (n % 1_000 == 0) emptyList() else spell(n % 1_000).orEmpty()
     }
 
-    fun tokens(words: List<TimedWord>): List<Token> = words.withIndex().flatMap { (i, word) ->
-        normalize(word.text).map { Token(it, i, word.startMs) }
-    }
+    /** [words] as tokens in [units]: words by default, characters for Japanese ([TextUnits]). */
+    fun tokens(words: List<TimedWord>, units: TextUnits = TextUnits.WORDS): List<Token> =
+        words.withIndex().flatMap { (i, word) ->
+            units.of(word.text).map { Token(it, i, word.startMs) }
+        }
 
     /** Positions of the reference's rare trigrams, to look recognized trigrams up in. */
     class Index(val tokens: List<Token>) {
@@ -73,7 +75,7 @@ object TextAnchors {
             chain((0..hyp.size - N).flatMap { h -> positions[key(hyp, h)].orEmpty().map { Anchor(h, it) } })
     }
 
-    fun index(reference: List<TimedWord>) = Index(tokens(reference))
+    fun index(reference: List<TimedWord>, units: TextUnits = TextUnits.WORDS) = Index(tokens(reference, units))
 
     private fun key(tokens: List<Token>, at: Int) = (at until at + N).joinToString(" ") { tokens[it].text }
 

@@ -1,6 +1,6 @@
 package io.github.igarashitm.shadowcast.benchmark
 
-import io.github.igarashitm.shadowcast.transcript.TextAnchors
+import io.github.igarashitm.shadowcast.transcript.TextUnits
 
 /**
  * Word error rate of a [hypothesis] against a [reference]: (substitutions + deletions +
@@ -27,10 +27,11 @@ data class WordErrorRate(val substitutions: Int, val deletions: Int, val inserti
         val ZERO = WordErrorRate(0, 0, 0, 0)
 
         /** The words of [text] as compared ([TextAnchors.normalize]). */
-        fun normalize(text: String): List<String> = TextAnchors.normalize(text)
+        fun normalize(text: String, units: TextUnits = TextUnits.WORDS): List<String> = units.of(text)
 
-        fun of(reference: String, hypothesis: String): WordErrorRate {
-            val ops = alignment(normalize(reference), normalize(hypothesis))
+        /** The error rate in [units]: words by default, characters (CER) for Japanese. */
+        fun of(reference: String, hypothesis: String, units: TextUnits = TextUnits.WORDS): WordErrorRate {
+            val ops = alignment(units.of(reference), units.of(hypothesis))
             return WordErrorRate(
                 substitutions = ops.count { it == Op.SUBSTITUTE },
                 deletions = ops.count { it == Op.DELETE },
@@ -43,10 +44,15 @@ data class WordErrorRate(val substitutions: Int, val deletions: Int, val inserti
          * Hypothesis words in runs of at least [minRun] insertions in a row: speech the reference
          * doesn't have at all, like an ad inserted into the audio, rather than misheard words.
          */
-        fun unmatchedWords(reference: String, hypothesis: String, minRun: Int): Int {
+        fun unmatchedWords(
+            reference: String,
+            hypothesis: String,
+            minRun: Int,
+            units: TextUnits = TextUnits.WORDS,
+        ): Int {
             var total = 0
             var run = 0
-            for (op in alignment(normalize(reference), normalize(hypothesis)) + Op.MATCH) {
+            for (op in alignment(units.of(reference), units.of(hypothesis)) + Op.MATCH) {
                 if (op == Op.INSERT) {
                     run++
                 } else {

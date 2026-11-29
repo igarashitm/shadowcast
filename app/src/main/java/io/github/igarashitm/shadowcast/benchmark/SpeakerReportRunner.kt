@@ -30,6 +30,7 @@ class SpeakerReportRunner(private val context: Context) {
         model: File,
         publisher: List<TranscriptSegment>,
         limitMs: Long = 20 * 60_000L,
+        startMs: Long = 0,
     ): String = withContext(Dispatchers.Default) {
         val uri = requireNotNull(episode.uri) { "The episode isn't downloaded" }
         val phrases = mutableListOf<PhraseVoice>()
@@ -39,7 +40,7 @@ class SpeakerReportRunner(private val context: Context) {
         var fullPhrases = 0
         val agreement = mutableListOf<Float>()
         SherpaSpeakerEmbedder(model).use { embedder ->
-            val segmenter = PhraseSegmenter()
+            val segmenter = PhraseSegmenter(startMs = startMs)
             var position = 0L
             suspend fun embed(phrase: Phrase) {
                 val started = System.currentTimeMillis()
@@ -61,7 +62,7 @@ class SpeakerReportRunner(private val context: Context) {
                 }
                 phrases += PhraseVoice(phrases.size, phrase.startMs, phrase.endMs, embedding)
             }
-            AudioDecoder.decode(context, uri).takeWhile { position < limitMs }.collect { pcm ->
+            AudioDecoder.decode(context, uri, startMs).takeWhile { position < limitMs }.collect { pcm ->
                 position += pcm.size / SAMPLES_PER_MS
                 for (phrase in segmenter.feed(pcm)) embed(phrase)
             }

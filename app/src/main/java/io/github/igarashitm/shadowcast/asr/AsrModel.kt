@@ -15,8 +15,12 @@ data class AsrModel(
     val files: List<ModelFile>,
     /** The upstream licence of the weights, for the report and the credits it would need. */
     val licence: String,
+    /** The languages it recognizes (base tags); the benchmark runs it only on audio in one of them (#60). */
+    val languages: Set<String> = setOf("en"),
 ) {
-    enum class Family { WHISPER, MOONSHINE, TRANSDUCER, NEMO_TRANSDUCER, SENSE_VOICE }
+    enum class Family { WHISPER, MOONSHINE, TRANSDUCER, NEMO_TRANSDUCER, NEMO_CTC, SENSE_VOICE }
+
+    fun supports(language: String): Boolean = language in languages
 
     enum class Role { ENCODER, DECODER, JOINER, PREPROCESSOR, UNCACHED_DECODER, CACHED_DECODER, MODEL, TOKENS }
 
@@ -308,6 +312,58 @@ object AsrModels {
                 f(AsrModel.Role.TOKENS, "tokens.txt", 315_894),
             ),
             licence = "FunASR Model License 1.1",
+            languages = setOf("zh", "en", "ja", "ko", "yue"),
+        ),
+        // Japanese candidates (#60): ReazonSpeech's Zipformer from its own repository, with the
+        // fp32 decoder that sherpa-onnx's packaged int8 model also uses (int8 encoder and joiner).
+        AsrModel(
+            id = "reazonspeech-k2-v2-ja",
+            name = "ReazonSpeech k2 v2 Zipformer (ja)",
+            family = AsrModel.Family.TRANSDUCER,
+            repo = "reazon-research/reazonspeech-k2-v2",
+            revision = "291488c8151be24d7da4bf7af26e533fad96e407",
+            files = listOf(
+                f(
+                    AsrModel.Role.ENCODER,
+                    "encoder-epoch-99-avg-1.int8.onnx",
+                    154_670_139,
+                    "2c7bd08a8a99f9ddd0d9e458456577b1f6279214e51426f114f9eced44c54e1d",
+                ),
+                f(
+                    AsrModel.Role.DECODER,
+                    "decoder-epoch-99-avg-1.onnx",
+                    11_767_836,
+                    "58b18211ae06265466bfa17172dab574df94f76c8bcb61a3640c28ba860e4124",
+                ),
+                f(
+                    AsrModel.Role.JOINER,
+                    "joiner-epoch-99-avg-1.int8.onnx",
+                    2_696_970,
+                    "49cc7ea1d3d35a40a27442db5e89996da64bf0e683a903dce76e99e57a12e4de",
+                ),
+                f(AsrModel.Role.TOKENS, "tokens.txt", 45_754),
+            ),
+            licence = "Apache-2.0",
+            languages = setOf("ja"),
+        ),
+        // Only the CTC branch of NVIDIA's hybrid TDT/CTC model is exported for sherpa-onnx.
+        AsrModel(
+            id = "parakeet-tdt-ctc-0.6b-ja",
+            name = "Parakeet TDT-CTC 0.6B ja (CTC)",
+            family = AsrModel.Family.NEMO_CTC,
+            repo = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8",
+            revision = "bef18eb066808c90bd0f5df5be685767b0732de8",
+            files = listOf(
+                f(
+                    AsrModel.Role.MODEL,
+                    "model.int8.onnx",
+                    655_542_604,
+                    "3addd00ef5bd1742078389e540b77394e4a508bdf2f4c9ad1b4a76d93e76598e",
+                ),
+                f(AsrModel.Role.TOKENS, "tokens.txt", 28_557),
+            ),
+            licence = "CC-BY-4.0 (NVIDIA)",
+            languages = setOf("ja"),
         ),
     )
 

@@ -15,6 +15,7 @@ class AsrModelsTest {
         Family.TRANSDUCER to setOf(Role.ENCODER, Role.DECODER, Role.JOINER, Role.TOKENS),
         Family.NEMO_TRANSDUCER to setOf(Role.ENCODER, Role.DECODER, Role.JOINER, Role.TOKENS),
         Family.SENSE_VOICE to setOf(Role.MODEL, Role.TOKENS),
+        Family.NEMO_CTC to setOf(Role.MODEL, Role.TOKENS),
     )
 
     @Test
@@ -47,6 +48,14 @@ class AsrModelsTest {
         )
         assertEquals("103 MB, MIT", model.summary)
         assertNull(AsrModels.of("nope"))
+    }
+
+    @Test
+    fun japaneseModelsAreMarkedAndOnlyThem() {
+        val japanese = AsrModels.ALL.filter { it.supports("ja") }.map { it.id }
+        assertEquals(listOf("sense-voice-2025-09-09", "reazonspeech-k2-v2-ja", "parakeet-tdt-ctc-0.6b-ja"), japanese)
+        assertTrue(AsrModels.PARAKEET.none { it.supports("ja") })
+        assertTrue(AsrModels.of("reazonspeech-k2-v2-ja")!!.supports("ja"))
     }
 
     @Test

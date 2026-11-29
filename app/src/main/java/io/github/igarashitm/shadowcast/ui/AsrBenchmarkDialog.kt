@@ -1,5 +1,8 @@
 package io.github.igarashitm.shadowcast.ui
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -27,12 +30,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSources
+import io.github.igarashitm.shadowcast.benchmark.Fleurs
 
 /** What the benchmark dialog can ask of [BenchmarkViewModel]. */
 class BenchmarkActions(
     val onModel: (String?) -> Unit,
     val onSource: (String) -> Unit,
     val onMinutes: (Int) -> Unit,
+    val onStartMinutes: (Int) -> Unit,
+    val onClips: (Int) -> Unit,
+    val onLoadReference: (Uri) -> Unit,
+    val onClearReference: () -> Unit,
+    val onSaveDraft: (Uri, Int) -> Unit,
+    val onSpeakerReport: () -> Unit,
     val onMlKit: (Boolean) -> Unit,
     val onDownload: () -> Unit,
     val onDelete: () -> Unit,
@@ -46,6 +56,13 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
     val context = LocalContext.current
     val selected = state.models.firstOrNull { it.model.id == state.modelId }
     val source = state.sources.firstOrNull { it.id == state.sourceId }
+    val referencePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(actions.onLoadReference)
+    }
+    var draftEngine by remember { mutableStateOf(0) }
+    val draftSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        uri?.let { actions.onSaveDraft(it, draftEngine) }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("ASR benchmark") },
@@ -74,15 +91,66 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                     options = state.sources.map { it.id to it.label },
                     onSelect = { id -> id?.let(actions.onSource) },
                 )
-                if (source != null && !source.isTestPodcast) {
+                if (source?.isFleurs == true) {
+                    Text(
+                        "Clips (16 kHz read sentences; the test audio is a 449 MB download)",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                     FlowRow {
-                        for (minutes in BenchmarkSources.MINUTES) {
+                        for (count in Fleurs.CLIP_COUNTS) {
                             FilterChip(
-                                selected = state.minutes == minutes,
-                                onClick = { actions.onMinutes(minutes) },
-                                label = { Text("$minutes min") },
+                                selected = state.clips == count,
+                                onClick = { actions.onClips(count) },
+                                label = { Text("$count") },
                                 modifier = Modifier.padding(end = 8.dp),
                             )
+                        }
+                    }
+                }
+                if (source?.isEpisode == true) {
+                    if (!state.referenceSetsSpan) {
+                        Text("Start at", style = MaterialTheme.typography.labelMedium)
+                        FlowRow {
+                            for (minutes in BenchmarkSources.START_MINUTES) {
+                                FilterChip(
+                                    selected = state.startMinutes == minutes,
+                                    onClick = { actions.onStartMinutes(minutes) },
+                                    label = { Text("$minutes:00") },
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                            }
+                        }
+                        Text("Length", style = MaterialTheme.typography.labelMedium)
+                        FlowRow {
+                            for (minutes in BenchmarkSources.MINUTES) {
+                                FilterChip(
+                                    selected = state.minutes == minutes,
+                                    onClick = { actions.onMinutes(minutes) },
+                                    label = { Text("$minutes min") },
+                                    modifier = Modifier.padding(end = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        state.referenceFile?.let { "Reference file: $it" }
+                            ?: "Reference: the publisher's transcript if any. You can also pick your own text file; " +
+                            "it's read where it is and never copied.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    FlowRow {
+                        TextButton(onClick = { referencePicker.launch(arrayOf("text/*")) }, enabled = !state.busy) {
+                            Text(if (state.referenceFile == null) "Reference file…" else "Another file…")
+                        }
+                        if (state.referenceFile !=
+                            null
+                        ) {
+                            TextButton(onClick = actions.onClearReference) { Text("No file") }
+                        }
+                        if (state.referenceHasSpeakers) {
+                            TextButton(onClick = actions.onSpeakerReport, enabled = !state.busy) {
+                                Text("Speaker report")
+                            }
                         }
                     }
                 }
@@ -110,6 +178,20 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                     }
                     state.report?.let { report ->
                         TextButton(onClick = { copyToClipboard(context, report) }) { Text("Copy report") }
+                    }
+                }
+                if (!state.busy && state.draftEngines.isNotEmpty()) {
+                    Text(
+                        "Save an engine's output as a draft reference to correct:",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    FlowRow {
+                        for ((i, engine) in state.draftEngines.withIndex()) {
+                            TextButton(onClick = {
+                                draftEngine = i
+                                draftSaver.launch("reference-draft.txt")
+                            }) { Text(engine) }
+                        }
                     }
                 }
             }

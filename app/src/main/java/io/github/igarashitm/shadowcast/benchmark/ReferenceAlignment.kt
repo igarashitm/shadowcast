@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.benchmark
 
 import io.github.igarashitm.shadowcast.transcript.TextAnchors
+import io.github.igarashitm.shadowcast.transcript.TextUnits
 import io.github.igarashitm.shadowcast.transcript.TimedWord
 
 /**
@@ -34,15 +35,20 @@ object ReferenceAlignment {
     const val MIN_ANCHORS = 4
 
     /** The span of [reference] that [outputs] cover; [timed] false for a transcript without times (all zero). */
-    fun span(reference: List<TimedWord>, outputs: List<List<TimedWord>>, timed: Boolean = true): ReferenceSpan? {
-        val index = TextAnchors.index(reference)
+    fun span(
+        reference: List<TimedWord>,
+        outputs: List<List<TimedWord>>,
+        timed: Boolean = true,
+        units: TextUnits = TextUnits.WORDS,
+    ): ReferenceSpan? {
+        val index = TextAnchors.index(reference, units)
         val ref = index.tokens
         if (ref.size < TextAnchors.N) return null
         var best: Pair<List<TextAnchors.Anchor>, List<TextAnchors.Token>>? = null
         var firstRef = Int.MAX_VALUE
         var lastRef = -1
         for (output in outputs) {
-            val hyp = TextAnchors.tokens(output)
+            val hyp = TextAnchors.tokens(output, units)
             val chain = index.chain(hyp)
             if (chain.size < MIN_ANCHORS) continue
             firstRef = minOf(firstRef, chain.first().ref)
@@ -69,6 +75,6 @@ object ReferenceAlignment {
         reference.subList(span.first, span.last + 1).joinToString(" ") { it.text }
 
     /** Engine output as timed words, each phrase's words at the phrase's start. */
-    fun words(phrases: List<AsrBenchmarkReport.PhraseTiming>): List<TimedWord> =
-        phrases.flatMap { phrase -> TextAnchors.normalize(phrase.text).map { TimedWord(it, phrase.startMs) } }
+    fun words(phrases: List<AsrBenchmarkReport.PhraseTiming>, units: TextUnits = TextUnits.WORDS): List<TimedWord> =
+        phrases.flatMap { phrase -> units.of(phrase.text).map { TimedWord(it, phrase.startMs) } }
 }

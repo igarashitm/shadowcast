@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.ui
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -12,9 +13,14 @@ import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkRunner
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkAudio
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSource
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSources
+import io.github.igarashitm.shadowcast.benchmark.Fleurs
+import io.github.igarashitm.shadowcast.benchmark.FleursSet
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
+import io.github.igarashitm.shadowcast.benchmark.SpeakerReportRunner
+import io.github.igarashitm.shadowcast.benchmark.UserReference
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.transcript.TextTranscript
 import io.github.igarashitm.shadowcast.transcript.TimedWord
 import java.io.File
@@ -38,10 +44,22 @@ data class BenchmarkState(
     val modelId: String? = null,
     val sourceId: String? = null,
     val minutes: Int = BenchmarkSources.MINUTES[1],
+    /** Where in an episode the run starts (#60), unless a reference file sets it. */
+    val startMinutes: Int = 0,
+    /** How many FLEURS clips a run takes. */
+    val clips: Int = Fleurs.CLIP_COUNTS.first(),
     val mlKit: Boolean = true,
     val status: String? = null,
     val busy: Boolean = false,
     val report: String? = null,
+    /** The owner's reference file for the chosen episode, as described in the dialog, or null. */
+    val referenceFile: String? = null,
+    /** Engines of the last episode run, whose output can be saved as a draft reference. */
+    val draftEngines: List<String> = emptyList(),
+    /** The loaded reference names speakers, so the Speaker report can use them as ground truth. */
+    val referenceHasSpeakers: Boolean = false,
+    /** The loaded reference has times, so it sets where the run starts and ends. */
+    val referenceSetsSpan: Boolean = false,
 )
 
 /**
@@ -62,6 +80,14 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<BenchmarkState> = _state.asStateFlow()
     private var job: Job? = null
 
+    /**
+     * The owner's reference file (#60) for one episode, read into memory from where they keep it;
+     * never copied anywhere, and gone when the app closes.
+     */
+    private var userReference: Pair<String, UserReference>? = null
+    private var lastRun: Pair<BenchmarkAudio, AsrBenchmarkReport>? = null
+    private val fleurs = FleursSet(File(app.filesDir, "benchmark/fleurs-ja"), container.downloader)
+
     /** Refreshes the model and audio lists, when the dialog opens. */
     fun refresh() {
         viewModelScope.launch {
@@ -73,16 +99,22 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
                     hasReference = true,
                 )
                     .takeIf { hasTestPodcast },
-            ) + BenchmarkSources.order(
-                episodes.map {
-                    BenchmarkSource(
-                        it.id,
-                        it.title,
-                        hasReference = it.transcriptUrl != null || it.textTranscriptUrl != null,
-                        untimed = it.transcriptUrl == null && it.textTranscriptUrl != null,
-                    )
-                },
-            )
+            ) +
+                BenchmarkSource(
+                    BenchmarkSources.FLEURS_ID,
+                    "FLEURS ja test (read speech, CC BY 4.0)",
+                    hasReference = true,
+                ) +
+                BenchmarkSources.order(
+                    episodes.map {
+                        BenchmarkSource(
+                            it.id,
+                            it.title,
+                            hasReference = it.transcriptUrl != null || it.textTranscriptUrl != null,
+                            untimed = it.transcriptUrl == null && it.textTranscriptUrl != null,
+                        )
+                    },
+                )
             _state.update { s ->
                 s.copy(
                     models = AsrModels.ALL.map { BenchmarkModelOption(it, runner.isDownloaded(it)) },
@@ -96,9 +128,113 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
 
     fun selectModel(id: String?) = _state.update { it.copy(modelId = id) }
 
-    fun selectSource(id: String) = _state.update { it.copy(sourceId = id) }
+    fun selectSource(id: String) {
+        if (userReference?.first != id) userReference = null
+        _state.update {
+            it.copy(
+                sourceId = id,
+                referenceFile = described(id),
+                referenceHasSpeakers = hasSpeakers(id),
+                referenceSetsSpan = setsSpan(id),
+            )
+        }
+    }
 
     fun setMinutes(minutes: Int) = _state.update { it.copy(minutes = minutes) }
+
+    fun setStartMinutes(minutes: Int) = _state.update { it.copy(startMinutes = minutes) }
+
+    fun setClips(count: Int) = _state.update { it.copy(clips = count) }
+
+    /** Reads the owner's reference file for the chosen episode; it stays where it is and is read only now. */
+    fun loadReference(uri: Uri) {
+        val sourceId = _state.value.sourceId ?: return
+        launchBusy {
+            val text = withContext(Dispatchers.IO) {
+                getApplication<Application>().contentResolver.openInputStream(uri)?.use {
+                    it.readBytes().decodeToString()
+                }
+            } ?: throw IllegalStateException("Couldn't read the file")
+            val reference = UserReference.parse(text)
+            require(reference.lines.isNotEmpty()) { "The file has no reference lines" }
+            userReference = sourceId to reference
+            _state.update {
+                it.copy(
+                    referenceFile = described(sourceId),
+                    referenceHasSpeakers = hasSpeakers(sourceId),
+                    referenceSetsSpan = setsSpan(sourceId),
+                )
+            }
+            DebugLog.i(TAG, "Loaded a reference file: ${described(sourceId)}")
+            "Loaded the reference"
+        }
+    }
+
+    fun clearReference() {
+        userReference = null
+        _state.update { it.copy(referenceFile = null, referenceHasSpeakers = false, referenceSetsSpan = false) }
+    }
+
+    /** Writes [engine]'s output of the last episode run as a draft reference to [uri], for the owner to correct. */
+    fun saveDraft(uri: Uri, engine: Int) {
+        val (audio, report) = lastRun ?: return
+        val run = report.runs.getOrNull(engine) ?: return
+        launchBusy {
+            val draft = UserReference.draft(run.engine, run.phrases, audio.startMs + report.audioMs)
+            withContext(Dispatchers.IO) {
+                getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use {
+                    it.write(draft.toByteArray())
+                }
+                    ?: throw IllegalStateException("Couldn't write the file")
+            }
+            "Saved a draft reference from ${run.engine}"
+        }
+    }
+
+    /**
+     * The Speaker report (#41) on the chosen episode's reference span, with the reference file's
+     * speakers as ground truth: real Japanese voices with known speakers.
+     */
+    fun speakerReport() {
+        val sourceId = _state.value.sourceId ?: return
+        val reference = userReference?.takeIf { it.first == sourceId }?.second ?: return
+        launchBusy {
+            val episode = container.episodes.get(sourceId) ?: throw IllegalStateException("The episode is gone")
+            val model = container.speakerModels.file(container.settings.current.speakerModel)
+                ?: throw IllegalStateException("Download the speaker model in Settings first")
+            val start = reference.startMs ?: 0L
+            val end = reference.spanEndMs ?: (start + _state.value.minutes * 60_000L)
+            _state.update { it.copy(status = "Embedding the reference span…") }
+            val report = SpeakerReportRunner(getApplication()).run(
+                episode,
+                model,
+                reference.speakerSegments(),
+                end - start,
+                start,
+            )
+            DebugLog.i("Speakers", report)
+            _state.update { it.copy(report = report) }
+            "Speaker report finished; it is also in the debug log"
+        }
+    }
+
+    private fun described(sourceId: String): String? = userReference?.takeIf {
+        it.first == sourceId
+    }?.second?.let { r ->
+        val span = r.startMs?.let { start ->
+            " from ${UserReference.formatTime(start)}" +
+                (r.spanEndMs?.let { " to ${UserReference.formatTime(it)}" } ?: "")
+        }.orEmpty()
+        "${r.lines.size} lines$span" + if (r.lines.any { it.speaker != null }) ", with speakers" else ""
+    }
+
+    private fun setsSpan(sourceId: String): Boolean =
+        userReference?.takeIf { it.first == sourceId }?.second?.startMs != null
+
+    private fun hasSpeakers(sourceId: String): Boolean = userReference?.takeIf {
+        it.first == sourceId
+    }?.second?.lines?.any { it.speaker != null && it.startMs != null } ==
+        true
 
     fun setMlKit(on: Boolean) = _state.update { it.copy(mlKit = on) }
 
@@ -125,11 +261,19 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         if (model != null && !runner.isDownloaded(model)) return
         val sourceId = s.sourceId ?: return
         launchBusy {
-            val audio = audio(sourceId, s.minutes)
-            val report = runner.run(audio, model, s.mlKit) { status -> _state.update { it.copy(status = status) } }
-                .format()
+            val audio = audio(sourceId, s)
+            val result = runner.run(audio, model, s.mlKit) { status -> _state.update { it.copy(status = status) } }
+            val report = result.format()
             DebugLog.i(TAG, report)
-            _state.update { it.copy(report = report) }
+            lastRun = (audio to result).takeIf { audio.clips == null && sourceId != BenchmarkSources.TEST_PODCAST_ID }
+            _state.update { st ->
+                st.copy(
+                    report = report,
+                    draftEngines = lastRun?.second?.runs?.filter {
+                        it.phrases.isNotEmpty()
+                    }?.map { it.engine }.orEmpty(),
+                )
+            }
             "Finished; the report is also in the debug log"
         }
     }
@@ -140,7 +284,23 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun selectedModel(): AsrModel? = _state.value.modelId?.let(AsrModels::of)
 
-    private suspend fun audio(sourceId: String, minutes: Int): BenchmarkAudio {
+    private suspend fun audio(sourceId: String, s: BenchmarkState): BenchmarkAudio {
+        val minutes = s.minutes
+        if (sourceId == BenchmarkSources.FLEURS_ID) {
+            val clips = fleurs.prepare(s.clips) { status -> _state.update { it.copy(status = status) } }
+            require(clips.isNotEmpty()) { "No FLEURS clips could be prepared" }
+            return BenchmarkAudio(
+                "FLEURS ja test, ${clips.size} clips",
+                clips.first().second.toUri(),
+                null,
+                AsrBenchmarkReport.Reference.Clips(
+                    "FLEURS ja test (CC BY 4.0)",
+                    clips.map { (clip, _) -> AsrBenchmarkReport.Reference.Clip(clip.id, clip.text) },
+                ),
+                language = Languages.JAPANESE,
+                clips = clips.map { it.second.toUri() },
+            )
+        }
         if (sourceId == BenchmarkSources.TEST_PODCAST_ID) {
             val app = getApplication<Application>()
             val truth = withContext(Dispatchers.IO) {
@@ -160,6 +320,32 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         }
         val episode = container.episodes.get(sourceId) ?: throw IllegalStateException("The episode is gone")
         val uri = episode.uri ?: throw IllegalStateException("\"${episode.title}\" isn't on the device")
+        val podcast = episode.podcastId?.let { container.database.podcasts().get(it) }
+        val language = Languages.resolve(
+            podcast?.languageOverride,
+            episode.languageOverride,
+            podcast?.language,
+            container.settings.current.studyLanguage,
+        )
+        userReference?.takeIf { it.first == sourceId }?.second?.let { file ->
+            val start = file.startMs ?: (s.startMinutes * 60_000L)
+            val limit = file.spanEndMs?.let { it - start } ?: (minutes * 60_000L)
+            val reference = if (file.startMs != null) {
+                AsrBenchmarkReport.Reference.Exact("the owner's reference file", file.text)
+            } else {
+                AsrBenchmarkReport.Reference.Untimed(listOf(file.text))
+            }
+            return BenchmarkAudio(
+                "\"${episode.title}\", ${UserReference.formatTime(start)}–${UserReference.formatTime(start + limit)}",
+                uri,
+                limit,
+                reference,
+                startMs = start,
+                language = language,
+                notes = file.conventions + "Reference: the owner's own file, read on the device only",
+            )
+        }
+        val startMs = s.startMinutes * 60_000L
         val limitMs = minutes * 60_000L
         val url = episode.transcriptUrl
         val type = episode.transcriptType
@@ -180,7 +366,15 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
 
             else -> null
         }
-        return BenchmarkAudio("\"${episode.title}\", first $minutes min", uri, limitMs, reference)
+        val from = if (startMs > 0) "$minutes min from ${UserReference.formatTime(startMs)}" else "first $minutes min"
+        return BenchmarkAudio(
+            "\"${episode.title}\", $from",
+            uri,
+            limitMs,
+            reference,
+            startMs = startMs,
+            language = language,
+        )
     }
 
     private fun launchBusy(block: suspend () -> String) {

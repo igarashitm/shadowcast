@@ -1,5 +1,7 @@
 package io.github.igarashitm.shadowcast.benchmark
 
+import io.github.igarashitm.shadowcast.language.Languages
+import io.github.igarashitm.shadowcast.transcript.TextUnits
 import io.github.igarashitm.shadowcast.transcript.TimedWord
 import java.util.Locale
 import kotlin.math.abs
@@ -17,7 +19,15 @@ data class AsrBenchmarkReport(
     val reference: Reference?,
     val runs: List<EngineRun>,
     val device: String,
+    /** The audio's language: English is scored in words (WER), Japanese in characters (CER). */
+    val language: String = Languages.ENGLISH,
+    /** Lines for the header, e.g. the reference file's "# convention: …" (#60). */
+    val notes: List<String> = emptyList(),
 ) {
+    private val units = TextUnits.forLanguage(language)
+    private val byCharacter = units == TextUnits.CHARACTERS
+    private val rateName = if (byCharacter) "CER" else "WER"
+
     /** A reference text. */
     sealed interface Reference {
         /** Exactly the speech in the audio, like the test podcast's ground truth. */
@@ -31,20 +41,28 @@ data class AsrBenchmarkReport(
 
         /** A publisher transcript without times (HTML or plain text), aligned by text the same way. */
         data class Untimed(val words: List<String>) : Reference
+
+        /**
+         * Separate clips with their own texts, each run as one phrase in order (FLEURS, #60):
+         * every engine's phrase i is scored against clip i.
+         */
+        data class Clips(val source: String, val clips: List<Clip>) : Reference
+
+        data class Clip(val id: String, val text: String)
     }
 
     /** Where the audio is in a [Reference.Transcript], shared by every engine; null when it couldn't be found. */
     val span: ReferenceSpan? by lazy {
-        val outputs = runs.map { ReferenceAlignment.words(it.phrases) }
+        val outputs = runs.map { ReferenceAlignment.words(it.phrases, units) }
         when (val ref = reference) {
-            is Reference.Transcript -> ReferenceAlignment.span(ref.words, outputs)
-            is Reference.Untimed -> ReferenceAlignment.span(untimedWords, outputs, timed = false)
+            is Reference.Transcript -> ReferenceAlignment.span(ref.words, outputs, units = units)
+            is Reference.Untimed -> ReferenceAlignment.span(untimedWords, outputs, timed = false, units = units)
             else -> null
         }
     }
 
     private val untimedWords: List<TimedWord> by lazy {
-        (reference as? Reference.Untimed)?.words.orEmpty().map { TimedWord(it, 0) }
+        (reference as? Reference.Untimed)?.words.orEmpty().flatMap { units.of(it) }.map { TimedWord(it, 0) }
     }
 
     /** The text every engine is scored against. */
@@ -53,6 +71,7 @@ data class AsrBenchmarkReport(
             is Reference.Exact -> ref.text
             is Reference.Transcript -> span?.let { ReferenceAlignment.text(ref.words, it) }
             is Reference.Untimed -> span?.let { ReferenceAlignment.text(untimedWords, it) }
+            is Reference.Clips -> ref.clips.joinToString(" ") { it.text }
             null -> null
         }
     }
@@ -141,22 +160,52 @@ data class AsrBenchmarkReport(
         }
     }
 
-    fun werOf(run: EngineRun): WordErrorRate? = referenceText?.let { WordErrorRate.of(it, run.text) }
+    /** [run]'s error rate: WER, or CER for Japanese; for clips, summed over the clips. */
+    fun werOf(run: EngineRun): WordErrorRate? {
+        val clips = (reference as? Reference.Clips)?.clips
+        if (clips != null) return clipRates(run)?.fold(WordErrorRate.ZERO) { a, b -> a + b }
+        return referenceText?.let { WordErrorRate.of(it, run.text, units) }
+    }
 
-    /** Words of [run]'s output the reference has nothing for (runs of [MIN_UNMATCHED_RUN] insertions). */
-    fun unmatchedOf(run: EngineRun): Int? =
-        referenceText?.let { WordErrorRate.unmatchedWords(it, run.text, MIN_UNMATCHED_RUN) }
+    /** Each clip's error rate for [run] (null when it isn't a clips reference). */
+    fun clipRates(run: EngineRun): List<WordErrorRate>? =
+        (reference as? Reference.Clips)?.clips?.mapIndexed { i, clip ->
+            WordErrorRate.of(clip.text, run.phrases.getOrNull(i)?.text.orEmpty(), units)
+        }
+
+    /** Units of [run]'s output the reference has nothing for (runs of [MIN_UNMATCHED_RUN] insertions). */
+    fun unmatchedOf(run: EngineRun): Int? = referenceText?.takeIf { reference !is Reference.Clips }
+        ?.let {
+            WordErrorRate.unmatchedWords(
+                it,
+                run.text,
+                MIN_UNMATCHED_RUN * if (byCharacter) CHARS_PER_WORD else 1,
+                units,
+            )
+        }
 
     fun format(): String = buildString {
-        appendLine("ASR benchmark: $audio (${formatDuration(audioMs)})")
+        appendLine(
+            "ASR benchmark: $audio (${formatDuration(audioMs)})" +
+                if (language != Languages.ENGLISH) ", $language" else "",
+        )
         appendLine(device)
         appendLine("Reference: " + describeReference())
-        appendLine(
-            "WER after lower-casing, dropping punctuation and spelling out numbers; years still count " +
-                "(\"1990\" vs \"nineteen ninety\"). S/D/I: substitutions, deletions (missed words), insertions.",
-        )
+        for (note in notes) appendLine(note)
+        if (byCharacter) {
+            appendLine(
+                "CER (character error rate) after NFKC (full-/half-width forms equal), dropping punctuation and " +
+                    "spaces. Not unified, so they count as errors: kanji numerals vs digits (三/3), and loanwords " +
+                    "written in katakana vs Latin letters. S/D/I: substitutions, deletions (missed), insertions.",
+            )
+        } else {
+            appendLine(
+                "WER after lower-casing, dropping punctuation and spelling out numbers; years still count " +
+                    "(\"1990\" vs \"nineteen ninety\"). S/D/I: substitutions, deletions (missed words), insertions.",
+            )
+        }
         appendLine()
-        appendLine("engine | load | RTF | phrase RTF p50/p90 | peak RSS | WER (S/D/I)")
+        appendLine("engine | load | RTF | phrase RTF p50/p90 | peak RSS | $rateName (S/D/I)")
         for (run in runs) {
             val wer = werOf(run)
             appendLine(
@@ -172,6 +221,17 @@ data class AsrBenchmarkReport(
                         ?: "-",
                 ).joinToString(" | "),
             )
+        }
+        (reference as? Reference.Clips)?.let { ref ->
+            appendLine()
+            appendLine("clip | " + runs.joinToString(" | ") { "${it.engine} $rateName" })
+            val rates = runs.map { clipRates(it).orEmpty() }
+            for ((i, clip) in ref.clips.withIndex()) {
+                appendLine(
+                    clip.id + " | " +
+                        rates.joinToString(" | ") { r -> r.getOrNull(i)?.rate?.let { fmt(it * 100, 1) + "%" } ?: "-" },
+                )
+            }
         }
         for (run in runs) {
             appendLine()
@@ -191,22 +251,25 @@ data class AsrBenchmarkReport(
     }
 
     private fun describeReference(): String {
-        val words = referenceText?.let { WordErrorRate.normalize(it).size }
+        val count = referenceText?.let { units.of(it).size }
+        val words = "$count " + if (byCharacter) "characters" else "words"
         return when (val ref = reference) {
             null -> "none (outputs only)"
 
-            is Reference.Exact -> "${ref.source}, $words words"
+            is Reference.Exact -> "${ref.source}, $words"
+
+            is Reference.Clips -> "${ref.source}, ${ref.clips.size} clips, $words"
 
             is Reference.Transcript -> span?.let { s ->
                 "publisher transcript, aligned by text (span ${formatDuration(
                     s.startMs,
                 )}–${formatDuration(s.endMs)}, " +
-                    "offset ${s.offsetMs?.let { formatOffset(it) } ?: "?"}), $words words"
+                    "offset ${s.offsetMs?.let { formatOffset(it) } ?: "?"}), $words"
             } ?: "publisher transcript, but no part of it matched the outputs (outputs only)"
 
             is Reference.Untimed -> span?.let { s ->
                 "publisher transcript (untimed), aligned by text (words ${s.first + 1}–${s.last + 1}, matched audio " +
-                    "${formatDuration(s.audioStartMs)}–${formatDuration(s.audioEndMs)}), $words words"
+                    "${formatDuration(s.audioStartMs)}–${formatDuration(s.audioEndMs)}), $words"
             } ?: "publisher transcript (untimed), but no part of it matched the outputs (outputs only)"
         }
     }
@@ -214,6 +277,9 @@ data class AsrBenchmarkReport(
     private fun formatOffset(ms: Long): String = (if (ms >= 0) "+" else "-") + "${abs(ms) / 1000} s"
 
     private companion object {
+        /** About how many characters a word is in Japanese, to count unmatched runs comparably. */
+        const val CHARS_PER_WORD = 3
+
         /** Fewer inserted words in a row than this are misrecognitions, not speech the reference lacks. */
         const val MIN_UNMATCHED_RUN = 8
         const val MAX_WORDS_PER_SECOND = 6.0
