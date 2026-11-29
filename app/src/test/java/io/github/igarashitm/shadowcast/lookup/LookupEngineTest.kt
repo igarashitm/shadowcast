@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -168,8 +169,15 @@ class LookupEngineTest {
         val last = engine(model, translator).lookUp(request).toList().last() as LookupUpdate.Answer
 
         assertTrue(model.prompts.single().contains("Explain the Japanese expression \"支流\""))
-        assertEquals(listOf("意味: [ja] a tributary.", "例文: 川の支流を歩いた。"), last.shown())
-        assertEquals(listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE), last.lines.map { it.language })
+        assertEquals(
+            listOf(
+                "Gemini Nano isn't validated for Japanese; this explanation may be unreliable.",
+                "意味: [ja] a tributary.",
+                "例文: 川の支流を歩いた。",
+            ),
+            last.shown(),
+        )
+        assertEquals(listOf(null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE), last.lines.map { it.language })
         assertEquals(listOf("en" to "ja"), translator.pairs)
     }
 
@@ -191,5 +199,18 @@ class LookupEngineTest {
 
         val reason = (updates.single() as LookupUpdate.Unavailable).reason
         assertTrue(reason, reason.contains("already in Japanese"))
+    }
+
+    @Test
+    fun explanationsOfJapaneseAreMarkedAsPossiblyUnreliable() = runTest {
+        val japanese = engine().lookUp(request(LookupLanguage.JAPANESE, source = LookupLanguage.JAPANESE)).toList()
+        val last = japanese.last() as LookupUpdate.Answer
+        assertTrue(
+            last.lines.first().text,
+            last.lines.first().text.startsWith("Gemini Nano isn't validated for Japanese"),
+        )
+        assertNull(last.lines.first().language)
+        val english = lookUp(engine(), LookupLanguage.ENGLISH).last() as LookupUpdate.Answer
+        assertTrue(english.lines.none { it.text.startsWith("Gemini Nano isn't validated") })
     }
 }

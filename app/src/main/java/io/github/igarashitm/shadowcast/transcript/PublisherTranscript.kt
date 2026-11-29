@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.transcript
 
+import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.feed.TranscriptLink
+import io.github.igarashitm.shadowcast.language.Languages
 import org.json.JSONObject
 
 /** One timed line of a publisher transcript: a subtitle cue, or a JSON segment (often one word). */
@@ -40,12 +42,12 @@ object PublisherTranscript {
     }
 
     /**
-     * The transcript to use for an English episode: a timed format in English (or no stated
-     * language), preferring JSON (word timings) over WebVTT over SRT. Null when none fits.
+     * The transcript to use for an episode in [language]: a timed format in that language (or no
+     * stated language), preferring JSON (word timings) over WebVTT over SRT. Null when none fits.
      */
-    fun choose(links: List<TranscriptLink>): TranscriptLink? = links
+    fun choose(links: List<TranscriptLink>, language: String = Languages.ENGLISH): TranscriptLink? = links
         .filter { formatOf(it.type) != null }
-        .filter { it.language == null || it.language.lowercase().startsWith("en") }
+        .filter { it.language == null || ShowFilters.baseLanguage(it.language) == language }
         .minByOrNull { formatOf(it.type)?.ordinal ?: Int.MAX_VALUE }
 
     fun parse(format: Format, text: String): List<Cue> = when (format) {

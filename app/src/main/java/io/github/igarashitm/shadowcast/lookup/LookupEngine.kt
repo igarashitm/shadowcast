@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.lookup
 
 import io.github.igarashitm.shadowcast.debug.Logger
+import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -76,7 +77,12 @@ class LookupEngine(
 
                 is ExplainUpdate.Text -> {
                     explanation = it.text
-                    emit(LookupUpdate.Answer(lines(explanation, explanationLanguage, request.source), done = false))
+                    emit(
+                        LookupUpdate.Answer(
+                            noted(request, lines(explanation, explanationLanguage, request.source)),
+                            done = false,
+                        ),
+                    )
                 }
 
                 is ExplainUpdate.Unavailable -> {
@@ -91,8 +97,20 @@ class LookupEngine(
         } else {
             lines(explanation, explanationLanguage, request.source)
         }
-        emit(LookupUpdate.Answer(answer, done = true))
+        emit(LookupUpdate.Answer(noted(request, answer), done = true))
     }
+
+    /**
+     * [lines] with a note in front when Gemini Nano isn't validated for the expression's language
+     * ([LanguageFeatures.geminiValidated]): the explanation is still shown, but the user is told
+     * to weigh it.
+     */
+    private fun noted(request: LookupRequest, lines: List<AnswerLine>): List<AnswerLine> =
+        if (LanguageFeatures.geminiValidated(request.source.code)) {
+            lines
+        } else {
+            listOf(AnswerLine(null, LanguageFeatures.geminiNote(request.source.code), null)) + lines
+        }
 
     /** Makes sure [source] can be translated into [target], downloading models on first use. */
     private suspend fun FlowCollector<LookupUpdate>.prepare(source: LookupLanguage, target: LookupLanguage): Boolean {

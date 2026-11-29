@@ -20,6 +20,8 @@ interface Transcriber {
         resume: ResumePoint = ResumePoint.START,
         names: List<String> = emptyList(),
         speakers: SpeakerLabeling? = null,
+        /** The episode's language ([io.github.igarashitm.shadowcast.language.Languages]), e.g. "en" or "ja". */
+        language: String = "en",
     ): Flow<TranscriptionUpdate>
 }
 

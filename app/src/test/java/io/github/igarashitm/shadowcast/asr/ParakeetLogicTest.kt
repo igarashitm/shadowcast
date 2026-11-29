@@ -198,7 +198,7 @@ class ParakeetLogicTest {
     fun theEngineFollowsTheSettingAndWhatIsInstalled() = runBlocking {
         val large = AsrModels.PARAKEET_LARGE
         val small = AsrModels.PARAKEET_SMALL
-        assertEquals(EngineDecision.Advanced, EngineChoice.decide(Engine.AUTOMATIC, { true }, large))
+        assertEquals(EngineDecision.Advanced(), EngineChoice.decide(Engine.AUTOMATIC, { true }, large))
         assertEquals(EngineDecision.Parakeet(large), EngineChoice.decide(Engine.AUTOMATIC, { false }, large))
         assertTrue((EngineChoice.decide(Engine.AUTOMATIC, { false }, null) as EngineDecision.Basic).offerModel)
         assertEquals(
@@ -226,7 +226,8 @@ class ParakeetLogicTest {
 
     @Test
     fun onlyMlKitNeedsTheMicrophonePermission() {
-        assertTrue(EngineDecision.Advanced.needsRecordAudio)
+        assertTrue(EngineDecision.Advanced().needsRecordAudio)
+        assertFalse(EngineDecision.Unavailable("xx", "none").needsRecordAudio)
         assertTrue(EngineDecision.Basic("ML Kit Basic is chosen in Settings", offerModel = false).needsRecordAudio)
         assertFalse(EngineDecision.Parakeet(AsrModels.PARAKEET_SMALL).needsRecordAudio)
     }

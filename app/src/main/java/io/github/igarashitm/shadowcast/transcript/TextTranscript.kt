@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.transcript
 
+import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.feed.TranscriptLink
+import io.github.igarashitm.shadowcast.language.Languages
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -23,10 +25,10 @@ object TextTranscript {
 
     fun isUntimed(type: String): Boolean = type.substringBefore(';').trim().lowercase() in UNTIMED
 
-    /** The untimed transcript to use for an English episode, HTML first; null when the item has none. */
-    fun choose(links: List<TranscriptLink>): TranscriptLink? = links
+    /** The untimed transcript to use for an episode in [language], HTML first; null when the item has none. */
+    fun choose(links: List<TranscriptLink>, language: String = Languages.ENGLISH): TranscriptLink? = links
         .filter { isUntimed(it.type) }
-        .filter { it.language == null || it.language.lowercase().startsWith("en") }
+        .filter { it.language == null || ShowFilters.baseLanguage(it.language) == language }
         .minByOrNull { if (it.type.lowercase().startsWith("text/html")) 0 else 1 }
 
     fun parse(type: String, body: String): List<TranscriptParagraph> =

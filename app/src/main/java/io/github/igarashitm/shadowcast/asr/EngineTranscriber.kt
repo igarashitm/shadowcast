@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.asr
 
 import android.net.Uri
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.Transcriber
@@ -19,7 +20,7 @@ import kotlinx.coroutines.flow.flow
 class EngineTranscriber(
     private val engine: () -> Engine,
     private val installed: () -> AsrModel?,
-    private val advancedAvailable: suspend () -> Boolean,
+    private val advancedAvailable: suspend (String) -> Boolean,
     private val advanced: Transcriber,
     private val basic: Transcriber,
     private val parakeet: (AsrModel) -> Transcriber,
@@ -30,12 +31,16 @@ class EngineTranscriber(
         resume: ResumePoint,
         names: List<String>,
         speakers: SpeakerLabeling?,
+        language: String,
     ): Flow<TranscriptionUpdate> = flow {
         val setting = engine()
-        val decision = decision()
+        val decision = decision(language)
         val chosen = when (decision) {
-            EngineDecision.Advanced -> {
-                DebugLog.i(TAG, "Engine ${setting.label}: Gemini Nano (Advanced) is available, using ML Kit")
+            is EngineDecision.Advanced -> {
+                DebugLog.i(
+                    TAG,
+                    "Engine ${setting.label}: Gemini Nano (Advanced) is available for $language, using ML Kit",
+                )
                 advanced
             }
 
@@ -49,12 +54,18 @@ class EngineTranscriber(
                 if (decision.offerModel) onOffer()
                 basic
             }
+
+            is EngineDecision.Unavailable -> {
+                DebugLog.w(TAG, "Engine ${setting.label}: nothing transcribes ${decision.language} on this device")
+                throw UnsupportedOperationException(decision.message)
+            }
         }
-        emitAll(chosen.transcribe(audio, resume, names, speakers))
+        emitAll(chosen.transcribe(audio, resume, names, speakers, language))
     }
 
     /** What would transcribe now, without starting anything; e.g. to know whether RECORD_AUDIO is needed. */
-    suspend fun decision(): EngineDecision = EngineChoice.decide(engine(), advancedAvailable, installed())
+    suspend fun decision(language: String = Languages.ENGLISH): EngineDecision =
+        EngineChoice.decide(engine(), advancedAvailable, installed(), language)
 
     private companion object {
         const val TAG = "Transcription"

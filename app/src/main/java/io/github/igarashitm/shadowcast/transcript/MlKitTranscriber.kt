@@ -19,6 +19,7 @@ import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
 import io.github.igarashitm.shadowcast.audio.Wav
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
+import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 import java.io.File
@@ -44,7 +45,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 class MlKitTranscriber(
     private val context: Context,
     private val gate: ModelGate,
-    private val locale: Locale = Locale.US,
     private val useGeminiNano: () -> Boolean = { true },
 ) : Transcriber {
 
@@ -53,15 +53,17 @@ class MlKitTranscriber(
         resume: ResumePoint,
         names: List<String>,
         speakers: SpeakerLabeling?,
+        language: String,
     ): Flow<TranscriptionUpdate> = flow {
-        DebugLog.i(TAG, "Transcribe $audio from ${resume.fromMs} ms (segment ${resume.nextSegmentIndex})")
-        val (client, mode) = openRecognizer()
-        val recognizer = Recognizer(client, mode)
+        val locale = Languages.recognizerLocale(language)
+        DebugLog.i(TAG, "Transcribe $audio from ${resume.fromMs} ms (segment ${resume.nextSegmentIndex}) in $locale")
+        val (client, mode) = openRecognizer(locale)
+        val recognizer = Recognizer(client, mode, locale)
         try {
             ensureModel(client, mode)
             val durationMs = AudioDecoder.durationMs(context, audio)
             DebugLog.i(TAG, "Using ${mode.label}; audio duration $durationMs ms")
-            emit(TranscriptionUpdate.Started(durationMs, engine = "ML Kit ${mode.label}"))
+            emit(TranscriptionUpdate.Started(durationMs, engine = label(mode, locale)))
 
             val segmenter = PhraseSegmenter(startMs = resume.fromMs)
             val corrector = NameCorrector(names, CommonWords.load(context)).takeIf { !it.isEmpty }
@@ -103,13 +105,14 @@ class MlKitTranscriber(
     }
 
     /** The current ML Kit client, replaced when one is left broken by a busy model. */
-    private inner class Recognizer(var client: SpeechRecognizer, val mode: Mode) : PhraseRecognizer {
+    private inner class Recognizer(var client: SpeechRecognizer, val mode: Mode, val locale: Locale) :
+        PhraseRecognizer {
         override suspend fun recognize(phrase: Phrase, padMs: Long): RecognitionResult =
             recognizeOnce(client, phrase, padMs)
 
         override suspend fun reset() {
             runCatching { client.close() }
-            client = newClient(mode)
+            client = newClient(mode, locale)
             DebugLog.i(TAG, "Recreated ${mode.label} recognizer: ${statusName(client.checkStatus())}")
         }
     }
@@ -119,24 +122,28 @@ class MlKitTranscriber(
         BASIC(SpeechRecognizerOptions.Mode.MODE_BASIC, "Basic"),
     }
 
-    private fun newClient(mode: Mode): SpeechRecognizer = SpeechRecognition.getClient(
+    private fun newClient(mode: Mode, locale: Locale): SpeechRecognizer = SpeechRecognition.getClient(
         speechRecognizerOptions {
-            locale = this@MlKitTranscriber.locale
+            this.locale = locale
             preferredMode = mode.value
         },
     )
+
+    /** "ML Kit Basic", or with the locale when it isn't English: "ML Kit Basic (ja-JP)". */
+    private fun label(mode: Mode, locale: Locale): String =
+        "ML Kit ${mode.label}" + if (locale.language == Languages.ENGLISH) "" else " (${locale.toLanguageTag()})"
 
     /**
      * Prefers Gemini Nano, but falls back to Basic mode explicitly: on devices without Gemini Nano
      * an Advanced client reports UNAVAILABLE rather than switching modes by itself. With Gemini Nano
      * turned off in Settings, only Basic is tried.
      */
-    private suspend fun openRecognizer(): Pair<SpeechRecognizer, Mode> {
+    private suspend fun openRecognizer(locale: Locale): Pair<SpeechRecognizer, Mode> {
         val statuses = mutableListOf<String>()
         val modes = if (useGeminiNano()) Mode.entries else listOf(Mode.BASIC)
         if (modes.size < Mode.entries.size) DebugLog.i(TAG, "Gemini Nano is turned off in Settings")
         for (mode in modes) {
-            val recognizer = newClient(mode)
+            val recognizer = newClient(mode, locale)
             val status = runCatching { recognizer.checkStatus() }
                 .onFailure { DebugLog.w(TAG, "checkStatus failed for ${mode.label}", it) }
                 .getOrDefault(FeatureStatus.UNAVAILABLE)
@@ -152,8 +159,9 @@ class MlKitTranscriber(
     }
 
     /** Whether Gemini Nano's Advanced recognition can run here (available or downloadable), for the engine choice. */
-    suspend fun advancedAvailable(): Boolean {
-        val client = newClient(Mode.ADVANCED)
+    suspend fun advancedAvailable(language: String): Boolean {
+        val locale = Languages.recognizerLocale(language)
+        val client = newClient(Mode.ADVANCED, locale)
         return try {
             val status = runCatching { client.checkStatus() }.getOrDefault(FeatureStatus.UNAVAILABLE)
             DebugLog.i(TAG, "${Mode.ADVANCED.label} (locale $locale) status: ${statusName(status)}")

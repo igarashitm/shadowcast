@@ -470,6 +470,14 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repository.setQueueMode(podcastId, mode) }
     }
 
+    /** Sets the spoken language of [podcastId]'s episodes (#59), or follows its feed again with null. */
+    fun setLanguage(podcastId: Long, language: String?) {
+        viewModelScope.launch {
+            repository.setLanguage(podcastId, language)
+            DebugLog.i("Library", "Podcast $podcastId language set to ${language ?: "the feed's"}")
+        }
+    }
+
     fun setPlayed(episode: Episode, played: Boolean) {
         viewModelScope.launch { episodeStore.setPlayed(episode.id, played) }
     }

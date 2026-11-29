@@ -7,6 +7,7 @@ import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
+import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 import io.github.igarashitm.shadowcast.transcript.CommonWords
@@ -39,7 +40,9 @@ class ParakeetTranscriber(
         resume: ResumePoint,
         names: List<String>,
         speakers: SpeakerLabeling?,
+        language: String,
     ): Flow<TranscriptionUpdate> = flow {
+        require(LanguageFeatures.parakeet(language)) { LanguageFeatures.parakeetReason(language) }
         DebugLog.i(TAG, "Transcribe $audio from ${resume.fromMs} ms with ${model.name}")
         val recognizer = engine.acquire(model)
         try {

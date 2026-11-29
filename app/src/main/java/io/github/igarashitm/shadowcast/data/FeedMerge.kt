@@ -5,6 +5,8 @@ import io.github.igarashitm.shadowcast.data.db.PodcastEntity
 import io.github.igarashitm.shadowcast.feed.FeedValidators
 import io.github.igarashitm.shadowcast.feed.ParsedEpisode
 import io.github.igarashitm.shadowcast.feed.ParsedFeed
+import io.github.igarashitm.shadowcast.feed.ShowFilters
+import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TextTranscript
 import java.security.MessageDigest
@@ -68,14 +70,22 @@ object FeedMerge {
                         EpisodeEntity(id = episodeId(podcastId, key), title = item.title, addedAt = now),
                         podcastId,
                         feed.artworkUrl,
+                        feedLanguage(feed),
                     )
             } else {
-                val merged = fromFeed(item, stored, podcastId, feed.artworkUrl)
+                val merged = fromFeed(item, stored, podcastId, feed.artworkUrl, feedLanguage(feed))
                 if (merged != stored) updated += merged
             }
         }
         return EpisodeChanges(inserted, updated)
     }
+
+    /**
+     * The language publisher transcripts are chosen in: the feed's, or English when it states none
+     * (as before #59). A language the user sets on the podcast applies to transcription and
+     * lookups; transcripts already chosen stay as they are.
+     */
+    private fun feedLanguage(feed: ParsedFeed): String = ShowFilters.baseLanguage(feed.language) ?: Languages.ENGLISH
 
     /**
      * A duration measured from downloaded audio beats the feed's, which is often rounded or wrong.
@@ -87,10 +97,11 @@ object FeedMerge {
         base: EpisodeEntity,
         podcastId: Long,
         podcastArtwork: String?,
+        language: String,
     ): EpisodeEntity {
         val measured = base.durationMs.takeIf { base.localUri != null && it > 0 }
-        val transcript = PublisherTranscript.choose(item.transcripts)
-        val untimed = if (transcript == null) TextTranscript.choose(item.transcripts) else null
+        val transcript = PublisherTranscript.choose(item.transcripts, language)
+        val untimed = if (transcript == null) TextTranscript.choose(item.transcripts, language) else null
         return base.copy(
             podcastId = podcastId,
             feedKey = item.key,

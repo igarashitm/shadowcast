@@ -91,6 +91,9 @@ class PodcastRepository(
 
     suspend fun setQueueMode(podcastId: Long, mode: QueueMode) = podcasts.setQueueMode(podcastId, mode)
 
+    /** Sets the language of [podcastId]'s episodes (#59), or follows the feed again with null. */
+    suspend fun setLanguage(podcastId: Long, language: String?) = podcasts.setLanguageOverride(podcastId, language)
+
     suspend fun queueMode(podcastId: Long): QueueMode = podcasts.get(podcastId)?.queueMode ?: QueueMode.End
 
     suspend fun unplayedCount(podcastId: Long): Int = episodeDao.unplayedCount(podcastId)

@@ -43,6 +43,8 @@ data class Episode(
     val textTranscriptType: String? = null,
     /** The transcript the user chose ("publisher" or "device"; see `TranscriptSource`), or null for the default. */
     val transcriptSource: String? = null,
+    /** The language the user chose for an opened file (#59); null for the study language. */
+    val languageOverride: String? = null,
     /** The saved publisher transcript's label, e.g. "Publisher (WebVTT)"; null until one is saved. */
     val publisherEngine: String? = null,
     val publisherError: String? = null,

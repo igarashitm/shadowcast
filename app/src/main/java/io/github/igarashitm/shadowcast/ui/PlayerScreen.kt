@@ -87,6 +87,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.language.LanguageFeatures
+import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.TextApp
 import io.github.igarashitm.shadowcast.lookup.TextApps
@@ -117,12 +119,25 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
         .takeIf { it >= 0 && state.words[it].segmentIndex == activeSegment } ?: -1
     var menuOpen by remember { mutableStateOf(false) }
     var choosingTranslation by remember { mutableStateOf(false) }
+    var choosingLanguage by remember { mutableStateOf(false) }
+    if (choosingLanguage) {
+        LanguageDialog(
+            current = state.episode?.languageOverride,
+            defaultLabel = "Study language",
+            onChoose = { language ->
+                choosingLanguage = false
+                vm.setFileLanguage(language)
+            },
+            onDismiss = { choosingLanguage = false },
+        )
+    }
     state.modelOffer?.let { offer ->
         ModelOfferDialog(offer, onChoose = vm::chooseParakeetModel, onDecline = vm::declineParakeetModel)
     }
     if (choosingTranslation) {
         TranslationDialog(
             current = state.translation?.language,
+            spoken = state.language,
             onChoose = { language ->
                 choosingTranslation = false
                 vm.setTranscriptTranslation(language)
@@ -175,6 +190,15 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                                 choosingTranslation = true
                             },
                         )
+                        if (state.isFile) {
+                            DropdownMenuItem(
+                                text = { Text("Language: ${Languages.nativeName(state.language)}…") },
+                                onClick = {
+                                    menuOpen = false
+                                    choosingLanguage = true
+                                },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Stop and close") },
                             onClick = {
@@ -394,6 +418,9 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
                     style = style,
                 )
             }
+        }
+        LanguageFeatures.playerNote(state.language)?.let {
+            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         state.publisherNote?.let {
             Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -716,7 +743,12 @@ private suspend fun PointerInputScope.selectionDrag(layout: WordLayout, onDrag: 
 }
 
 @Composable
-private fun TranslationDialog(current: LookupLanguage?, onChoose: (LookupLanguage?) -> Unit, onDismiss: () -> Unit) {
+private fun TranslationDialog(
+    current: LookupLanguage?,
+    spoken: String,
+    onChoose: (LookupLanguage?) -> Unit,
+    onDismiss: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Translate the transcript") },
@@ -728,7 +760,7 @@ private fun TranslationDialog(current: LookupLanguage?, onChoose: (LookupLanguag
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
-                val choices = listOf<LookupLanguage?>(null) + LookupLanguage.ALL.filter { !it.isEnglish }
+                val choices = listOf<LookupLanguage?>(null) + LookupLanguage.ALL.filter { it.code != spoken }
                 for (language in choices) {
                     Row(
                         Modifier.fillMaxWidth().clickable { onChoose(language) }.padding(vertical = 8.dp),

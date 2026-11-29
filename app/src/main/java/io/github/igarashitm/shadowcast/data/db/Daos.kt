@@ -41,6 +41,9 @@ interface PodcastDao {
     @Query("UPDATE podcasts SET queueMode = :mode WHERE id = :id")
     suspend fun setQueueMode(id: Long, mode: QueueMode)
 
+    @Query("UPDATE podcasts SET languageOverride = :language WHERE id = :id")
+    suspend fun setLanguageOverride(id: Long, language: String?)
+
     @Query("SELECT * FROM podcasts WHERE feedUrl = :feedUrl")
     suspend fun findByFeedUrl(feedUrl: String): PodcastEntity?
 

@@ -219,6 +219,7 @@ fun ShadowcastApp(
                         onMarkAllPlayed = { podcastsVm.markOlderPlayed(podcastId, keep = 0) },
                         onSetAutoDownload = { on, keep -> podcastsVm.setAutoDownload(podcastId, on, keep) },
                         onSetQueueMode = { mode -> podcastsVm.setQueueMode(podcastId, mode) },
+                        onSetLanguage = { language -> podcastsVm.setLanguage(podcastId, language) },
                         onPlayNext = { episode -> podcastsVm.playNext(episode, state.episode?.id) },
                         onMarkOlderPlayed = { podcastsVm.markOlderPlayed(podcastId) },
                         onDismissMarkOlderPlayed = { podcastsVm.dismissMarkOlderPlayed(podcastId) },

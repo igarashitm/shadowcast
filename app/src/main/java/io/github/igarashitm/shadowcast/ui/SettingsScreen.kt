@@ -37,6 +37,7 @@ import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.asr.Engine
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
+import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.settings.Settings
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
@@ -92,6 +93,23 @@ fun SettingsScreen(
                 onChange = { on -> onChange { it.copy(refreshUnmeteredOnly = on) } },
             )
             HorizontalDivider()
+            SectionTitle("Study language")
+            ChoiceRow(
+                title = "Language you're studying",
+                value = Languages.STUDY.firstOrNull { it == settings.studyLanguage } ?: Languages.ENGLISH,
+                options = Languages.STUDY,
+                label = Languages::nativeName,
+                onSelect = { language -> onChange { it.copy(studyLanguage = language) } },
+            )
+            Text(
+                "The default language filter when searching and browsing podcasts, and the spoken language of " +
+                    "opened files and of podcasts whose feed doesn't say. A podcast's own language can be changed " +
+                    "on its page (⋮ › Language).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            HorizontalDivider()
             SectionTitle("Transcription")
             ChoiceRow(
                 title = "Engine",
@@ -102,7 +120,8 @@ fun SettingsScreen(
             )
             Text(
                 "Automatic uses Gemini Nano's recognizer where the device has it, otherwise Parakeet once a model " +
-                    "is downloaded, and the built-in Basic recognizer until then. Everything runs on your device. " +
+                    "is downloaded, and the built-in Basic recognizer until then. Parakeet only supports English; " +
+                    "episodes in other languages use ML Kit in their language. Everything runs on your device. " +
                     "Applies to new transcriptions; use Re-transcribe in the player to redo an episode.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

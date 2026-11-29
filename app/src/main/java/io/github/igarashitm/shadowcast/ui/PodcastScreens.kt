@@ -63,6 +63,7 @@ import io.github.igarashitm.shadowcast.feed.PodcastSearch
 import io.github.igarashitm.shadowcast.feed.SearchPage
 import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.feed.ShowNotes
+import io.github.igarashitm.shadowcast.language.Languages
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -441,6 +442,7 @@ fun PodcastScreen(
     onMarkAllPlayed: () -> Unit,
     onSetAutoDownload: (Boolean, Int) -> Unit,
     onSetQueueMode: (QueueMode) -> Unit,
+    onSetLanguage: (String?) -> Unit,
     onPlayNext: (Episode) -> Unit,
     onMarkOlderPlayed: () -> Unit,
     onDismissMarkOlderPlayed: () -> Unit,
@@ -451,6 +453,7 @@ fun PodcastScreen(
     var confirmUnsubscribe by remember { mutableStateOf(false) }
     var confirmRetranscribe by remember { mutableStateOf(false) }
     var editAutoDownload by remember { mutableStateOf(false) }
+    var editLanguage by remember { mutableStateOf(false) }
     var notesExpanded by rememberSaveable { mutableStateOf(false) }
     val podcast = detail.podcast
     val notes = remember(podcast?.description) { ShowNotes.parse(podcast?.description) }
@@ -469,6 +472,25 @@ fun PodcastScreen(
                             menuOpen = false
                             editAutoDownload = true
                         })
+                        DropdownMenuItem(
+                            text = {
+                                val language = podcast?.languageOverride ?: podcast?.language
+                                Text(
+                                    "Language" +
+                                        (
+                                            language?.let {
+                                                ": " + Languages.nativeName(ShowFilters.baseLanguage(it) ?: it)
+                                            }
+                                                ?: ""
+                                            ) +
+                                        "…",
+                                )
+                            },
+                            onClick = {
+                                menuOpen = false
+                                editLanguage = true
+                            },
+                        )
                         if (detail.retranscribable.isNotEmpty()) {
                             DropdownMenuItem(text = { Text("Re-transcribe downloaded episodes…") }, onClick = {
                                 menuOpen = false
@@ -595,6 +617,20 @@ fun PodcastScreen(
                 if (mode != podcast.queueMode) onSetQueueMode(mode)
             },
             onDismiss = { editAutoDownload = false },
+        )
+    }
+
+    if (editLanguage && podcast != null) {
+        val feed = ShowFilters.baseLanguage(podcast.language)
+        LanguageDialog(
+            current = ShowFilters.baseLanguage(podcast.languageOverride),
+            defaultLabel =
+                feed?.let { "From the feed (${Languages.nativeName(it)})" } ?: "Study language (feed states none)",
+            onChoose = { language ->
+                editLanguage = false
+                onSetLanguage(language)
+            },
+            onDismiss = { editLanguage = false },
         )
     }
 

@@ -35,6 +35,8 @@ data class PodcastEntity(
     @ColumnInfo(defaultValue = "End") val queueMode: QueueMode = QueueMode.End,
     /** The feed's `<language>`, e.g. "en-us", for library filters and the transcription language (#44). */
     @ColumnInfo(defaultValue = "NULL") val language: String? = null,
+    /** The language the user chose for this podcast's episodes (#59), overriding [language]; null to follow the feed. */
+    @ColumnInfo(defaultValue = "NULL") val languageOverride: String? = null,
 )
 
 /**
@@ -119,6 +121,8 @@ data class EpisodeEntity(
     @ColumnInfo(defaultValue = "NULL") val chaptersUrl: String? = null,
     /** The publisher transcript synced with this download's audio (#56), as `AlignmentCodec` JSON. */
     @ColumnInfo(defaultValue = "NULL") val alignment: String? = null,
+    /** The language the user chose for an opened file (#59); null for the study language. */
+    @ColumnInfo(defaultValue = "NULL") val languageOverride: String? = null,
 )
 
 enum class DownloadState { Queued, Downloading, Failed }

@@ -32,6 +32,8 @@ import io.github.igarashitm.shadowcast.data.TranscribeAhead
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.feed.FeedText
+import io.github.igarashitm.shadowcast.language.LanguageFeatures
+import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
 import io.github.igarashitm.shadowcast.lookup.IcuWordBreaker
@@ -180,6 +182,10 @@ data class PlayerState(
     val engineNote: EngineNote? = null,
     /** Speaker names the app put on itself (publisher transcript, remembered voice), which the user can reject. */
     val autoSpeakers: Set<String> = emptySet(),
+    /** The open episode's language (#59), e.g. "en" or "ja": what it is transcribed, looked up and translated from. */
+    val language: String = Languages.ENGLISH,
+    /** Whether the open episode is an opened file, whose language is chosen in the player (podcasts set it on their page). */
+    val isFile: Boolean = false,
 ) {
     /** What made the transcript shown, e.g. "Publisher (WebVTT)" or "ML Kit Basic". */
     val transcriptLabel: String?
@@ -514,7 +520,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         translationJob?.cancel()
         val episode = _state.value.episode
         val language = settings.current.transcriptTranslation.ifEmpty { null }?.let(LookupLanguage::of)
-        if (episode == null || language == null || language.isEnglish) {
+        if (episode == null || language == null || language.code == _state.value.language) {
             _state.update { it.copy(translation = null) }
             return
         }
@@ -528,12 +534,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      * transcription in progress are picked up as they arrive.
      */
     private suspend fun translate(id: String, language: LookupLanguage, source: TranscriptSource) {
+        val sourceLanguage = _state.value.language
         val saved = store.loadTranslations(id, language.code, source)
         setTranslation(language) { TranscriptTranslation(language, saved, TranslationStatus.Translating) }
         try {
-            if (!translator.isReady(TRANSCRIPT_LANGUAGE.code, language.code)) {
+            if (!translator.isReady(sourceLanguage, language.code)) {
                 setTranslation(language) { it?.copy(status = TranslationStatus.Downloading) }
-                translator.download(TRANSCRIPT_LANGUAGE.code, language.code)
+                translator.download(sourceLanguage, language.code)
             }
             while (true) {
                 val s = _state.value
@@ -556,7 +563,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     continue
                 }
-                val text = translator.translate(TranslationPlan.text(segment), TRANSCRIPT_LANGUAGE.code, language.code)
+                val text = translator.translate(TranslationPlan.text(segment), sourceLanguage, language.code)
                 store.appendTranslation(id, language.code, segment.index, text, source)
                 setTranslation(language) {
                     it?.copy(texts = it.texts + (segment.index to text), status = TranslationStatus.Translating)
@@ -602,7 +609,18 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             played =
                 episode.playedAt != null,
         )
-        _state.update { PlayerState(episode = episode, positionMs = startMs, speed = it.speed, expanded = expand) }
+        val language = languageOf(episode)
+        if (language != Languages.ENGLISH) DebugLog.i("Library", "\"${episode.title}\" is in $language")
+        _state.update {
+            PlayerState(
+                episode = episode,
+                positionMs = startMs,
+                speed = it.speed,
+                expanded = expand,
+                language = language,
+                isFile = episode.podcastId == null,
+            )
+        }
         showTranscript(episode)
 
         val player = connected.await()
@@ -759,6 +777,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         segments: List<TranscriptSegment>,
     ): List<TranscriptSegment> {
         if (episode.textTranscriptUrl == null || segments.isEmpty()) return segments
+        if (!LanguageFeatures.nameCorrection(languageOf(episode))) return segments
         val paragraphs = store.loadTextTranscript(episode.id) ?: return segments
         val (corrected, changes) = withContext(Dispatchers.Default) {
             TranscriptCorrector.correct(segments, paragraphs)
@@ -982,8 +1001,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         return view.segments.filter { it.speaker != null }
     }
 
-    /** Proper nouns from the episode's and its podcast's metadata (see [NameCorrector]). */
+    /**
+     * Proper nouns from the episode's and its podcast's metadata (see [NameCorrector]); none for a
+     * language name correction doesn't handle (#59).
+     */
     private suspend fun namesFor(episode: Episode): List<String> {
+        val language = languageOf(episode)
+        if (!LanguageFeatures.nameCorrection(language)) {
+            DebugLog.i("Transcription", LanguageFeatures.nameCorrectionReason(language))
+            return emptyList()
+        }
         val podcast = episode.podcastId?.let { getApplication<Application>().container.database.podcasts().get(it) }
         return NameCorrector.namesIn(
             listOfNotNull(
@@ -1027,7 +1054,39 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             .checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     /** RECORD_AUDIO is missing and the engine that would run now needs it (ML Kit; Parakeet doesn't). */
-    private suspend fun micPermissionMissing(): Boolean = !hasMicPermission && transcriber.decision().needsRecordAudio
+    private suspend fun micPermissionMissing(): Boolean =
+        !hasMicPermission && transcriber.decision(_state.value.language).needsRecordAudio
+
+    /**
+     * [episode]'s language (#59): its podcast's override, an opened file's own choice, the feed's
+     * `<language>`, or the study language ([Languages.resolve]).
+     */
+    private suspend fun languageOf(episode: Episode): String {
+        val podcast = episode.podcastId?.let { getApplication<Application>().container.database.podcasts().get(it) }
+        return Languages.resolve(
+            podcast?.languageOverride,
+            episode.languageOverride,
+            podcast?.language,
+            settings.current.studyLanguage,
+        )
+    }
+
+    /**
+     * Sets the open file's language (#59), or the study language again with null. Podcasts set
+     * theirs on the podcast page. Re-transcribe to redo a transcript in the new language.
+     */
+    fun setFileLanguage(language: String?) {
+        val episode = _state.value.episode ?: return
+        if (episode.podcastId != null) return
+        viewModelScope.launch {
+            store.update(episode.id) { it.copy(languageOverride = language) }
+            val updated = store.get(episode.id) ?: return@launch
+            val resolved = languageOf(updated)
+            DebugLog.i("Library", "\"${episode.title}\" is now in $resolved")
+            _state.update { it.copy(episode = updated, language = resolved) }
+            startTranslation()
+        }
+    }
 
     fun setForeground(isForeground: Boolean) {
         foreground.value = isForeground
@@ -1113,7 +1172,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val speakers = speakerLabeling(episode)
             try {
-                transcriber.transcribe(audio, resume, namesFor(episode), speakers).collect { persist(episode.id, it) }
+                transcriber.transcribe(audio, resume, namesFor(episode), speakers, languageOf(episode))
+                    .collect { persist(episode.id, it) }
             } finally {
                 speakers?.embedder?.close()
             }
@@ -1165,7 +1225,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             val speakers = speakerLabeling(episode)
             try {
                 liveLabeling = speakers
-                transcriber.transcribe(audio, resume, namesFor(episode), speakers).collect { raw ->
+                transcriber.transcribe(audio, resume, namesFor(episode), speakers, languageOf(episode)).collect { raw ->
                     val update = renamed(episode, raw)
                     persist(episode.id, update)
                     when (update) {
@@ -1350,7 +1410,14 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         player?.pause()
         clearSelection()
         val language = LookupLanguage.of(settings.current.lookupLanguage)
-        val request = LookupRequest(expression, context, about, source = TRANSCRIPT_LANGUAGE, answer = language)
+        val request =
+            LookupRequest(
+                expression,
+                context,
+                about,
+                source = LookupLanguage.of(_state.value.language),
+                answer = language,
+            )
         lookUp(request) { LookupStack.of(it) }
         viewModelScope.launch {
             val apps = withContext(Dispatchers.IO) {
@@ -1650,8 +1717,5 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
         /** The debug switch's "ten times slower", for trying the speed note on a fast device. */
         const val DEBUG_SLOW_FACTOR = 10.0
-
-        /** Transcripts are English: [MlKitTranscriber] recognizes with an English locale. */
-        val TRANSCRIPT_LANGUAGE = LookupLanguage.ENGLISH
     }
 }
