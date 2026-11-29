@@ -33,6 +33,7 @@ class Explainer(
         about: String? = null,
         source: LookupLanguage = LookupLanguage.ENGLISH,
         answerIn: String? = null,
+        senses: List<String> = emptyList(),
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
         if (!enabled()) {
@@ -61,7 +62,7 @@ class Explainer(
             }
         }
 
-        val prompt = LookupPrompt.build(expression, context, about, answerIn, source)
+        val prompt = LookupPrompt.build(expression, context, about, answerIn, source, senses)
         val started = clock()
         for (attempt in 1..MAX_ATTEMPTS) {
             val text = StringBuilder()

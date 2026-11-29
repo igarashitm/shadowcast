@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupStack
@@ -100,7 +101,7 @@ fun LookupSheet(stack: LookupStack, actions: LookupSheetActions) {
                     }
                 }
                 Text(
-                    "“${card.request.expression}”",
+                    "“${JapaneseReading.withReading(card.request.expression, card.request.reading)}”",
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f),
                 )

@@ -26,6 +26,8 @@ data class LookupRequest(
      * dictionary lookup and readings in the popup need (#62). Empty for other languages.
      */
     val forms: List<WordForm> = emptyList(),
+    /** The expression's reading in hiragana, for Japanese (#62): shown as 行動(こうどう). */
+    val reading: String? = null,
 )
 
 /**
@@ -72,8 +74,10 @@ class LookupEngine(
      * when there isn't.
      */
     fun lookUp(request: LookupRequest, answerDirectly: Boolean = false): Flow<LookupUpdate> = flow {
-        val entry = dictionaryLines(request)
+        val found = findEntry(request)
+        val entry = found?.let { dictionaryLines(request, it) }
         if (entry != null) emit(LookupUpdate.Answer(entry, done = false))
+        val senses = found?.hit?.entries.orEmpty().flatMap { it.senses }.map { it.gloss }
         val explained = Explainer.LANGUAGE
         val direct = answerDirectly && request.answer != explained
         val translate = request.answer != explained && !direct
@@ -88,7 +92,14 @@ class LookupEngine(
         val explanationLanguage = if (direct) request.answer else explained
         val answerIn = request.answer.englishName.takeIf { direct }
         var explanation = ""
-        explainer.explain(request.expression, request.context, request.about, request.source, answerIn).collect {
+        explainer.explain(
+            request.expression,
+            request.context,
+            request.about,
+            request.source,
+            answerIn,
+            senses,
+        ).collect {
             when (it) {
                 ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)
 
@@ -127,17 +138,21 @@ class LookupEngine(
     /**
      * The dictionary entry as card lines in the lookup language: definitions translated when the
      * pack is in the expression's language and the lookup language differs; headword and examples
-     * stay as written. Null without an entry.
+     * stay as written.
      */
-    private suspend fun FlowCollector<LookupUpdate>.dictionaryLines(request: LookupRequest): List<AnswerLine>? {
-        val result = try {
-            dictionary.find(request)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            log.w("Dictionary lookup failed", e)
-            null
-        } ?: return null
+    private suspend fun findEntry(request: LookupRequest): DictionaryResult? = try {
+        dictionary.find(request)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log.w("Dictionary lookup failed", e)
+        null
+    }
+
+    private suspend fun FlowCollector<LookupUpdate>.dictionaryLines(
+        request: LookupRequest,
+        result: DictionaryResult,
+    ): List<AnswerLine> {
         log.i("Dictionary: \"${result.hit.matched}\" → ${result.hit.entries.size} entries")
         val translate = result.glosses != request.answer &&
             translator.isReady(result.glosses.code, request.answer.code).let { ready ->

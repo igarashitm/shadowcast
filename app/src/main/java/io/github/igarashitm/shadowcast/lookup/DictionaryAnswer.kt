@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.lookup
 
 import io.github.igarashitm.shadowcast.dictionary.DictionaryHit
+import io.github.igarashitm.shadowcast.language.JapaneseReading
 
 /** Where lookups find dictionary entries (#50): the installed packs on a device, a fake in tests. */
 fun interface DictionarySource {
@@ -29,7 +30,8 @@ object DictionaryAnswer {
     ): List<AnswerLine> {
         val out = mutableListOf<AnswerLine>()
         for (entry in result.hit.entries.take(MAX_ENTRIES)) {
-            val head = entry.headword + (entry.reading?.let { "（$it）" } ?: "")
+            val reading = entry.reading?.let(JapaneseReading::hiragana)?.takeIf { it != entry.headword }
+            val head = JapaneseReading.withReading(entry.headword, reading)
             out += AnswerLine(null, head + (entry.partOfSpeech?.let { " · $it" } ?: ""), source)
             for ((i, sense) in entry.senses.take(MAX_SENSES).withIndex()) {
                 val tags = sense.tags.takeIf { it.isNotEmpty() }?.joinToString(", ", "(", ") ").orEmpty()

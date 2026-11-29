@@ -32,6 +32,7 @@ import io.github.igarashitm.shadowcast.data.TranscribeAhead
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.feed.FeedText
+import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.language.JapaneseWords
 import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.language.Languages
@@ -1441,13 +1442,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 about,
                 source = LookupLanguage.of(_state.value.language),
                 answer = language,
-                forms = if (s.language ==
-                    Languages.JAPANESE
-                ) {
-                    JapaneseWords.words(expression).flatMap { it.forms }
-                } else {
-                    emptyList()
-                },
             )
         lookUp(request) { LookupStack.of(it) }
     }
@@ -1499,10 +1493,21 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Shows a card for [request], placed by [place], and streams its answer into it. Only one
+     * [request] with the words' dictionary forms and the reading for a Japanese expression (#61,
+     * #62), for transcript selections and lookups from an answer alike.
+     */
+    private fun withJapaneseForms(request: LookupRequest): LookupRequest {
+        if (request.source.code != Languages.JAPANESE || request.forms.isNotEmpty()) return request
+        val forms = JapaneseWords.words(request.expression).flatMap { it.forms }
+        return request.copy(forms = forms, reading = JapaneseReading.of(request.expression, forms))
+    }
+
+    /**
+     * Shows a card for [original] (with its Japanese forms, [withJapaneseForms]), placed by [place], and streams its answer into it. Only one
      * lookup runs at a time: a new one cancels the previous, as does going back or closing the sheet.
      */
-    private fun lookUp(request: LookupRequest, place: (LookupCard) -> LookupStack) {
+    private fun lookUp(original: LookupRequest, place: (LookupCard) -> LookupStack) {
+        val request = withJapaneseForms(original)
         lookupJob?.cancel()
         _state.update { it.copy(lookup = place(LookupCard(request, LookupStatus.Loading))) }
         lookupJob = viewModelScope.launch {

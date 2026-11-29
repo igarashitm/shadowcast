@@ -297,4 +297,37 @@ class LookupEngineTest {
         ).lookUp(request(LookupLanguage.ENGLISH)).toList()
         assertTrue(updates.last() is LookupUpdate.Unavailable)
     }
+
+    @Test
+    fun geminiNanoIsGroundedInTheDictionarysSenses() = runTest {
+        val model = FakeModel()
+        dictionaryEngine(
+            model,
+            result = entry(LookupLanguage.ENGLISH, "To begin to understand."),
+        ).lookUp(request(LookupLanguage.ENGLISH)).toList()
+        assertTrue(
+            model.prompts.single(),
+            model.prompts.single().contains("A dictionary lists these senses:\n1. To begin to understand."),
+        )
+    }
+
+    @Test
+    fun entryHeadwordsShowTheirReadingInHiragana() = runTest {
+        val japanese = DictionaryResult(
+            DictionaryHit(
+                "行動",
+                "行動",
+                listOf(DictionaryEntry("行動", "こうどう", "noun (common) (futsuumeishi)", listOf(Sense("action; conduct")))),
+            ),
+            LookupLanguage.ENGLISH,
+            "JMdict",
+        )
+        val request = LookupRequest("行動", "行動を起こす。", null, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH)
+        val last = dictionaryEngine(
+            FakeModel(LanguageModel.Availability.UNAVAILABLE),
+            result = japanese,
+        ).lookUp(request).toList().last()
+        assertEquals("行動(こうどう) · noun (common) (futsuumeishi)", (last as LookupUpdate.Answer).shown().first())
+        assertEquals("1: action; conduct", last.shown()[1])
+    }
 }
