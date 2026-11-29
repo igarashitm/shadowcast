@@ -60,11 +60,14 @@ class PlaybackService : MediaSessionService() {
             .setSeekForwardIncrementMs(FORWARD_MS)
             .build()
         val nowPlaying = application.container.nowPlaying
-        val player = PhrasePlayer(exo) { nowPlaying.segments.value }
+        val player = PhrasePlayer(exo) { nowPlaying.phrases(exo.currentMediaItem?.mediaId)?.segments.orEmpty() }
         player.addListener(Persistence(player))
         player.addListener(SeekLog(player))
         val settings = application.container.settings
         shadowing = ShadowingController(player, nowPlaying, settings, scope).also { it.start() }
+        val stored = StoredPhrases(this, application.container.episodes, nowPlaying, scope)
+        player.addListener(stored)
+        stored.watch(player.currentMediaItem?.mediaId)
 
         session = MediaSession.Builder(this, player)
             .setSessionActivity(

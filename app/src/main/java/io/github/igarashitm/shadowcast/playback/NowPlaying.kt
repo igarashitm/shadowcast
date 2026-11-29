@@ -1,20 +1,22 @@
 package io.github.igarashitm.shadowcast.playback
 
-import io.github.igarashitm.shadowcast.transcript.AdSpan
-import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import io.github.igarashitm.shadowcast.transcript.PhraseSourcing
+import io.github.igarashitm.shadowcast.transcript.PlayingPhrases
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * What the playback service needs to know about the open episode's transcript: its phrases in
- * audio time (the same ones the player shows, after the #56 sync), so the notification and headset
- * buttons can jump phrase by phrase and hands-free shadowing (#66) knows where phrases end; the ad
- * spans and whether the phrase loop is on. Updated by the player screen's view model as
- * transcription adds phrases; [episodeId] says which episode they belong to, so they aren't
- * applied to the next one before its transcript is there.
+ * The playing episode's phrases for the playback service: phrase buttons and hands-free
+ * shadowing (#66). Two sources, one answer ([phrases]): the player screen's view model hands over
+ * what it shows ([view], in audio time after the #56 sync, and fresher during transcription), and
+ * the service reads the store itself ([stored], [StoredPhrases]), so phrases are there with the
+ * screen off, through Up Next and from Android Auto, with no view model at all.
  */
 class NowPlaying {
-    val segments = MutableStateFlow<List<TranscriptSegment>>(emptyList())
-    val episodeId = MutableStateFlow<String?>(null)
-    val ads = MutableStateFlow<List<AdSpan>>(emptyList())
+    val view = MutableStateFlow<PlayingPhrases?>(null)
+    val stored = MutableStateFlow<PlayingPhrases?>(null)
+
+    /** The phrase loop is on in the player (#66: it takes precedence over hands-free shadowing). */
     val looping = MutableStateFlow(false)
+
+    fun phrases(playingId: String?): PlayingPhrases? = PhraseSourcing.merge(playingId, view.value, stored.value)
 }

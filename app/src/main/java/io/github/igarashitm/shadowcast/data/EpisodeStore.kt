@@ -53,6 +53,9 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
 
     suspend fun get(id: String): Episode? = withLock { dao.get(id)?.toEpisode() }
 
+    /** [id] as it changes (its transcription progress, sync, chosen source), for the playback service (#66). */
+    fun observe(id: String): Flow<Episode?> = dao.observe(id).map { it?.toEpisode() }
+
     /** Episodes whose audio is on the device: downloads and opened files. */
     suspend fun listOnDevice(): List<Episode> = withLock {
         (dao.listOpened() + dao.listPodcastEpisodes()).filter { it.localUri != null }.distinctBy { it.id }

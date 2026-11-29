@@ -33,6 +33,7 @@ import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.data.RetranscribeQueue
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.data.TranscribeAhead
+import io.github.igarashitm.shadowcast.data.sourceFacts
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
@@ -78,6 +79,7 @@ import io.github.igarashitm.shadowcast.transcript.JapaneseTranscriptCorrector
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
 import io.github.igarashitm.shadowcast.transcript.NameFixers
 import io.github.igarashitm.shadowcast.transcript.PhraseNavigation
+import io.github.igarashitm.shadowcast.transcript.PlayingPhrases
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.SourceFacts
@@ -377,9 +379,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             _state.map {
                 Triple(it.episode?.id, it.segments, it.adsBefore.values.toList())
             }.distinctUntilChanged().collect { (id, segments, ads) ->
-                nowPlaying.episodeId.value = id
-                nowPlaying.segments.value = segments
-                nowPlaying.ads.value = ads
+                nowPlaying.view.value = id?.let { PlayingPhrases(it, segments, ads) }
             }
         }
         viewModelScope.launch {
@@ -793,13 +793,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Transcript sources (#57) ----
 
-    private fun sourceFacts(episode: Episode) = SourceFacts(
-        publisherLinked = episode.transcriptUrl != null || episode.textTranscriptUrl != null,
-        publisherUntimed = episode.transcriptUrl == null && episode.textTranscriptUrl != null,
-        publisherReady = episode.publisherEngine != null,
-        publisherRetryAtMs = episode.publisherRetryAt,
-        choice = TranscriptSource.of(episode.transcriptSource),
-    )
+    private fun sourceFacts(episode: Episode) = episode.sourceFacts()
 
     /**
      * Shows [episode]'s transcript from the source [TranscriptSources] picks (the publisher's in

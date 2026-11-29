@@ -2,6 +2,8 @@ package io.github.igarashitm.shadowcast.data
 
 import android.net.Uri
 import io.github.igarashitm.shadowcast.data.db.DownloadState
+import io.github.igarashitm.shadowcast.transcript.SourceFacts
+import io.github.igarashitm.shadowcast.transcript.TranscriptSource
 
 /**
  * An episode, from a local file or a subscribed podcast, with where the user is in it and how far
@@ -54,4 +56,13 @@ data class Episode(
     val alignment: String? = null,
     /** The downloaded file's key (`AudioFileKey`), kept across deleted downloads to notice a different re-download. */
     val audioKey: String? = null,
+)
+
+/** What [this] episode has, for choosing which transcript the player and the playback service use (#57, #66). */
+fun Episode.sourceFacts() = SourceFacts(
+    publisherLinked = transcriptUrl != null || textTranscriptUrl != null,
+    publisherUntimed = transcriptUrl == null && textTranscriptUrl != null,
+    publisherReady = publisherEngine != null,
+    publisherRetryAtMs = publisherRetryAt,
+    choice = TranscriptSource.of(transcriptSource),
 )

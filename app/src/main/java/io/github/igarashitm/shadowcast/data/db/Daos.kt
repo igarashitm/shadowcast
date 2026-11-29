@@ -82,6 +82,9 @@ interface EpisodeDao {
     @Query("SELECT * FROM episodes WHERE id = :id")
     suspend fun get(id: String): EpisodeEntity?
 
+    @Query("SELECT * FROM episodes WHERE id = :id")
+    fun observe(id: String): Flow<EpisodeEntity?>
+
     /** Episodes whose publisher transcript is still in the on-device slot, from before #57. */
     @Query("SELECT * FROM episodes WHERE transcriptEngine LIKE 'Publisher%'")
     suspend fun listWithPublisherInDeviceSlot(): List<EpisodeEntity>

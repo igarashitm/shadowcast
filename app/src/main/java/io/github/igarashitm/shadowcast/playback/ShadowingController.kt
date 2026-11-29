@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
  * A seek, pause or play the user makes (in the app, the notification or a headset) cancels a
  * pending gap and starts counting from there; the controller's own pause, seek and play are told
  * apart by expecting them, as player events arrive after the call that caused them. Phrases come
- * from [NowPlaying] only while they belong to the playing episode.
+ * from [NowPlaying] for the playing episode, with or without the player screen.
  */
 class ShadowingController(
     private val player: Player,
@@ -76,11 +76,13 @@ class ShadowingController(
     }
 
     private fun step() {
+        val phrases = nowPlaying.phrases(player.currentMediaItem?.mediaId)
+        val looping = nowPlaying.looping.value && phrases?.episodeId == nowPlaying.view.value?.episodeId
         when (
             val step = tracker.tick(
-                segments(),
-                nowPlaying.ads.value,
-                nowPlaying.looping.value,
+                phrases?.segments.orEmpty(),
+                phrases?.ads.orEmpty(),
+                looping,
                 player.currentPosition,
             )
         ) {
@@ -116,7 +118,7 @@ class ShadowingController(
     }
 
     private fun segments(): List<TranscriptSegment> =
-        if (nowPlaying.episodeId.value == player.currentMediaItem?.mediaId) nowPlaying.segments.value else emptyList()
+        nowPlaying.phrases(player.currentMediaItem?.mediaId)?.segments.orEmpty()
 
     private fun beep() {
         val generator =
