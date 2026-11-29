@@ -31,15 +31,18 @@ import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.data.TranscribeAhead
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
+import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.feed.FeedText
 import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.language.JapaneseWords
 import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.language.Words
+import io.github.igarashitm.shadowcast.lookup.DictionaryOffer
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
 import io.github.igarashitm.shadowcast.lookup.IcuWordBreaker
+import io.github.igarashitm.shadowcast.lookup.LookupAudio
 import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupEngine
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
@@ -47,6 +50,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupRequest
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.LookupUpdate
+import io.github.igarashitm.shadowcast.lookup.StandardVoice
 import io.github.igarashitm.shadowcast.lookup.WordBreaker
 import io.github.igarashitm.shadowcast.lookup.withWords
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
@@ -182,6 +186,10 @@ data class PlayerState(
     val modelOffer: ModelOffer? = null,
     /** About the transcription engine: too slow, or switched after crashes; null when there's nothing to say. */
     val engineNote: EngineNote? = null,
+    /** The dictionary pack the first lookup offers to download (#50, #65), until accepted or dismissed. */
+    val dictionaryOffer: DictionaryPackInfo? = null,
+    /** About hearing the word (#65): e.g. no voice installed for its language. */
+    val lookupNote: LookupNote? = null,
     /** Speaker names the app put on itself (publisher transcript, remembered voice), which the user can reject. */
     val autoSpeakers: Set<String> = emptySet(),
     /** The open episode's language (#59), e.g. "en" or "ja": what it is transcribed, looked up and translated from. */
@@ -196,6 +204,14 @@ data class PlayerState(
 
 /** The models the first-use prompt offers, with this device's recommendation. */
 data class ModelOffer(val recommended: AsrModel, val reason: String, val models: List<AsrModel> = AsrModels.PARAKEET)
+
+/** A note on the lookup card about hearing the word (#65). */
+sealed interface LookupNote {
+    data class Text(val text: String) : LookupNote
+
+    /** No text-to-speech voice for [language]; the card links to Android's voice installer. */
+    data class InstallVoice(val language: String) : LookupNote
+}
 
 /** A note about the transcription engine, shown above the transcript until dismissed. */
 data class EngineNote(val text: String, val offersSmallerModel: Boolean)
@@ -1320,7 +1336,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 val player = player ?: break
                 val pos = player.currentPosition
                 val s = _state.value
-                val loop = s.loopSegment?.let { s.segments.getOrNull(it) }
+                val loop = s.loopSegment?.takeIf { !clipPlaying }?.let { s.segments.getOrNull(it) }
                 if (loop != null && (pos >= loop.endMs || pos < loop.startMs - 500)) {
                     player.seekTo(loop.startMs)
                     _state.update { it.copy(positionMs = loop.startMs) }
@@ -1333,6 +1349,73 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val position: Long get() = player?.currentPosition ?: _state.value.positionMs
+
+    /** "As said here" is playing a word's span; the phrase loop waits for it. */
+    private var clipPlaying = false
+    private var clipJob: Job? = null
+    private val voice = StandardVoice(app)
+
+    /**
+     * Plays the looked-up words as said in the episode (#65): their span with a little padding,
+     * then back to where playback was, playing or paused as before. The phrase loop is left alone.
+     */
+    fun playAsSaidHere() {
+        val clip = _state.value.lookup?.top?.request?.clip ?: return
+        val player = player ?: return
+        if (clipJob?.isActive == true) return
+        clipJob = viewModelScope.launch {
+            val wasPlaying = player.isPlaying
+            val back = player.currentPosition
+            clipPlaying = true
+            try {
+                player.seekTo(clip.first)
+                player.play()
+                val deadline = System.currentTimeMillis() + (clip.last - clip.first) + CLIP_GRACE_MS
+                while (player.currentPosition < clip.last && System.currentTimeMillis() < deadline) delay(CLIP_POLL_MS)
+            } finally {
+                player.pause()
+                player.seekTo(back)
+                if (wasPlaying) player.play()
+                clipPlaying = false
+            }
+        }
+    }
+
+    /** Speaks the looked-up words in a standard voice of their language (#65). */
+    fun speakStandard() {
+        val request = _state.value.lookup?.top?.request ?: return
+        viewModelScope.launch {
+            val result = voice.speak(request.expression, request.source.code)
+            _state.update {
+                it.copy(
+                    lookupNote = when (result) {
+                        StandardVoice.Result.SPOKEN -> null
+
+                        StandardVoice.Result.NO_VOICE -> LookupNote.InstallVoice(request.source.englishName)
+
+                        StandardVoice.Result.NO_ENGINE -> LookupNote.Text(
+                            "No text-to-speech engine is installed. Install one (e.g. Speech Services by Google) " +
+                                "from the Play Store to hear a standard pronunciation.",
+                        )
+                    },
+                )
+            }
+        }
+    }
+
+    /** Downloads the dictionary pack the first lookup offered (#50, #65). */
+    fun acceptDictionaryOffer() {
+        val pack = _state.value.dictionaryOffer ?: return
+        settings.update { it.copy(offeredDictionary = true) }
+        _state.update { it.copy(dictionaryOffer = null) }
+        val app = getApplication<Application>()
+        app.container.appScope.launch { app.container.dictionaries.download(pack.id) }
+    }
+
+    fun dismissDictionaryOffer() {
+        settings.update { it.copy(offeredDictionary = true) }
+        _state.update { it.copy(dictionaryOffer = null) }
+    }
 
     fun togglePlay() {
         val player = player ?: return
@@ -1442,6 +1525,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 about,
                 source = LookupLanguage.of(_state.value.language),
                 answer = language,
+                clip = LookupAudio.clip(selected, s.segments),
+                wordCount = selected.size,
             )
         lookUp(request) { LookupStack.of(it) }
     }
@@ -1508,6 +1593,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun lookUp(original: LookupRequest, place: (LookupCard) -> LookupStack) {
         val request = withJapaneseForms(original)
+        if (!settings.current.offeredDictionary) {
+            val installed = getApplication<Application>().container.dictionaries.installed()
+            DictionaryOffer.packFor(request.source.code, request.answer.code, installed)?.let { pack ->
+                _state.update { it.copy(dictionaryOffer = pack) }
+            }
+        }
+        _state.update { it.copy(lookupNote = null) }
         lookupJob?.cancel()
         _state.update { it.copy(lookup = place(LookupCard(request, LookupStatus.Loading))) }
         lookupJob = viewModelScope.launch {
@@ -1732,6 +1824,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Playback keeps going in the service; only this screen's connection to it ends. */
     override fun onCleared() {
+        voice.shutdown()
         transcription?.cancel()
         player?.removeListener(listener)
         MediaController.releaseFuture(controllerFuture)
@@ -1748,6 +1841,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val WORD_BREAKER = WordBreaker { text, language ->
             if (Words.unspaced(language)) JapaneseWords.ranges(text) else IcuWordBreaker.words(text, language)
         }
+
+        const val CLIP_POLL_MS = 30L
+        const val CLIP_GRACE_MS = 1_500L
 
         /** The debug switch's "ten times slower", for trying the speed note on a fast device. */
         const val DEBUG_SLOW_FACTOR = 10.0

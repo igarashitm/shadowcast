@@ -322,8 +322,14 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 onWordTap = vm::tapAnswerWord,
                 onLookUpSelection = vm::lookUpAnswerSelection,
                 onClearSelection = vm::clearAnswerSelection,
+                onPlayHere = vm::playAsSaidHere,
+                onSpeak = vm::speakStandard,
+                onAcceptOffer = vm::acceptDictionaryOffer,
+                onDismissOffer = vm::dismissDictionaryOffer,
                 onDismiss = vm::dismissLookup,
             ),
+            offer = state.dictionaryOffer,
+            note = state.lookupNote,
         )
     }
 }

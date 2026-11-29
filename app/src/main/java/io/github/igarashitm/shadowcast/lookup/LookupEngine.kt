@@ -28,6 +28,10 @@ data class LookupRequest(
     val forms: List<WordForm> = emptyList(),
     /** The expression's reading in hiragana, for Japanese (#62): shown as 行動(こうどう). */
     val reading: String? = null,
+    /** Where the selection is in the episode's audio, for "As said here" (#65); null for lookups from an answer. */
+    val clip: LongRange? = null,
+    /** How many transcript words were selected, to offer a standard voice for one or two (#65). */
+    val wordCount: Int = 0,
 )
 
 /**

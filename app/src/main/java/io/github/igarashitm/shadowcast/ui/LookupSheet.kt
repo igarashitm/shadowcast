@@ -1,5 +1,7 @@
 package io.github.igarashitm.shadowcast.ui
 
+import android.content.Intent
+import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -48,9 +51,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
+import io.github.igarashitm.shadowcast.lookup.LookupAudio
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
+import io.github.igarashitm.shadowcast.lookup.LookupRequest
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.wordNear
@@ -66,6 +72,10 @@ class LookupSheetActions(
     val onWordTap: (line: Int, word: Int) -> Unit,
     val onLookUpSelection: () -> Unit,
     val onClearSelection: () -> Unit,
+    val onPlayHere: () -> Unit,
+    val onSpeak: () -> Unit,
+    val onAcceptOffer: () -> Unit,
+    val onDismissOffer: () -> Unit,
     val onDismiss: () -> Unit,
 )
 
@@ -76,7 +86,13 @@ class LookupSheetActions(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LookupSheet(stack: LookupStack, actions: LookupSheetActions) {
+fun LookupSheet(
+    stack: LookupStack,
+    actions: LookupSheetActions,
+    offer: DictionaryPackInfo? = null,
+    note: LookupNote? = null,
+) {
+    val context = LocalContext.current
     var choosing by remember { mutableStateOf(false) }
     val card = stack.top
     ModalBottomSheet(onDismissRequest = actions.onDismiss) {
@@ -117,6 +133,30 @@ fun LookupSheet(stack: LookupStack, actions: LookupSheetActions) {
                     }
                 }
             }
+            Hearing(card.request, actions)
+            when (note) {
+                null -> Unit
+
+                is LookupNote.Text -> Text(note.text, style = MaterialTheme.typography.bodySmall)
+
+                is LookupNote.InstallVoice -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "No ${note.language} text-to-speech voice is installed.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA,
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                    }) { Text("Install voice") }
+                }
+            }
+            offer?.let { DictionaryOfferRow(it, actions) }
             stack.selectedText?.let { SelectionBar(it, actions.onLookUpSelection, actions.onClearSelection) }
             Spacer(Modifier.height(12.dp))
             when (val status = card.status) {
@@ -145,6 +185,45 @@ fun LookupSheet(stack: LookupStack, actions: LookupSheetActions) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * ▶ As said here (the words' span from the episode) and, for one or two words, ▶ Standard (a
+ * text-to-speech voice of their language), #65.
+ */
+@Composable
+private fun Hearing(request: LookupRequest, actions: LookupSheetActions) {
+    val here = request.clip != null
+    val standard = LookupAudio.speakable(
+        if (request.wordCount >
+            0
+        ) {
+            request.wordCount
+        } else {
+            request.expression.split(' ').size
+        },
+    )
+    if (!here && !standard) return
+    Row {
+        if (here) TextButton(onClick = actions.onPlayHere) { Text("▶ As said here") }
+        if (standard) TextButton(onClick = actions.onSpeak) { Text("▶ Standard") }
+    }
+}
+
+/** The first lookup's offer to download the dictionary it would use (#50, #65). */
+@Composable
+private fun DictionaryOfferRow(pack: DictionaryPackInfo, actions: LookupSheetActions) {
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(
+            "Get the ${pack.name} dictionary (${pack.bytes / 1_000_000} MB) for instant definitions and " +
+                "pronunciations, offline. You can also do this later in Settings › Dictionaries.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Row {
+            TextButton(onClick = actions.onAcceptOffer) { Text("Download") }
+            TextButton(onClick = actions.onDismissOffer) { Text("Not now") }
         }
     }
 }
