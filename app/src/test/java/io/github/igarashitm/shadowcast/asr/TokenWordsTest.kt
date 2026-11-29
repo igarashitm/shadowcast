@@ -70,4 +70,35 @@ class TokenWordsTest {
             )
         assertEquals(listOf("it.", "So", "a.", "io"), TokenWords.joinDomains(words).map { it.text })
     }
+
+    @Test
+    fun aLoneWordStartBeforeDigitsStartsTheNumber() {
+        val words = TokenWords.words(
+            listOf("▁November", "▁", "9", "th", ",", "▁at", "▁(", "3", ")"),
+            FloatArray(9) { it * 0.1f },
+            null,
+            0,
+            2_000,
+        )
+        assertEquals(listOf("November", "9th,", "at", "(3)"), words?.map { it.text })
+        assertEquals("the number starts at its digits, not the empty marker", 200L, words?.get(1)?.startMs)
+        assertEquals(
+            listOf("in", "2026"),
+            TokenWords.words(listOf("▁in", " ", "2026"), FloatArray(3), null, 0, 1)?.map {
+                it.text
+            },
+        )
+    }
+
+    @Test
+    fun domainJoiningNeverGluesAWordToANumber() {
+        val words =
+            listOf(
+                TimedToken("November.", 0, 100),
+                TimedToken("9th", 200, 300),
+                TimedToken("fly.", 400, 500),
+                TimedToken("io", 600, 700),
+            )
+        assertEquals(listOf("November.", "9th", "fly.io"), TokenWords.joinDomains(words).map { it.text })
+    }
 }
