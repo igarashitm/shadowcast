@@ -619,7 +619,7 @@ private fun SegmentRow(
     ) {
         adBefore?.let { ad ->
             Text(
-                "Ad · ${formatTime(ad.endMs - ad.startMs)} · tap to skip",
+                "${formatTime(ad.startMs.coerceAtLeast(0))}  Ad · ${formatTime(ad.endMs - ad.startMs)} · tap to skip",
                 style = MaterialTheme.typography.labelMedium,
                 fontStyle = FontStyle.Italic,
                 color = colors.onSurfaceVariant,
