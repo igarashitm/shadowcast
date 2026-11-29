@@ -13,9 +13,9 @@ import com.google.mlkit.genai.speechrecognition.speechRecognizerRequest
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.ai.awaitModelDownload
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
-import io.github.igarashitm.shadowcast.audio.LinearResampler
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
+import io.github.igarashitm.shadowcast.audio.Resampler
 import io.github.igarashitm.shadowcast.audio.Wav
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
@@ -201,7 +201,7 @@ class MlKitTranscriber(
      * files are the documented ONE_SHOT input (decoded by ML Kit itself).
      */
     private suspend fun recognizeOnce(recognizer: SpeechRecognizer, phrase: Phrase, padMs: Long): RecognitionResult {
-        val pad = ShortArray((padMs * LinearResampler.TARGET_SAMPLE_RATE / 1000).toInt())
+        val pad = ShortArray((padMs * Resampler.TARGET_SAMPLE_RATE / 1000).toInt())
         val file = withContext(Dispatchers.IO) {
             File(context.cacheDir, "phrase.wav").apply { writeBytes(Wav.encode(pad + phrase.samples + pad)) }
         }

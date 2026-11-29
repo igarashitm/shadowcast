@@ -28,7 +28,7 @@ class PhraseSegmenter(
     private val minPhraseMs: Int = 2_000,
     private val maxPhraseMs: Int = 15_000,
     private val minPauseMs: Int = 300,
-    private val sampleRate: Int = LinearResampler.TARGET_SAMPLE_RATE,
+    private val sampleRate: Int = Resampler.TARGET_SAMPLE_RATE,
 ) {
     private val frameMs = 20
     private val frameSize = sampleRate * frameMs / 1000
@@ -155,7 +155,7 @@ class PhraseSegmenter(
  * the recognizer rejected. Returns null if the phrase is too short to split usefully.
  */
 fun Phrase.splitAtQuietest(
-    sampleRate: Int = LinearResampler.TARGET_SAMPLE_RATE,
+    sampleRate: Int = Resampler.TARGET_SAMPLE_RATE,
     minPartMs: Long = 1_500,
 ): Pair<Phrase, Phrase>? {
     if (endMs - startMs < 2 * minPartMs) return null
@@ -196,7 +196,7 @@ fun Phrase.splitAtQuietest(
  * The part of this phrase between [fromMs] and [toMs] (clamped to the phrase), for recognizing a
  * piece of it again; the voiced span is clamped the same way.
  */
-fun Phrase.slice(fromMs: Long, toMs: Long, sampleRate: Int = LinearResampler.TARGET_SAMPLE_RATE): Phrase {
+fun Phrase.slice(fromMs: Long, toMs: Long, sampleRate: Int = Resampler.TARGET_SAMPLE_RATE): Phrase {
     val start = fromMs.coerceIn(startMs, endMs)
     val end = toMs.coerceIn(start, endMs)
     val from = ((start - startMs) * sampleRate / 1000).toInt().coerceIn(0, samples.size)

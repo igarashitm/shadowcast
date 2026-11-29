@@ -1,6 +1,6 @@
 package io.github.igarashitm.shadowcast.transcript
 
-import io.github.igarashitm.shadowcast.audio.LinearResampler
+import io.github.igarashitm.shadowcast.audio.Resampler
 import kotlin.math.abs
 
 /**
@@ -21,7 +21,7 @@ class LeadIn(
     val endMs: Long,
     val tokens: List<String>,
 ) {
-    val durationMs: Long get() = samples.size * 1000L / LinearResampler.TARGET_SAMPLE_RATE
+    val durationMs: Long get() = samples.size * 1000L / Resampler.TARGET_SAMPLE_RATE
 
     /**
      * The lead-in for audio following [samples], which start where this one ends and were
@@ -57,7 +57,7 @@ class LeadIn(
             maxMs: Long,
             maxTokens: Int,
         ): LeadIn {
-            val maxSamples = (maxMs * LinearResampler.TARGET_SAMPLE_RATE / 1000).toInt()
+            val maxSamples = (maxMs * Resampler.TARGET_SAMPLE_RATE / 1000).toInt()
             val kept = if (samples.size >
                 maxSamples
             ) {

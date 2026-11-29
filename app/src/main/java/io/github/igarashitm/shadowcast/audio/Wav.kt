@@ -5,11 +5,7 @@ import java.nio.ByteOrder
 
 /** Minimal WAV (RIFF, PCM 16-bit) writer. */
 object Wav {
-    fun encode(
-        samples: ShortArray,
-        sampleRate: Int = LinearResampler.TARGET_SAMPLE_RATE,
-        channels: Int = 1,
-    ): ByteArray {
+    fun encode(samples: ShortArray, sampleRate: Int = Resampler.TARGET_SAMPLE_RATE, channels: Int = 1): ByteArray {
         val dataSize = samples.size * 2
         val buf = ByteBuffer.allocate(44 + dataSize).order(ByteOrder.LITTLE_ENDIAN)
         buf.put("RIFF".toByteArray(Charsets.US_ASCII))

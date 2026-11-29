@@ -60,7 +60,7 @@ object AudioDecoder {
                 "Track $track: $mime, $sampleRate Hz, $channels ch, decoder ${decoder.name}, from $fromMs ms",
             )
             var encoding = AudioFormat.ENCODING_PCM_16BIT
-            var resampler = LinearResampler(sampleRate)
+            var resampler = Resampler(sampleRate)
 
             val info = MediaCodec.BufferInfo()
             // Seeking lands on a sync frame at or before fromMs; drop output until fromMs.
@@ -98,7 +98,7 @@ object AudioDecoder {
                         DebugLog.i("AudioDecoder", "Output format: $newRate Hz, $channels ch, encoding $encoding")
                         if (newRate != sampleRate) {
                             sampleRate = newRate
-                            resampler = LinearResampler(sampleRate)
+                            resampler = Resampler(sampleRate)
                         }
                     }
 
@@ -110,7 +110,7 @@ object AudioDecoder {
                             val mono = toMonoFloat(buf.slice().order(ByteOrder.nativeOrder()), channels, encoding)
                             if (samplesToSkip < 0) {
                                 val leadMs = (fromMs - info.presentationTimeUs / 1000).coerceAtLeast(0)
-                                samplesToSkip = leadMs * LinearResampler.TARGET_SAMPLE_RATE / 1000
+                                samplesToSkip = leadMs * Resampler.TARGET_SAMPLE_RATE / 1000
                             }
                             var pcm = resampler.process(mono)
                             decoder.releaseOutputBuffer(outIndex, false)
