@@ -39,7 +39,7 @@ class Explainer(
             emit(
                 ExplainUpdate.Unavailable(
                     "Word lookup uses Gemini Nano, which is turned off in Settings. " +
-                        "Turn on \"Use Gemini Nano if available\" there to get explanations.",
+                        "Turn on \"Use Gemini Nano for lookups if available\" there to get explanations.",
                 ),
             )
             return@flow

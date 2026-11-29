@@ -46,8 +46,6 @@ import io.github.igarashitm.shadowcast.lookup.LookupRequest
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.LookupUpdate
-import io.github.igarashitm.shadowcast.lookup.TextApp
-import io.github.igarashitm.shadowcast.lookup.TextApps
 import io.github.igarashitm.shadowcast.lookup.WordBreaker
 import io.github.igarashitm.shadowcast.lookup.withWords
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
@@ -164,8 +162,6 @@ data class PlayerState(
     /** Word indices selected for lookup. */
     val selection: IntRange? = null,
     val lookup: LookupStack? = null,
-    /** Apps the lookup sheet offers under "Open with", refreshed when a lookup opens. */
-    val textApps: List<TextApp> = emptyList(),
     val playbackError: String? = null,
     /** Full player on screen; otherwise the episode shows in the mini player. */
     val expanded: Boolean = true,
@@ -1448,14 +1444,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 },
             )
         lookUp(request) { LookupStack.of(it) }
-        viewModelScope.launch {
-            val apps = withContext(Dispatchers.IO) {
-                runCatching { TextApps.installed(getApplication()) }
-                    .onFailure { DebugLog.w("Lookup", "Couldn't list apps for Open with", it) }
-                    .getOrDefault(emptyList())
-            }
-            _state.update { it.copy(textApps = apps) }
-        }
     }
 
     /**

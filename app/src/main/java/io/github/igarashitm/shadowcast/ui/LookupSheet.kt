@@ -52,7 +52,6 @@ import io.github.igarashitm.shadowcast.lookup.AnswerLine
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
-import io.github.igarashitm.shadowcast.lookup.TextApp
 import io.github.igarashitm.shadowcast.lookup.wordNear
 import io.github.igarashitm.shadowcast.transcript.WordSelection
 
@@ -66,7 +65,6 @@ class LookupSheetActions(
     val onWordTap: (line: Int, word: Int) -> Unit,
     val onLookUpSelection: () -> Unit,
     val onClearSelection: () -> Unit,
-    val onOpenWith: (TextApp) -> Unit,
     val onDismiss: () -> Unit,
 )
 
@@ -77,7 +75,7 @@ class LookupSheetActions(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LookupSheet(stack: LookupStack, apps: List<TextApp>, actions: LookupSheetActions) {
+fun LookupSheet(stack: LookupStack, actions: LookupSheetActions) {
     var choosing by remember { mutableStateOf(false) }
     val card = stack.top
     ModalBottomSheet(onDismissRequest = actions.onDismiss) {
@@ -144,27 +142,9 @@ fun LookupSheet(stack: LookupStack, apps: List<TextApp>, actions: LookupSheetAct
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    if (apps.isNotEmpty()) {
-                        Text(
-                            "Try Open with below to look it up in another app.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
-                    }
                 }
             }
-            if (apps.isNotEmpty()) OpenWith(apps, actions.onOpenWith)
         }
-    }
-}
-
-/** Hands the expression to another app; hidden when no app takes text. */
-@Composable
-private fun OpenWith(apps: List<TextApp>, onOpen: (TextApp) -> Unit) {
-    Spacer(Modifier.height(16.dp))
-    Text("Open with", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (app in apps) AssistChip(onClick = { onOpen(app) }, label = { Text(app.label) })
     }
 }
 
