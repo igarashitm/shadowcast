@@ -101,8 +101,8 @@
     <string name="settings_credits_intro">これらのモデルは、必要な機能をオンにしたときに Shadowcast がダウンロードします（同梱の日本語辞書を除く）。いずれも端末内で動作します。</string>
     <string name="settings_credits_licence">ライセンス: %1$s</string>
     <string name="settings_credits_files">ファイル: %1$s</string>
-    <string name="settings_credits_use_asr_large">音声認識（高精度）</string>
-    <string name="settings_credits_use_asr_small">音声認識（標準）</string>
+    <string name="settings_credits_use_asr_large">音声認識（High accuracy）</string>
+    <string name="settings_credits_use_asr_small">音声認識（Standard）</string>
     <string name="settings_credits_use_wiktionary">単語検索のオフライン辞書（ダウンロード）</string>
     <string name="settings_credits_use_jmdict">日本語の単語検索を英語で説明（ダウンロード）</string>
     <string name="settings_credits_use_kuromoji">文字起こしと単語検索での日本語の単語分割（同梱）</string>
