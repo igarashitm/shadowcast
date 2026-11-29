@@ -12,8 +12,19 @@ package io.github.igarashitm.shadowcast.audio
  * decoding falls back to walking. A leading ID3v2 tag and the Xing/Info frame (which holds no
  * audio) are skipped, and junk between frames is skipped by searching for the next frame header.
  */
-class Mp3Index private constructor(private val offsets: LongArray, private val timesUs: LongArray) {
+class Mp3Index private constructor(
+    private val offsets: LongArray,
+    private val timesUs: LongArray,
+    /** When the last frame ends: the exact duration. */
+    val durationUs: Long,
+) {
     val frames: Int get() = offsets.size
+
+    /** When the frame starting exactly at byte [offset] plays, or null when no frame starts there. */
+    fun timeAt(offset: Long): Long? {
+        val i = offsets.binarySearch(offset)
+        return if (i >= 0) timesUs[i] else null
+    }
 
     /** The byte offset and time of the last frame starting at least [prerollUs] before [timeUs]. */
     fun locate(timeUs: Long, prerollUs: Long = DecodeResume.PREROLL_US): Pair<Long, Long> {
@@ -50,6 +61,7 @@ class Mp3Index private constructor(private val offsets: LongArray, private val t
             val offsets = ArrayList<Long>()
             val times = ArrayList<Long>()
             var samples = 0L
+            var durationUs = 0L
             var first = true
             while (position + HEADER <= size) {
                 val frame = frameAt(reader, position)
@@ -61,12 +73,13 @@ class Mp3Index private constructor(private val offsets: LongArray, private val t
                     offsets += position
                     times += samples * 1_000_000L / frame.sampleRate
                     samples += frame.samples
+                    durationUs = samples * 1_000_000L / frame.sampleRate
                 }
                 first = false
                 position += frame.length
             }
             if (offsets.size < MIN_FRAMES) return null
-            return Mp3Index(offsets.toLongArray(), times.toLongArray())
+            return Mp3Index(offsets.toLongArray(), times.toLongArray(), durationUs)
         }
 
         private class Frame(val length: Int, val samples: Int, val sampleRate: Int, val sideInfo: Int)

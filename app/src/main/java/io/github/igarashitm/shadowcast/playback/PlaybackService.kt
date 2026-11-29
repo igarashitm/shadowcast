@@ -170,7 +170,7 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * Logs each seek and how long the player took to be ready at the target, which shows whether
-     * index seeking ([LocalSeeking]) makes far seeks in long local files slow. Where the audio
+     * exact seeking ([LocalSeeking]) makes far seeks in long local files slow. Where the audio
      * really landed can't be read back: the player reports the requested position either way.
      */
     private class SeekLog(private val player: Player) : Player.Listener {
@@ -189,7 +189,7 @@ class PlaybackService : MediaLibraryService() {
             DebugLog.i(
                 "Playback",
                 "Seek ${oldPosition.positionMs} → $targetMs ms" +
-                    if (LocalSeeking.appliesTo(scheme)) " (index seeking)" else " (streamed: approximate in VBR MP3)",
+                    if (LocalSeeking.appliesTo(scheme)) " (exact seeking)" else " (streamed: approximate in VBR MP3)",
             )
         }
 

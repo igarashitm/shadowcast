@@ -55,6 +55,12 @@ class Mp3IndexTest {
         assertEquals(offsets[96] to at(96), index.locate(at(100) + 5_000))
         assertEquals(offsets[0] to 0L, index.locate(0))
         assertEquals(offsets[199], index.locate(10_000_000_000L).first)
+
+        assertEquals(at(100), index.timeAt(offsets[100]))
+        assertEquals(0L, index.timeAt(offsets[0]))
+        assertNull("inside a frame", index.timeAt(offsets[100] + 1))
+        assertNull("the Info frame", index.timeAt(30))
+        assertEquals(at(200), index.durationUs)
     }
 
     @Test

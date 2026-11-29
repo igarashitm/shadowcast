@@ -46,6 +46,12 @@
       "groupName": "AndroidX"
     },
     {
+      "description": "Media3 changes playback behaviour between minor versions without failing CI: 1.9 made MP3 index seeking a fallback, which ExactMp3Extractor works around (#67). Review the release notes by hand.",
+      "matchPackageNames": ["androidx.media3:**"],
+      "groupName": "Media3",
+      "automerge": false
+    },
+    {
       "description": "AGP, Compose and Gradle move together: a Compose BOM can require a newer AGP and compileSdk, and AGP sets the minimum Gradle version, so separate PRs fail on their own (#6, #10). AGP majors also change the build DSL; review by hand.",
       "matchPackageNames": ["com.android.application", "com.android.tools.build:**", "androidx.compose**"],
       "groupName": "Android build toolchain",

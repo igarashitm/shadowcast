@@ -9,14 +9,13 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
-import androidx.media3.extractor.mp3.Mp3Extractor
 
-/** Builds local items with index seeking for MP3 and streamed ones with the defaults ([LocalSeeking]). */
+/** Builds local items with exact MP3 seeking ([ExactMp3Extractor]) and streamed ones with the defaults ([LocalSeeking]). */
 @OptIn(UnstableApi::class)
 class SeekingMediaSourceFactory(context: Context) : MediaSource.Factory {
     private val local = DefaultMediaSourceFactory(
         context,
-        DefaultExtractorsFactory().setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING),
+        ExactMp3Extractor.Factory(context, DefaultExtractorsFactory()),
     )
     private val streamed = DefaultMediaSourceFactory(context)
 
