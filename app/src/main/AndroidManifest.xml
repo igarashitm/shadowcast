@@ -23,6 +23,18 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- The media controllers whose signing certificates ControllerPolicy checks (#67). -->
+    <queries>
+        <package android:name="android" />
+        <package android:name="com.android.systemui" />
+        <package android:name="com.google.android.projection.gearhead" />
+        <package android:name="com.google.android.autosimulator" />
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.google.android.carassistant" />
+        <package android:name="com.google.android.wearable.app" />
+        <package android:name="androidx.media3.testapp.controller" />
+    </queries>
+
     <application
         android:name=".ShadowcastApplication"
         tools:ignore="MissingIntentFilterForMediaSearch"

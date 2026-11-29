@@ -46,11 +46,21 @@ class LibraryCallback(
         session: MediaSession,
         controller: MediaSession.ControllerInfo,
     ): MediaSession.ConnectionResult {
-        if (!ControllerPolicy.allows(controller.packageName, service.packageName, controller.isTrusted)) {
-            DebugLog.w(TAG, "Rejected a media controller from ${controller.packageName} (uid ${controller.uid})")
+        val caller = ControllerSignatures.caller(service, controller.packageName, controller.uid, controller.isTrusted)
+        val verdict = ControllerPolicy.judge(caller, ControllerSignatures.host(service))
+        if (!verdict.allowed) {
+            val certificates = if (verdict == ControllerPolicy.Verdict.UNKNOWN_SIGNATURE) {
+                " with unknown certificates ${caller.signatures(controller.packageName)}"
+            } else {
+                ""
+            }
+            DebugLog.w(
+                TAG,
+                "Rejected a media controller from ${controller.packageName} (uid ${controller.uid})$certificates",
+            )
             return MediaSession.ConnectionResult.reject()
         }
-        DebugLog.i(TAG, "Media controller connected: ${controller.packageName}")
+        DebugLog.i(TAG, "Media controller connected: ${controller.packageName} ($verdict)")
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
             .setAvailableSessionCommands(
                 MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
