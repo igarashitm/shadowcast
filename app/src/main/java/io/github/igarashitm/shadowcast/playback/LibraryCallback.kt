@@ -183,7 +183,7 @@ class LibraryCallback(
 
     /**
      * A media button or System UI's resume card with nothing loaded (#67): the last episode where it
-     * was left ([PlaybackResumption]). [isForPlayback] false only asks what would play, to show it.
+     * was left, or Up Next's first after a finished one ([PlaybackResumption]). [isForPlayback] false only asks what would play, to show it.
      * Nothing to resume fails the future, which Media3 treats as the button doing nothing.
      */
     override fun onPlaybackResumption(
@@ -191,12 +191,16 @@ class LibraryCallback(
         controller: MediaSession.ControllerInfo,
         isForPlayback: Boolean,
     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = async {
-        val resume = PlaybackResumption.of(container.episodes.lastOpened()) { it.uri != null }
+        val resume = PlaybackResumption.of(
+            container.episodes.lastOpened(),
+            container.episodes.observeQueue().first(),
+        ) { it.uri != null }
         val item = resume?.let { PlaybackItems.of(it.episode) }
         if (resume == null || item == null) {
             DebugLog.i(TAG, "Nothing to resume for ${controller.packageName}")
             throw UnsupportedOperationException("Nothing to resume")
         }
+        if (isForPlayback) container.episodes.markOpened(resume.episode.id)
         DebugLog.i(
             TAG,
             "${controller.packageName} resumes \"${resume.episode.title}\" at ${resume.startMs} ms" +
