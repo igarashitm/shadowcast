@@ -4,6 +4,7 @@ import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.debug.RecordingLogger
 import io.github.igarashitm.shadowcast.dictionary.DictionaryEntry
 import io.github.igarashitm.shadowcast.dictionary.DictionaryHit
+import io.github.igarashitm.shadowcast.dictionary.Pronunciation
 import io.github.igarashitm.shadowcast.dictionary.Sense
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,8 +66,9 @@ class LookupEngineTest {
     private suspend fun lookUp(engine: LookupEngine, language: LookupLanguage, direct: Boolean = false) =
         engine.lookUp(request(language), direct).toList()
 
-    private fun LookupUpdate.shown(): List<String> =
-        (this as LookupUpdate.Answer).lines.map { line -> line.label?.let { "$it: ${line.text}" } ?: line.text }
+    private fun LookupUpdate.shown(): List<String> = (this as LookupUpdate.Answer).lines.map { line ->
+        line.note?.toString() ?: line.label?.let { "$it: ${line.text}" } ?: line.text
+    }
 
     @Test
     fun englishStreamsAndFinishes() = runTest {
@@ -121,8 +124,10 @@ class LookupEngineTest {
         val model = FakeModel()
         val updates = lookUp(engine(model, FakeTranslator(ready = false, failDownload = true)), LookupLanguage.JAPANESE)
 
-        val reason = (updates.last() as LookupUpdate.Unavailable).reason
-        assertTrue(reason, reason.startsWith("Couldn't download the Japanese translation model"))
+        assertEquals(
+            LookupMessage.TranslationDownloadFailed(LookupLanguage.JAPANESE),
+            (updates.last() as LookupUpdate.Unavailable).reason,
+        )
         assertTrue(model.prompts.isEmpty())
     }
 
@@ -134,16 +139,20 @@ class LookupEngineTest {
         assertTrue(answer.done)
         assertEquals("「[ja] get the hang of it」", answer.lines[0].text)
         assertEquals("[ja] You'll get the hang of it.", answer.lines[1].text)
-        assertTrue(answer.lines.last().text.startsWith("Machine translation only:"))
+        assertEquals(
+            AnswerNote.MachineTranslationOnly(LookupMessage.GeminiUnavailable),
+            answer.lines.last().note,
+        )
         assertEquals(null, answer.lines.last().language)
     }
 
     @Test
     fun withoutGeminiNanoEnglishIsUnavailable() = runTest {
         val updates = lookUp(engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)), LookupLanguage.ENGLISH)
-        val reason = (updates.single() as LookupUpdate.Unavailable).reason
-        assertTrue(reason, reason.startsWith("Word lookup uses Gemini Nano, which isn't available on this device."))
-        assertTrue(reason, reason.contains("already in English") && reason.contains("choose another lookup language"))
+        assertEquals(
+            LookupMessage.SameLanguage(LookupMessage.GeminiUnavailable, LookupLanguage.ENGLISH),
+            (updates.single() as LookupUpdate.Unavailable).reason,
+        )
     }
 
     @Test
@@ -174,7 +183,7 @@ class LookupEngineTest {
         assertTrue(model.prompts.single().contains("Explain the Japanese expression \"支流\""))
         assertEquals(
             listOf(
-                "Gemini Nano isn't validated for Japanese; this explanation may be unreliable.",
+                AnswerNote.NotValidated("ja").toString(),
                 "意味: [ja] a tributary.",
                 "例文: 川の支流を歩いた。",
             ),
@@ -200,18 +209,17 @@ class LookupEngineTest {
         val request = LookupRequest("支流", "支流は本流に注ぐ。", null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE)
         val updates = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)).lookUp(request).toList()
 
-        val reason = (updates.single() as LookupUpdate.Unavailable).reason
-        assertTrue(reason, reason.contains("already in Japanese"))
+        assertEquals(
+            LookupMessage.SameLanguage(LookupMessage.GeminiUnavailable, LookupLanguage.JAPANESE),
+            (updates.single() as LookupUpdate.Unavailable).reason,
+        )
     }
 
     @Test
     fun explanationsOfJapaneseAreMarkedAsPossiblyUnreliable() = runTest {
         val japanese = engine().lookUp(request(LookupLanguage.JAPANESE, source = LookupLanguage.JAPANESE)).toList()
         val last = japanese.last() as LookupUpdate.Answer
-        assertTrue(
-            last.lines.first().text,
-            last.lines.first().text.startsWith("Gemini Nano isn't validated for Japanese"),
-        )
+        assertEquals(AnswerNote.NotValidated("ja"), last.lines.first().note)
         assertNull(last.lines.first().language)
         val english = lookUp(engine(), LookupLanguage.ENGLISH).last() as LookupUpdate.Answer
         assertTrue(english.lines.none { it.text.startsWith("Gemini Nano isn't validated") })
@@ -329,5 +337,31 @@ class LookupEngineTest {
         ).lookUp(request).toList().last()
         assertEquals("行動(こうどう) · noun (common) (futsuumeishi)", (last as LookupUpdate.Answer).shown().first())
         assertEquals("1: action; conduct", last.shown()[1])
+        assertFalse(last.lines.first().common)
+    }
+
+    @Test
+    fun commonWordsAndPronunciationsAreMarkedForTheSheet() = runTest {
+        val entry = DictionaryEntry(
+            "get",
+            null,
+            "verb",
+            listOf(Sense("to obtain")),
+            listOf(Pronunciation("/ɡɛt/", null, listOf("General-American"))),
+            common = true,
+        )
+        val result = DictionaryResult(DictionaryHit("get", "get", listOf(entry)), LookupLanguage.ENGLISH, "Wiktionary")
+        val last = dictionaryEngine(
+            FakeModel(LanguageModel.Availability.UNAVAILABLE),
+            result = result,
+        ).lookUp(request(LookupLanguage.ENGLISH)).toList().last() as LookupUpdate.Answer
+        assertEquals("get · verb", last.lines[0].text)
+        assertTrue(last.lines[0].common)
+        assertEquals(
+            AnswerNote.Pronunciations(listOf(PronunciationItem("/ɡɛt/", null, listOf("US")))),
+            last.lines[1].note,
+        )
+        assertNull(last.lines[1].language)
+        assertEquals("", last.lines[1].text)
     }
 }

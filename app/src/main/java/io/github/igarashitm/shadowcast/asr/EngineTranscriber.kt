@@ -6,6 +6,8 @@ import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.Transcriber
+import io.github.igarashitm.shadowcast.transcript.TranscriptionError
+import io.github.igarashitm.shadowcast.transcript.TranscriptionException
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -57,7 +59,10 @@ class EngineTranscriber(
 
             is EngineDecision.Unavailable -> {
                 DebugLog.w(TAG, "Engine ${setting.label}: nothing transcribes ${decision.language} on this device")
-                throw UnsupportedOperationException(decision.message)
+                throw TranscriptionException(
+                    TranscriptionError.NoEngine(decision.language),
+                    "On-device transcription isn't available for ${decision.language} yet",
+                )
             }
         }
         emitAll(chosen.transcribe(audio, resume, names, speakers, language))

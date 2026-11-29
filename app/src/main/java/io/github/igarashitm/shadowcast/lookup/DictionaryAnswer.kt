@@ -16,17 +16,22 @@ data class DictionaryResult(val hit: DictionaryHit, val glosses: LookupLanguage,
 /** A dictionary entry as lines of a lookup card. */
 object DictionaryAnswer {
     /**
-     * The pronunciations in one line: IPA with their accents ("/ɡɛt/ UK, US · /ɡɪt/"), or the
+     * The pronunciations for one line: IPA with their accents ("/ɡɛt/ UK, US · /ɡɪt/"), or the
      * pitch-accent types with the regions they were recorded for, so a Kyoto or Osaka accent isn't
-     * taken for the standard Tokyo one.
+     * taken for the standard Tokyo one. The sheet joins them into words ([AnswerNote.Pronunciations]).
      */
-    fun pronunciation(pronunciations: List<Pronunciation>, pitchAccent: Boolean = SHOW_PITCH_ACCENT): String? {
+    fun pronunciation(
+        pronunciations: List<Pronunciation>,
+        pitchAccent: Boolean = SHOW_PITCH_ACCENT,
+    ): List<PronunciationItem>? {
         val shown = pronunciations.filter { it.ipa != null || pitchAccent }
         if (shown.isEmpty()) return null
-        return shown.joinToString(" · ") { p ->
-            val tags = p.tags.map { ACCENT_NAMES[it] ?: it }.distinct().joinToString(", ")
-            val what = p.ipa ?: "pitch accent: ${p.accent?.lowercase()}"
-            if (tags.isEmpty()) what else "$what ($tags)"
+        return shown.map { p ->
+            PronunciationItem(
+                p.ipa,
+                p.accent?.lowercase().takeIf { p.ipa == null },
+                p.tags.map { ACCENT_NAMES[it] ?: it }.distinct(),
+            )
         }
     }
 
@@ -59,10 +64,11 @@ object DictionaryAnswer {
             val head = JapaneseReading.withReading(entry.headword, reading)
             out += AnswerLine(
                 null,
-                head + (entry.partOfSpeech?.let { " · $it" } ?: "") + if (entry.common) " · common" else "",
+                head + (entry.partOfSpeech?.let { " · $it" } ?: ""),
                 source,
+                common = entry.common,
             )
-            pronunciation(entry.pronunciations)?.let { out += AnswerLine(null, it, null) }
+            pronunciation(entry.pronunciations)?.let { out += AnswerLine.note(AnswerNote.Pronunciations(it)) }
             for ((i, sense) in entry.senses.take(MAX_SENSES).withIndex()) {
                 val tags = sense.tags.takeIf { it.isNotEmpty() }?.joinToString(", ", "(", ") ").orEmpty()
                 out += AnswerLine("${i + 1}", tags + gloss(sense.gloss), result.glosses)

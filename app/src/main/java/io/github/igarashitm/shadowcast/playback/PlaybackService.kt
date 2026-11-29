@@ -13,6 +13,7 @@ import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import io.github.igarashitm.shadowcast.MainActivity
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.debug.DebugLog
@@ -67,19 +68,19 @@ class PlaybackService : MediaSessionService() {
                 listOf(
                     button(
                         CommandButton.ICON_PREVIOUS,
-                        "Previous phrase",
+                        getString(R.string.player_previous_phrase),
                         Player.COMMAND_SEEK_TO_PREVIOUS,
                         CommandButton.SLOT_BACK,
                     ),
                     button(
                         CommandButton.ICON_NEXT,
-                        "Next phrase",
+                        getString(R.string.player_next_phrase),
                         Player.COMMAND_SEEK_TO_NEXT,
                         CommandButton.SLOT_FORWARD,
                     ),
                     button(
                         CommandButton.ICON_SKIP_BACK,
-                        "Back 3 seconds",
+                        getString(R.string.player_back_3_seconds),
                         Player.COMMAND_SEEK_BACK,
                         CommandButton.SLOT_OVERFLOW,
                     ),

@@ -8,7 +8,10 @@ object LocalFiles {
     fun episodeId(uri: String): String = MessageDigest.getInstance("SHA-1").digest(uri.toByteArray())
         .take(8).joinToString("") { "%02x".format(it) }
 
-    /** The title shown for a file: its display name, else the last path segment, without the extension. */
-    fun title(displayName: String?, lastPathSegment: String?): String =
-        (displayName ?: lastPathSegment)?.substringBeforeLast('.')?.ifBlank { null } ?: "Untitled"
+    /**
+     * The title shown for a file: its display name, else the last path segment, without the
+     * extension, else [untitled] (in the language the app shows when the file is opened).
+     */
+    fun title(displayName: String?, lastPathSegment: String?, untitled: String): String =
+        (displayName ?: lastPathSegment)?.substringBeforeLast('.')?.ifBlank { null } ?: untitled
 }

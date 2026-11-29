@@ -47,9 +47,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeProgress
 import io.github.igarashitm.shadowcast.data.LibraryPage
@@ -64,10 +67,6 @@ import io.github.igarashitm.shadowcast.feed.SearchPage
 import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.feed.ShowNotes
 import io.github.igarashitm.shadowcast.language.Languages
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 
 /** The subscriptions list shown in the library's Podcasts tab; pull down to check all feeds. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,8 +115,7 @@ private fun PodcastListContent(
     if (podcasts.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(contentPadding).padding(32.dp), contentAlignment = Alignment.Center) {
             Text(
-                "Add a podcast by pasting its RSS feed address.\n\n" +
-                    "Most podcast websites link to it as \"RSS\"; Apple Podcasts and Spotify pages don't show it.",
+                stringResource(R.string.library_podcasts_empty),
                 style = MaterialTheme.typography.bodyLarge,
             )
         }
@@ -139,11 +137,17 @@ private fun PodcastListContent(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        val author = item.podcast.author?.let { "$it · " }.orEmpty()
-                        val unplayed = if (item.unplayedCount > 0) " · ${item.unplayedCount} unplayed" else ""
-                        val failed = if (item.podcast.lastRefreshError != null) " · last refresh failed" else ""
+                        val summary = listOfNotNull(
+                            item.podcast.author,
+                            episodeCount(item.episodeCount),
+                            item.unplayedCount.takeIf { it > 0 }
+                                ?.let { pluralStringResource(R.plurals.library_unplayed_count, it, it) },
+                            item.podcast.lastRefreshError?.let {
+                                stringResource(R.string.library_last_refresh_failed_short)
+                            },
+                        )
                         Text(
-                            "$author${item.episodeCount} episodes$unplayed$failed",
+                            summary.joinToString(stringResource(R.string.common_separator)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -170,14 +174,14 @@ fun AddPodcastDialog(
     val submit = { if (input.isNotBlank()) (if (isAddress) onSubscribe(input) else onSearch(input)) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add podcast") },
+        title = { Text(stringResource(R.string.library_add_podcast)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text("Search by name, or paste a feed address") },
-                    placeholder = { Text("Around the House") },
+                    label = { Text(stringResource(R.string.library_add_search_label)) },
+                    placeholder = { Text(stringResource(R.string.library_add_placeholder)) },
                     singleLine = true,
                     enabled = !busy,
                     keyboardOptions = KeyboardOptions(imeAction = if (isAddress) ImeAction.Go else ImeAction.Search),
@@ -189,7 +193,7 @@ fun AddPodcastDialog(
                         LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
 
                     is AddPodcastState.Failed -> Text(
-                        state.message,
+                        state.message.asString(),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(top = 12.dp),
@@ -202,17 +206,17 @@ fun AddPodcastDialog(
                 }
                 if (state !is AddPodcastState.Results) {
                     TextButton(onClick = onImportOpml, enabled = !busy, modifier = Modifier.padding(top = 8.dp)) {
-                        Text("Import OPML file from another app…")
+                        Text(stringResource(R.string.library_import_opml))
                     }
                 }
             }
         },
         confirmButton = {
             TextButton(onClick = submit, enabled = !busy && input.isNotBlank()) {
-                Text(if (isAddress) "Subscribe" else "Search")
+                Text(stringResource(if (isAddress) R.string.library_subscribe else R.string.library_search))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -225,7 +229,7 @@ private fun SearchResults(
 ) {
     if (page.results.isEmpty()) {
         Text(
-            "No podcasts found for “${page.query}”. Try other words, or paste the feed address.",
+            stringResource(R.string.library_no_results, page.query),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 12.dp),
         )
@@ -256,7 +260,7 @@ private fun SearchResults(
                 Artwork(result.artworkUrl, ListArtworkSize, Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        result.title,
+                        result.title ?: stringResource(R.string.library_untitled),
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -264,12 +268,12 @@ private fun SearchResults(
                     val details = listOfNotNull(
                         result.author,
                         result.genres.firstOrNull(),
-                        result.episodeCount?.let { "$it episodes" },
-                        "Explicit".takeIf { result.explicit },
-                        if (subscribed) "Subscribed" else null,
+                        result.episodeCount?.let { episodeCount(it) },
+                        if (result.explicit) stringResource(R.string.library_explicit) else null,
+                        if (subscribed) stringResource(R.string.library_subscribed) else null,
                     )
                     Text(
-                        details.joinToString(" · "),
+                        details.joinToString(stringResource(R.string.common_separator)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -309,7 +313,13 @@ private fun ShowFilterChips(
         FilterChip(
             selected = filters.language == null,
             onClick = { onFilters(filters.copy(language = null)) },
-            label = { Text(if (detecting) "All (detecting…)" else "All") },
+            label = {
+                Text(
+                    stringResource(
+                        if (detecting) R.string.library_filter_all_detecting else R.string.library_filter_all,
+                    ),
+                )
+            },
         )
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -317,19 +327,19 @@ private fun ShowFilterChips(
             FilterChip(
                 selected = filters.hasTranscripts,
                 onClick = { onFilters(filters.copy(hasTranscripts = !filters.hasTranscripts)) },
-                label = { Text("Has transcripts") },
+                label = { Text(stringResource(R.string.library_has_transcripts)) },
             )
         }
         if (searchToggles) {
             FilterChip(
                 selected = filters.activeOnly,
                 onClick = { onFilters(filters.copy(activeOnly = !filters.activeOnly)) },
-                label = { Text("Active") },
+                label = { Text(stringResource(R.string.library_filter_active)) },
             )
             FilterChip(
                 selected = filters.hideExplicit,
                 onClick = { onFilters(filters.copy(hideExplicit = !filters.hideExplicit)) },
-                label = { Text("Hide explicit") },
+                label = { Text(stringResource(R.string.library_filter_hide_explicit)) },
             )
         }
         for (category in categories) {
@@ -347,14 +357,28 @@ private fun ShowFilterChips(
 private fun FilteredOut(total: Int, filters: ShowFilters, onClear: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier) {
         Text(
-            "None of the $total ${if (total == 1) "podcast matches" else "podcasts match"}: " +
-                "${filters.describe(ShowFilters::languageName)}.",
+            pluralStringResource(R.plurals.library_filtered_out, total, total, describe(filters)),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(top = 12.dp),
         )
-        TextButton(onClick = onClear) { Text("Clear filters") }
+        TextButton(onClick = onClear) { Text(stringResource(R.string.library_clear_filters)) }
     }
 }
+
+/** The active filters in words, for the empty state, e.g. "English, Technology, with transcripts". */
+@Composable
+private fun describe(filters: ShowFilters): String = listOfNotNull(
+    filters.language?.let { ShowFilters.languageName(it) },
+    filters.category,
+    if (filters.activeOnly) stringResource(R.string.library_filter_desc_active) else null,
+    if (filters.hideExplicit) stringResource(R.string.library_filter_desc_no_explicit) else null,
+    if (filters.hasTranscripts) stringResource(R.string.library_filter_desc_transcripts) else null,
+).joinToString(stringResource(R.string.library_filter_desc_separator))
+
+/** "3 episodes", with the number in the device's format. */
+@Composable
+private fun episodeCount(count: Int): String =
+    pluralStringResource(R.plurals.library_episode_count, count, Formats.number(count.toLong()))
 
 /** Progress and outcome of an OPML import. */
 @Composable
@@ -364,10 +388,21 @@ fun ImportDialog(state: ImportState, onFinish: (markOlderPlayed: Boolean) -> Uni
 
         is ImportState.Running -> AlertDialog(
             onDismissRequest = {},
-            title = { Text("Importing subscriptions") },
+            title = { Text(stringResource(R.string.library_import_title)) },
             text = {
                 Column {
-                    Text(if (state.total == 0) "Reading the file…" else "${state.done} of ${state.total} feeds")
+                    Text(
+                        if (state.total == 0) {
+                            stringResource(R.string.library_import_reading)
+                        } else {
+                            pluralStringResource(
+                                R.plurals.library_import_progress,
+                                state.total,
+                                state.done,
+                                state.total,
+                            )
+                        },
+                    )
                     if (state.total > 0) {
                         LinearProgressIndicator(
                             progress = { state.done.toFloat() / state.total },
@@ -383,29 +418,38 @@ fun ImportDialog(state: ImportState, onFinish: (markOlderPlayed: Boolean) -> Uni
 
         is ImportState.Failed -> AlertDialog(
             onDismissRequest = { onFinish(false) },
-            title = { Text("Couldn't import") },
-            text = { Text(state.message) },
-            confirmButton = { TextButton(onClick = { onFinish(false) }) { Text("OK") } },
+            title = { Text(stringResource(R.string.library_import_failed_title)) },
+            text = { Text(state.message.asString()) },
+            confirmButton = { TextButton(onClick = { onFinish(false) }) { Text(stringResource(R.string.common_ok)) } },
         )
 
         is ImportState.Finished -> AlertDialog(
             onDismissRequest = { onFinish(false) },
-            title = { Text("Imported ${state.imported.size} podcasts") },
+            title = {
+                Text(pluralStringResource(R.plurals.library_imported_title, state.imported.size, state.imported.size))
+            },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (state.skipped > 0) Text("${state.skipped} were already subscribed.")
+                    if (state.skipped > 0) {
+                        Text(pluralStringResource(R.plurals.library_import_skipped, state.skipped, state.skipped))
+                    }
                     if (state.failed.isNotEmpty()) {
                         Text(
-                            "${state.failed.size} couldn't be added:",
+                            pluralStringResource(
+                                R.plurals.library_import_failed_count,
+                                state.failed.size,
+                                state.failed.size,
+                            ),
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(top = 8.dp),
                         )
-                        for (line in state.failed) Text("• $line", style = MaterialTheme.typography.bodySmall)
+                        for (line in state.failed) {
+                            Text("• ${line.asString()}", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     if (state.imported.isNotEmpty()) {
                         Text(
-                            "Start each new podcast from its newest episode? Older episodes are marked played, so " +
-                                "only new ones are downloaded automatically.",
+                            stringResource(R.string.library_import_mark_older_text),
                             modifier = Modifier.padding(top = 12.dp),
                         )
                     }
@@ -413,13 +457,19 @@ fun ImportDialog(state: ImportState, onFinish: (markOlderPlayed: Boolean) -> Uni
             },
             confirmButton = {
                 if (state.imported.isNotEmpty()) {
-                    TextButton(onClick = { onFinish(true) }) { Text("Mark older as played") }
+                    TextButton(onClick = { onFinish(true) }) {
+                        Text(stringResource(R.string.library_mark_older_played))
+                    }
                 } else {
-                    TextButton(onClick = { onFinish(false) }) { Text("OK") }
+                    TextButton(onClick = { onFinish(false) }) { Text(stringResource(R.string.common_ok)) }
                 }
             },
             dismissButton = {
-                if (state.imported.isNotEmpty()) TextButton(onClick = { onFinish(false) }) { Text("Keep all unplayed") }
+                if (state.imported.isNotEmpty()) {
+                    TextButton(onClick = { onFinish(false) }) {
+                        Text(stringResource(R.string.library_keep_all_unplayed))
+                    }
+                }
             },
         )
     }
@@ -463,27 +513,32 @@ fun PodcastScreen(
         topBar = {
             TopAppBar(
                 title = { Text(podcast?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("‹ Podcasts") } },
+                navigationIcon = {
+                    TextButton(onClick = onBack) { Text(stringResource(R.string.library_back_to_podcasts)) }
+                },
                 actions = {
-                    TextButton(onClick = onRefresh, enabled = !detail.refreshing) { Text("Refresh") }
+                    TextButton(onClick = onRefresh, enabled = !detail.refreshing) {
+                        Text(stringResource(R.string.library_refresh))
+                    }
                     TextButton(onClick = { menuOpen = true }) { Text("⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text("Downloads and Up Next…") }, onClick = {
-                            menuOpen = false
-                            editAutoDownload = true
-                        })
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.library_menu_downloads_and_up_next)) },
+                            onClick = {
+                                menuOpen = false
+                                editAutoDownload = true
+                            },
+                        )
                         DropdownMenuItem(
                             text = {
                                 val language = podcast?.languageOverride ?: podcast?.language
                                 Text(
-                                    "Language" +
-                                        (
-                                            language?.let {
-                                                ": " + Languages.nativeName(ShowFilters.baseLanguage(it) ?: it)
-                                            }
-                                                ?: ""
-                                            ) +
-                                        "…",
+                                    language?.let {
+                                        stringResource(
+                                            R.string.library_menu_language_current,
+                                            Languages.nativeName(ShowFilters.baseLanguage(it) ?: it),
+                                        )
+                                    } ?: stringResource(R.string.library_menu_language),
                                 )
                             },
                             onClick = {
@@ -492,16 +547,19 @@ fun PodcastScreen(
                             },
                         )
                         if (detail.retranscribable.isNotEmpty()) {
-                            DropdownMenuItem(text = { Text("Re-transcribe downloaded episodes…") }, onClick = {
-                                menuOpen = false
-                                confirmRetranscribe = true
-                            })
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.library_menu_retranscribe)) },
+                                onClick = {
+                                    menuOpen = false
+                                    confirmRetranscribe = true
+                                },
+                            )
                         }
-                        DropdownMenuItem(text = { Text("Mark all as played") }, onClick = {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.library_mark_all_played)) }, onClick = {
                             menuOpen = false
                             onMarkAllPlayed()
                         })
-                        DropdownMenuItem(text = { Text("Unsubscribe") }, onClick = {
+                        DropdownMenuItem(text = { Text(stringResource(R.string.library_unsubscribe)) }, onClick = {
                             menuOpen = false
                             confirmUnsubscribe = true
                         })
@@ -528,7 +586,7 @@ fun PodcastScreen(
                             }
                             if (detail.hasTranscripts) {
                                 Text(
-                                    "Has transcripts",
+                                    stringResource(R.string.library_has_transcripts),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier
@@ -546,7 +604,9 @@ fun PodcastScreen(
                                 )
                             }
                             podcast?.link?.let { ShowNotes.safeUrl(it) }?.let { url ->
-                                TextButton(onClick = { uriHandler.openUri(url) }) { Text("Website") }
+                                TextButton(onClick = { uriHandler.openUri(url) }) {
+                                    Text(stringResource(R.string.library_website))
+                                }
                             }
                         }
                     }
@@ -559,7 +619,7 @@ fun PodcastScreen(
                         )
                         if (notes.size > 1 || notes.first().text.length > COLLAPSED_NOTES_CHARS || notesExpanded) {
                             TextButton(onClick = { notesExpanded = !notesExpanded }) {
-                                Text(if (notesExpanded) "Less" else "More")
+                                Text(stringResource(if (notesExpanded) R.string.library_less else R.string.common_more))
                             }
                         }
                     }
@@ -570,13 +630,17 @@ fun PodcastScreen(
                     retranscription.status?.let { RetranscriptionBanner(it, retranscription.onCancel) }
                     detail.message?.let { message ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                            Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                            TextButton(onClick = onDismissMessage) { Text("OK") }
+                            Text(
+                                message.asString(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = onDismissMessage) { Text(stringResource(R.string.common_ok)) }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "${detail.episodes.size} episodes",
+                        episodeCount(detail.episodes.size),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -624,8 +688,8 @@ fun PodcastScreen(
         val feed = ShowFilters.baseLanguage(podcast.language)
         LanguageDialog(
             current = ShowFilters.baseLanguage(podcast.languageOverride),
-            defaultLabel =
-                feed?.let { "From the feed (${Languages.nativeName(it)})" } ?: "Study language (feed states none)",
+            defaultLabel = feed?.let { stringResource(R.string.library_language_from_feed, Languages.nativeName(it)) }
+                ?: stringResource(R.string.library_language_study_default),
             onChoose = { language ->
                 editLanguage = false
                 onSetLanguage(language)
@@ -638,22 +702,23 @@ fun PodcastScreen(
         val unplayed = detail.episodes.count { it.playedAt == null }
         AlertDialog(
             onDismissRequest = onDismissMarkOlderPlayed,
-            title = { Text("Start from the newest episode?") },
-            text = {
-                Text(
-                    "This podcast has $unplayed episodes. Mark all but the newest as played, so only new " +
-                        "episodes show as unplayed and get downloaded automatically. You can still play any of them.",
-                )
+            title = { Text(stringResource(R.string.library_start_newest_title)) },
+            text = { Text(pluralStringResource(R.plurals.library_start_newest_text, unplayed, unplayed)) },
+            confirmButton = {
+                TextButton(onClick = onMarkOlderPlayed) { Text(stringResource(R.string.library_mark_older_played)) }
             },
-            confirmButton = { TextButton(onClick = onMarkOlderPlayed) { Text("Mark older as played") } },
-            dismissButton = { TextButton(onClick = onDismissMarkOlderPlayed) { Text("Keep all unplayed") } },
+            dismissButton = {
+                TextButton(onClick = onDismissMarkOlderPlayed) {
+                    Text(stringResource(R.string.library_keep_all_unplayed))
+                }
+            },
         )
     }
 
     if (confirmRetranscribe) {
         RetranscribeDialog(
             count = detail.retranscribable.size,
-            what = "downloaded episodes of \"${podcast?.title.orEmpty()}\"",
+            what = stringResource(R.string.library_retranscribe_what, podcast?.title.orEmpty()),
             onConfirm = {
                 confirmRetranscribe = false
                 retranscription.onStart(detail.retranscribable)
@@ -665,24 +730,26 @@ fun PodcastScreen(
     if (confirmUnsubscribe) {
         AlertDialog(
             onDismissRequest = { confirmUnsubscribe = false },
-            title = { Text("Unsubscribe?") },
-            text = { Text("\"${podcast?.title.orEmpty()}\" and the transcripts of its episodes will be removed.") },
+            title = { Text(stringResource(R.string.library_unsubscribe_title)) },
+            text = { Text(stringResource(R.string.library_unsubscribe_text, podcast?.title.orEmpty())) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmUnsubscribe = false
                     onUnsubscribe()
-                }) { Text("Unsubscribe") }
+                }) { Text(stringResource(R.string.library_unsubscribe)) }
             },
-            dismissButton = { TextButton(onClick = { confirmUnsubscribe = false }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { confirmUnsubscribe = false }) { Text(stringResource(R.string.common_cancel)) }
+            },
         )
     }
 }
 
 private val KEEP_LATEST_CHOICES = listOf(1, 3, 5, 10)
 private val QUEUE_MODE_LABELS = listOf(
-    QueueMode.End to "At the end",
-    QueueMode.Front to "At the front",
-    QueueMode.Off to "No",
+    QueueMode.End to R.string.library_queue_end,
+    QueueMode.Front to R.string.library_queue_front,
+    QueueMode.Off to R.string.library_queue_off,
 )
 private const val COLLAPSED_NOTES_CHARS = 200
 private const val COLLAPSED_NOTES_LINES = 4
@@ -700,18 +767,18 @@ private fun AutoDownloadDialog(
     var mode by remember { mutableStateOf(queueMode) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Downloads and Up Next") },
+        title = { Text(stringResource(R.string.library_downloads_and_up_next)) },
         text = {
             Column {
                 Row(
                     Modifier.fillMaxWidth().clickable { on = !on },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Download new episodes", modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.library_download_new), modifier = Modifier.weight(1f))
                     Switch(checked = on, onCheckedChange = { on = it })
                 }
                 Text(
-                    "Keep the newest unplayed episodes downloaded:",
+                    stringResource(R.string.library_keep_newest),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 12.dp),
                 )
@@ -727,7 +794,7 @@ private fun AutoDownloadDialog(
                     }
                 }
                 Text(
-                    "New downloads join Up Next:",
+                    stringResource(R.string.library_join_up_next),
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 12.dp),
                 )
@@ -736,62 +803,71 @@ private fun AutoDownloadDialog(
                         FilterChip(
                             selected = mode == choice,
                             onClick = { mode = choice },
-                            label = { Text(label) },
+                            label = { Text(stringResource(label)) },
                             modifier = Modifier.padding(end = 8.dp),
                         )
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(on, keep, mode) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(onClick = { onSave(on, keep, mode) }) { Text(stringResource(R.string.common_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
-private val timeFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-
 @Composable
 private fun RefreshStatus(lastRefreshedAt: Long?, error: String?, autoDownload: Boolean, keepLatest: Int) {
-    val updated = lastRefreshedAt?.let {
-        "Updated " + Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(timeFormat)
+    val updated = lastRefreshedAt?.let { stringResource(R.string.library_updated, Formats.dateTime(it)) }
+    val downloads = if (autoDownload) {
+        pluralStringResource(R.plurals.library_keeps_newest, keepLatest, keepLatest)
+    } else {
+        stringResource(R.string.library_auto_downloads_off)
     }
-    val downloads = if (autoDownload) "keeps the newest $keepLatest downloaded" else "automatic downloads off"
     Text(
-        listOfNotNull(updated, downloads).joinToString(" · "),
+        listOfNotNull(updated, downloads).joinToString(stringResource(R.string.common_separator)),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp),
     )
     error?.let {
         Text(
-            "Last refresh failed: $it",
+            stringResource(R.string.library_last_refresh_failed, storedFeedError(it).asString()),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error,
         )
     }
 }
 
+@Composable
 internal fun downloadLabel(episode: Episode): String? = when {
-    episode.uri != null -> "Downloaded"
+    episode.uri != null -> stringResource(R.string.library_downloaded)
 
-    episode.audioUrl == null -> "No audio"
+    episode.audioUrl == null -> stringResource(R.string.library_no_audio)
 
     else -> when (episode.download) {
-        DownloadState.Queued -> "Waiting to download"
+        DownloadState.Queued -> stringResource(R.string.library_waiting_to_download)
 
         DownloadState.Downloading -> episode.audioBytes?.takeIf { it > 0 }
-            ?.let { "Downloading ${(100 * episode.downloadedBytes / it).coerceIn(0, 99)}%" }
-            ?: "Downloading ${episode.downloadedBytes / (1024 * 1024)} MB"
+            ?.let {
+                stringResource(
+                    R.string.library_downloading_percent,
+                    (100 * episode.downloadedBytes / it).coerceIn(0, 99).toInt(),
+                )
+            }
+            ?: stringResource(
+                R.string.library_downloading_size,
+                stringResource(R.string.common_megabytes, Formats.megabytes(episode.downloadedBytes)),
+            )
 
-        DownloadState.Failed -> "Download failed"
+        DownloadState.Failed -> stringResource(R.string.library_download_failed)
 
         null -> null
     }
 }
 
-private val dateFormat: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-
-internal fun formatDate(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(dateFormat)
+internal fun formatDate(ms: Long): String = Formats.date(ms)
 
 @Composable
 private fun EpisodeRow(
@@ -834,17 +910,17 @@ private fun EpisodeRow(
             val details = listOfNotNull(
                 episode.publishedAt?.let(::formatDate),
                 when (progress) {
-                    EpisodeProgress.Played -> "Played"
+                    EpisodeProgress.Played -> stringResource(R.string.library_played)
 
                     EpisodeProgress.InProgress if episode.durationMs > episode.positionMs ->
-                        "${formatTime(episode.durationMs - episode.positionMs)} left"
+                        stringResource(R.string.library_time_left, formatTime(episode.durationMs - episode.positionMs))
 
                     else -> episode.durationMs.takeIf { it > 0 }?.let { formatTime(it) }
                 },
                 downloadLabel(episode),
             )
             Text(
-                details.joinToString(" · "),
+                details.joinToString(stringResource(R.string.common_separator)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -861,7 +937,7 @@ private fun EpisodeRow(
             }
             episode.downloadError?.let {
                 Text(
-                    it,
+                    storedDownloadError(it).asString(),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (episode.download == DownloadState.Failed) {
                         MaterialTheme.colorScheme.error
@@ -874,22 +950,22 @@ private fun EpisodeRow(
         Box {
             TextButton(onClick = { menuOpen = true }) { Text("⋮") }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(text = { Text("Episode details") }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.library_episode_details)) }, onClick = {
                     menuOpen = false
                     onShowDetails()
                 })
-                val action: Pair<String, () -> Unit>? = when {
-                    playable -> "Delete download" to onDeleteDownload
+                val action: Pair<Int, () -> Unit>? = when {
+                    playable -> R.string.library_delete_download to onDeleteDownload
 
                     episode.download == DownloadState.Queued || episode.download == DownloadState.Downloading ->
-                        "Cancel download" to onCancelDownload
+                        R.string.library_cancel_download to onCancelDownload
 
-                    episode.audioUrl != null -> "Download" to onDownload
+                    episode.audioUrl != null -> R.string.common_download to onDownload
 
                     else -> null
                 }
                 action?.let { (label, run) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
                         menuOpen = false
                         run()
                     })
@@ -897,7 +973,17 @@ private fun EpisodeRow(
                 val queued = episode.queuePosition != null
                 if (queued || (progress != EpisodeProgress.Played && episode.audioUrl != null)) {
                     DropdownMenuItem(
-                        text = { Text(if (queued) "Remove from Up Next" else "Add to Up Next") },
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (queued) {
+                                        R.string.library_remove_from_up_next
+                                    } else {
+                                        R.string.library_add_to_up_next
+                                    },
+                                ),
+                            )
+                        },
                         onClick = {
                             menuOpen = false
                             onSetQueued(!queued)
@@ -905,14 +991,20 @@ private fun EpisodeRow(
                     )
                 }
                 if (progress != EpisodeProgress.Played && episode.audioUrl != null) {
-                    DropdownMenuItem(text = { Text("Play next") }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.library_play_next)) }, onClick = {
                         menuOpen = false
                         onPlayNext()
                     })
                 }
                 val played = progress == EpisodeProgress.Played
                 DropdownMenuItem(
-                    text = { Text(if (played) "Mark as unplayed" else "Mark as played") },
+                    text = {
+                        Text(
+                            stringResource(
+                                if (played) R.string.library_mark_unplayed else R.string.library_mark_played,
+                            ),
+                        )
+                    },
                     onClick = {
                         menuOpen = false
                         onSetPlayed(!played)

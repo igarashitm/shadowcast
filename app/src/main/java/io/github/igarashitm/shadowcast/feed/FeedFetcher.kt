@@ -23,8 +23,8 @@ sealed interface FetchResult {
 
 /**
  * Downloads and parses a feed. Requests are plain GETs with a generic User-Agent and no cookies or
- * identifiers (see the README's network section). Failures become [FeedException]s whose messages
- * say what went wrong and what to try.
+ * identifiers (see the README's network section). Failures become [FeedException]s whose
+ * [FeedError] says what went wrong.
  */
 class FeedFetcher(private val client: OkHttpClient = Http.client(), private val parser: FeedParser = FeedParser()) {
     suspend fun fetch(url: String, validators: FeedValidators = FeedValidators()): FetchResult =
@@ -40,27 +40,16 @@ class FeedFetcher(private val client: OkHttpClient = Http.client(), private val 
             val response = try {
                 client.newCall(request).execute()
             } catch (e: IOException) {
-                throw FeedException(
-                    "Couldn't reach ${request.url.host}. Check your connection and the address, then try again.",
-                    e,
-                )
+                throw FeedException(FeedError.Unreachable(request.url.host), e)
             }
             response.use { read(it) }
         }
 
     private fun read(response: Response): FetchResult {
         if (response.code == 304) return FetchResult.NotModified
-        if (!response.isSuccessful) {
-            val hint = when (response.code) {
-                401, 403 -> "The server refused access; private or paid feeds aren't supported yet."
-                404, 410 -> "The feed doesn't exist at this address. Check the URL."
-                in 500..599 -> "The podcast's server has a problem. Try again later."
-                else -> "Check the address and try again."
-            }
-            throw FeedException("The server answered ${response.code}. $hint")
-        }
+        if (!response.isSuccessful) throw FeedException(FeedError.HttpStatus(response.code))
         val body = response.body
-        if (body.contentLength() > MAX_FEED_BYTES) throw FeedException(TOO_LARGE)
+        if (body.contentLength() > MAX_FEED_BYTES) throw FeedException(FeedError.TooLarge)
         val feed = try {
             body.byteStream().let { LimitedInputStream(it, MAX_FEED_BYTES) }.use { stream ->
                 parser.parse(stream, body.contentType()?.charset()?.name())
@@ -68,7 +57,7 @@ class FeedFetcher(private val client: OkHttpClient = Http.client(), private val 
         } catch (e: FeedException) {
             throw e
         } catch (e: IOException) {
-            throw FeedException("The feed download was interrupted. Try again.", e)
+            throw FeedException(FeedError.Interrupted, e)
         }
         return FetchResult.Fetched(
             feed = feed,
@@ -102,12 +91,12 @@ class FeedFetcher(private val client: OkHttpClient = Http.client(), private val 
 
         private fun count(n: Long) {
             count += n
-            if (count > limit) throw FeedException(TOO_LARGE)
+            if (count > limit) throw FeedException(FeedError.TooLarge)
         }
     }
 
     companion object {
+        /** The text of [FeedError.TooLarge] (`library_feed_too_large`) names this limit; change both together. */
         private const val MAX_FEED_BYTES = 30L * 1024 * 1024
-        private const val TOO_LARGE = "This feed is larger than 30 MB, which Shadowcast can't handle yet."
     }
 }

@@ -74,22 +74,22 @@ class RetranscribeTest {
         val queue = RetranscribeQueue().add(listOf("a", "b", "c")).start("a")
         val running = Episode("a", null, "Episode 506", durationMs = 100_000, transcribedMs = 42_000)
 
+        val status = RetranscriptionStatus.of(queue, running)
+        assertEquals(RetranscriptionStatus(3, "Episode 506", 42), status)
+        assertEquals(2, status?.waiting)
+
+        val notStarted = RetranscriptionStatus.of(queue, null)
+        assertEquals(RetranscriptionStatus(3, null, null), notStarted)
+        assertEquals(3, notStarted?.waiting)
+
         assertEquals(
-            "Re-transcribing “Episode 506” 42% · 2 more waiting (while Shadowcast is open)",
-            RetranscriptionStatus.of(queue, running)!!.text,
+            RetranscriptionStatus(1, null, null),
+            RetranscriptionStatus.of(RetranscribeQueue().add(listOf("x")), running),
         )
-        assertEquals(
-            "3 episodes to re-transcribe (while Shadowcast is open)",
-            RetranscriptionStatus.of(queue, null)!!.text,
-        )
-        assertEquals(
-            "1 episode to re-transcribe (while Shadowcast is open)",
-            RetranscriptionStatus.of(RetranscribeQueue().add(listOf("x")), running)!!.text,
-        )
-        assertEquals(
-            "Re-transcribing “Episode 506” (while Shadowcast is open)",
-            RetranscriptionStatus.of(RetranscribeQueue(started = listOf("a")), running.copy(durationMs = 0))!!.text,
-        )
+
+        val last = RetranscriptionStatus.of(RetranscribeQueue(started = listOf("a")), running.copy(durationMs = 0))
+        assertEquals(RetranscriptionStatus(1, "Episode 506", null), last)
+        assertEquals(0, last?.waiting)
         assertNull(RetranscriptionStatus.of(RetranscribeQueue(), running))
     }
 }

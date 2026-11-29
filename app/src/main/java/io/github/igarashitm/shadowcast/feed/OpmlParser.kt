@@ -37,9 +37,9 @@ class OpmlParser(private val newParser: () -> XmlPullParser = { XmlPullParserFac
                 }
             }
         } catch (e: XmlPullParserException) {
-            throw FeedException(NOT_OPML, e)
+            throw FeedException(FeedError.NotOpml, e)
         }
-        if (!sawOpml) throw FeedException(NOT_OPML)
+        if (!sawOpml) throw FeedException(FeedError.NotOpml)
         return feeds.values.toList()
     }
 
@@ -49,9 +49,4 @@ class OpmlParser(private val newParser: () -> XmlPullParser = { XmlPullParserFac
     private fun attribute(p: XmlPullParser, name: String): String? =
         (0 until p.attributeCount).firstOrNull { p.getAttributeName(it).equals(name, ignoreCase = true) }
             ?.let { p.getAttributeValue(it)?.trim()?.ifEmpty { null } }
-
-    companion object {
-        const val NOT_OPML =
-            "This file isn't an OPML subscription list. Export one from your podcast app and try again."
-    }
 }

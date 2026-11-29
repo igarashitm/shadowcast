@@ -68,7 +68,7 @@ class ExplainerTest {
         val updates = explain(model).toList()
 
         assertEquals(ExplainUpdate.DownloadingModel, updates[0])
-        assertTrue((updates[1] as ExplainUpdate.Unavailable).reason.contains("download failed"))
+        assertEquals(ExplainUpdate.Unavailable(LookupMessage.GeminiDownloadFailed), updates[1])
         assertTrue(model.prompts.isEmpty())
     }
 
@@ -77,7 +77,7 @@ class ExplainerTest {
         val model = FakeModel(availability = LanguageModel.Availability.UNAVAILABLE)
         val update = explain(model).toList().single()
 
-        assertTrue((update as ExplainUpdate.Unavailable).reason.contains("isn't available"))
+        assertEquals(ExplainUpdate.Unavailable(LookupMessage.GeminiUnavailable), update)
         assertTrue(model.prompts.isEmpty())
     }
 
@@ -105,7 +105,7 @@ class ExplainerTest {
         val updates = explain(model).toList()
 
         assertEquals(3, model.prompts.size)
-        assertTrue((updates.single() as ExplainUpdate.Unavailable).reason.contains("busy"))
+        assertEquals(ExplainUpdate.Unavailable(LookupMessage.GeminiBusy), updates.single())
     }
 
     @Test
@@ -125,7 +125,7 @@ class ExplainerTest {
         val model = FakeModel()
         val update = Explainer(model, ModelGate(), log, enabled = { false }).explain("hang", "get the hang").toList()
 
-        assertTrue((update.single() as ExplainUpdate.Unavailable).reason.contains("turned off in Settings. Turn on"))
+        assertEquals(ExplainUpdate.Unavailable(LookupMessage.GeminiOff), update.single())
         assertTrue(model.prompts.isEmpty())
         assertEquals(0, model.downloads)
     }

@@ -65,22 +65,16 @@ class PodcastSearchTest {
             server.start()
             val search = PodcastSearch(OkHttpClient(), server.url("/search").toString())
             server.enqueue(MockResponse(503, headersOf()))
-            assertEquals(
-                "The podcast directory answered 503. Try again later.",
-                runCatching { search.search("x") }.exceptionOrNull()?.message,
-            )
+            assertEquals(SearchError.DirectoryStatus(503), reasonOf { search.search("x") })
             server.enqueue(MockResponse(200, headersOf(), "<html>"))
-            assertEquals(
-                "The podcast directory sent an unexpected answer. Try again later.",
-                runCatching { search.search("x") }.exceptionOrNull()?.message,
-            )
+            assertEquals(SearchError.UnexpectedAnswer, reasonOf { search.search("x") })
         }
         val offline = PodcastSearch(OkHttpClient(), "http://localhost:1/search")
-        assertEquals(
-            "Couldn't reach the podcast directory. Check your connection and try again.",
-            runCatching { offline.search("x") }.exceptionOrNull()?.message,
-        )
+        assertEquals(SearchError.Unreachable, reasonOf { offline.search("x") })
     }
+
+    private suspend fun reasonOf(block: suspend () -> Unit): SearchError? =
+        (runCatching { block() }.exceptionOrNull() as? SearchException)?.reason
 
     @Test
     fun tellsAddressesFromSearchWords() {

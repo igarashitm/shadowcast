@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Player: top bar and menu -->
+    <string name="player_back_to_library">‹ Library</string>
+    <string name="player_up_next">Up Next</string>
+    <string name="player_translate">Translate…</string>
+    <!-- The menu item when a translation is on; the argument is the language, e.g. "日本語 (Japanese)". -->
+    <string name="player_translate_current">Translate: %1$s…</string>
+    <!-- The menu item for an opened file's spoken language; the argument is its name, e.g. "English". -->
+    <string name="player_language_current">Language: %1$s…</string>
+    <string name="player_stop_and_close">Stop and close</string>
+    <string name="player_show_publisher_transcript">Show the publisher\'s transcript</string>
+    <string name="player_show_device_transcript">Show the on-device transcript</string>
+    <string name="player_transcribe_on_device_instead">Transcribe on device instead</string>
+    <string name="player_retranscribe_on_device">Re-transcribe on device</string>
+    <string name="player_debug_log">Debug log</string>
+    <string name="player_debug">Debug</string>
+    <string name="player_copy_log">Copy log</string>
+    <!-- The default choice in the spoken-language dialog of an opened file. -->
+    <string name="player_study_language">Study language</string>
+
+    <!-- Player: status lines -->
+    <string name="player_playback_error">Can\'t play this file (%1$s). It may have been moved or deleted.</string>
+    <string name="player_syncing">Syncing with audio…</string>
+    <string name="player_sync_permission">To sync this transcript with the audio, Android\'s speech recognizer needs the microphone permission, even for audio files. Shadowcast only reads the file; it never records you.</string>
+    <string name="player_allow">Allow</string>
+    <plurals name="player_synced_ads">
+        <item quantity="one">Synced with the audio; %d inserted ad marked</item>
+        <item quantity="other">Synced with the audio; %d inserted ads marked</item>
+    </plurals>
+    <string name="player_sync_failed">Couldn\'t sync this transcript with the audio; tap Transcribe on device instead.</string>
+    <string name="player_timing_publisher">Timing the publisher transcript with the audio; showing the on-device one meanwhile.</string>
+    <!-- The argument is the error, as the network or parser gave it. -->
+    <string name="player_publisher_failed">Couldn\'t load the publisher transcript (%1$s); it\'s tried again the next time you open the episode.</string>
+    <!-- The argument is a language name, e.g. "Japanese". -->
+    <string name="player_translation_downloading">Downloading the %1$s translation model…</string>
+    <!-- %1$s is a language name; %2$d phrases of %3$d are translated. -->
+    <plurals name="player_translating">
+        <item quantity="one">Translating into %1$s… %2$d / %3$d phrase</item>
+        <item quantity="other">Translating into %1$s… %2$d / %3$d phrases</item>
+    </plurals>
+    <!-- %1$s is a language name, %2$s the error. -->
+    <string name="player_translation_failed">Couldn\'t translate into %1$s: %2$s. Check your connection if the model hasn\'t been downloaded yet, then choose Translate again.</string>
+    <!-- Under a non-English episode; the argument is its language, e.g. "Japanese". -->
+    <string name="player_language_note">%1$s episode: transcribed with ML Kit, as Parakeet and name correction only support English.</string>
+    <!-- What made the transcript shown, e.g. "Transcript: ML Kit Basic". -->
+    <string name="player_transcript_label">Transcript: %1$s</string>
+    <!-- A transcript the podcast published; the argument is its format, e.g. "WebVTT". -->
+    <string name="player_engine_publisher">Publisher (%1$s)</string>
+    <string name="player_engine_publisher_timed">Publisher (timed on device)</string>
+    <string name="player_preparing">Preparing transcription…</string>
+    <string name="player_transcribe_permission">To transcribe, Android\'s speech recognizer needs the microphone permission, even for audio files. Shadowcast only reads the file; it never records you.</string>
+    <string name="player_allow_and_transcribe">Allow and transcribe</string>
+    <string name="player_loading_publisher">Loading the publisher\'s transcript…</string>
+    <string name="player_downloading_speech_model">Downloading speech model (first time only)…</string>
+    <!-- The argument is how far it has come, e.g. "12:03" or "12:03 / 45:10". -->
+    <string name="player_transcribing">Transcribing… %1$s</string>
+    <plurals name="player_stats_phrases">
+        <item quantity="one">%d phrase</item>
+        <item quantity="other">%d phrases</item>
+    </plurals>
+    <!-- Phrases in which nothing was recognized. -->
+    <plurals name="player_stats_empty">
+        <item quantity="one">%d empty</item>
+        <item quantity="other">%d empty</item>
+    </plurals>
+    <plurals name="player_stats_errors">
+        <item quantity="one">%d error</item>
+        <item quantity="other">%d errors</item>
+    </plurals>
+    <string name="player_last_error">Last error: %1$s</string>
+    <string name="player_transcription_failed">Transcription failed: %1$s</string>
+    <string name="player_retry">Retry</string>
+    <string name="player_transcript_hint">The transcript appears here as it\'s generated. Tap a word to jump there; long-press to look it up.</string>
+    <string name="player_mic_denied">Android\'s speech recognizer needs the microphone permission, even for audio files (Shadowcast never records you). Allow it in Settings › Apps › Shadowcast › Permissions.</string>
+
+    <!-- Player: why a transcription failed. Engine and model names, statuses and errors come from ML Kit or the model. -->
+    <string name="player_error_recognizer_unavailable">On-device speech recognition isn\'t available on this device (%1$s). Make sure Android System Intelligence / AICore and Google Play services are up to date.</string>
+    <!-- %1$s is the ML Kit mode, e.g. "Basic"; %2$s the error. -->
+    <string name="player_error_speech_model_download">%1$s speech model download failed: %2$s</string>
+    <!-- %1$s is the ML Kit mode, e.g. "Basic"; %2$s its status, e.g. "unavailable". -->
+    <string name="player_error_recognizer_lost">%1$s speech recognition became unavailable (%2$s)</string>
+    <string name="player_error_keeps_failing">Speech recognition keeps failing: %1$s</string>
+    <!-- %1$s is the model's name, %2$s the error. -->
+    <string name="player_error_model_load">Couldn\'t load %1$s (%2$s). Delete it and download it again in Settings › Transcription, or choose ML Kit Basic there.</string>
+    <!-- The argument is a language name, e.g. "Swedish". -->
+    <string name="player_error_no_engine">On-device transcription isn\'t available for %1$s yet. You can still play the episode; a %1$s engine is planned.</string>
+    <string name="player_error_no_audio_track">No audio track found in this file</string>
+
+    <!-- Player: transcript -->
+    <!-- An inserted ad above a phrase: %1$s is where it starts, %2$s how long it is. -->
+    <string name="player_ad">%1$s  Ad · %2$s · tap to skip</string>
+    <string name="player_skip_ad">Skip the ad</string>
+    <string name="player_rename_speaker">Rename speaker</string>
+    <!-- A phrase's start time, while the phrase is repeated. -->
+    <string name="player_looping">%1$s  ↻ looping</string>
+    <!-- The argument is how long the stretch is. -->
+    <string name="player_no_speech">♪ No speech recognized here (%1$s)</string>
+    <!-- A quoted expression, e.g. a selection to look up. -->
+    <string name="player_quoted">“%1$s”</string>
+    <plurals name="player_selection_hint">
+        <item quantity="one">Drag to select up to %d word, or tap a word to move the nearer end</item>
+        <item quantity="other">Drag to select up to %d words, or tap a word to move the nearer end</item>
+    </plurals>
+    <string name="player_explain">Explain</string>
+
+    <!-- Player: dialogs -->
+    <string name="player_translate_title">Translate the transcript</string>
+    <string name="player_translate_text">Each phrase gets its translation underneath, made on your device. The first use of a language downloads its model (about 30 MB).</string>
+    <string name="player_speaker_name">Name</string>
+    <string name="player_rename_text">The name stays with this voice: later phrases and the podcast\'s next episodes get it too.</string>
+    <!-- Rejects a name the app gave a speaker automatically; the argument is that name. -->
+    <string name="player_not_speaker">Not %1$s</string>
+    <string name="player_rename">Rename</string>
+    <string name="player_spoken_language">Spoken language</string>
+    <string name="player_spoken_language_text">Decides how episodes are transcribed, looked up and translated. Re-transcribe to redo an existing transcript in the new language.</string>
+
+    <!-- Player: transport and playback notification -->
+    <string name="player_loop_phrase">Loop the phrase</string>
+    <string name="player_stop_looping">Stop looping the phrase</string>
+    <string name="player_previous_phrase">Previous phrase</string>
+    <string name="player_next_phrase">Next phrase</string>
+    <string name="player_back_3_seconds">Back 3 seconds</string>
+    <!-- The playback speed button, e.g. "0.85x". -->
+    <string name="player_speed">%1$sx</string>
+    <string name="player_speed_description">Playback speed %1$sx</string>
+
+    <!-- Player: Parakeet models -->
+    <string name="player_model_high_accuracy">High accuracy</string>
+    <string name="player_model_standard">Standard</string>
+    <string name="player_model_detail_large">best with names, numbers and punctuation; uses about 1 GB of memory while transcribing</string>
+    <string name="player_model_detail_small">about three times faster and needs less memory; writes numbers as words</string>
+    <!-- A model choice this device is recommended; the argument is the model, e.g. "High accuracy". -->
+    <string name="player_model_recommended">%1$s (recommended)</string>
+    <string name="player_model_offer_title">Better transcripts on this device</string>
+    <string name="player_model_offer_text">Parakeet recognizes speech much more accurately than the built-in recognizer, and it runs on your device too. Its model is downloaded once from Hugging Face; your audio never leaves the device. This episode is transcribed with the built-in recognizer meanwhile.</string>
+    <!-- The argument is why a model is recommended (one of the player_advice_ sentences). -->
+    <string name="player_model_offer_footer">%1$s You can switch models in Settings › Transcription.</string>
+    <string name="player_use_standard">Use Standard</string>
+    <!-- A memory size, e.g. "3.8 GB". -->
+    <string name="player_gigabytes">%1$s GB</string>
+    <!-- %1$s is the memory size, e.g. "2.8 GB". -->
+    <string name="player_advice_low_memory">This device has %1$s of memory; High accuracy needs about 1 GB of it while transcribing.</string>
+    <!-- %1$s is seconds of work per second of audio, e.g. "0.9". -->
+    <string name="player_advice_slow_measured">High accuracy took %1$s s per 1 s of audio here; Standard keeps transcription ahead of playback.</string>
+    <string name="player_advice_slow_predicted">High accuracy would take about %1$s s per 1 s of audio here; Standard keeps transcription ahead of playback.</string>
+    <string name="player_advice_fits">This device has %1$s of memory.</string>
+    <!-- %1$s is the memory size; %2$s seconds of work per second of audio, e.g. "0.2". -->
+    <string name="player_advice_fits_speed">This device has %1$s of memory and should transcribe at about %2$s s per 1 s of audio.</string>
+    <!-- %1$s is seconds of work per second of audio, e.g. "1.4". -->
+    <string name="player_slow_note">Transcribing takes about %1$s s per 1 s of audio on this device, so it may fall behind playback.</string>
+    <string name="player_slow_note_large">Transcribing takes about %1$s s per 1 s of audio on this device, so it may fall behind playback. The Standard model is about three times faster.</string>
+    <!-- %1$s is the model it used, e.g. "High accuracy"; %2$s the one it uses now, e.g. "Standard". -->
+    <string name="player_fell_back">Shadowcast stopped twice while transcribing with %1$s, probably for lack of memory, so it now uses %2$s. You can switch back in Settings › Transcription.</string>
+
+    <!-- Player: re-transcription -->
+    <!-- The argument is the episode's title. -->
+    <!-- The argument is the queue's status, e.g. "3 episodes to re-transcribe". -->
+    <plurals name="player_retranscribe_title">
+        <item quantity="one">Re-transcribe %d episode?</item>
+        <item quantity="other">Re-transcribe %d episodes?</item>
+    </plurals>
+    <!-- The argument says which episodes, e.g. "downloaded episodes of “The Show”". -->
+    <string name="player_retranscribe_text">The %1$s are transcribed again on this device, one at a time while Shadowcast is open, and their translations and speaker labels are made again too. Each keeps its current transcript until its turn comes; Cancel stops the ones still waiting.</string>
+    <string name="player_retranscribe">Re-transcribe</string>
+
+    <!-- Lookup sheet -->
+    <string name="player_lookup_back">Back</string>
+    <!-- The argument is a language name, e.g. "Japanese". -->
+    <string name="player_no_voice">No %1$s text-to-speech voice is installed.</string>
+    <string name="player_install_voice">Install voice</string>
+    <string name="player_no_tts_engine">No text-to-speech engine is installed. Install one (e.g. Speech Services by Google) from the Play Store to hear a standard pronunciation.</string>
+    <string name="player_as_said_here">▶ As said here</string>
+    <!-- Plays the words in a standard text-to-speech voice. -->
+    <string name="player_standard_voice">▶ Standard</string>
+    <!-- %1$s is the dictionary's name, %2$s its size, e.g. "12 MB". -->
+    <string name="player_dictionary_offer">Get the %1$s dictionary (%2$s) for instant definitions and pronunciations, offline. You can also do this later in Settings › Dictionaries.</string>
+    <string name="player_look_up">Look up</string>
+    <string name="player_asking_gemini">Asking Gemini Nano…</string>
+    <string name="player_downloading_gemini">Downloading Gemini Nano (first time only)…</string>
+    <!-- The argument is a language name, e.g. "Japanese". -->
+    <string name="player_downloading_lookup_translation">Downloading the %1$s translation model (first time only, about 30 MB)…</string>
+    <!-- A labelled answer line's label, e.g. "Meaning: ". Keep the space after the colon where the language uses one. -->
+    <string name="player_answer_label">"%1$s: "</string>
+    <!-- Marks a dictionary headword as a common word. -->
+    <string name="player_dictionary_common">common</string>
+    <!-- A Japanese pitch-accent type, e.g. "pitch accent: heiban". -->
+    <string name="player_pitch_accent">pitch accent: %1$s</string>
+    <!-- A pronunciation with the regions it was recorded for, e.g. "/ɡɛt/ (UK, US)". -->
+    <string name="player_pronunciation_regions">%1$s (%2$s)</string>
+    <string name="player_lookup_gemini_off">Word lookup uses Gemini Nano, which is turned off in Settings. Turn on \"Use Gemini Nano for lookups if available\" there to get explanations.</string>
+    <string name="player_lookup_gemini_download_failed">Gemini Nano download failed. Check your connection and try again.</string>
+    <string name="player_lookup_gemini_unavailable">Word lookup uses Gemini Nano, which isn\'t available on this device.</string>
+    <string name="player_lookup_gemini_busy">Gemini Nano is busy right now, probably with another app. Try again in a moment.</string>
+    <!-- The argument is a language name, e.g. "Japanese". -->
+    <string name="player_lookup_translation_download_failed">Couldn\'t download the %1$s translation model. Check your connection and try again, or switch the lookup language.</string>
+    <!-- %1$s is why Gemini Nano can't answer (one of the player_lookup_ sentences); %2$s the lookup language. -->
+    <string name="player_lookup_same_language">%1$s The expression is already in %2$s, so a translation can\'t stand in; choose another lookup language above to see a machine translation.</string>
+    <string name="player_lookup_failed">Lookup failed: %1$s. Go back or close the sheet, then look it up again.</string>
+    <!-- The argument is a language name, e.g. "Japanese". -->
+    <string name="player_lookup_not_validated">Gemini Nano isn\'t validated for %1$s; this explanation may be unreliable.</string>
+    <!-- The argument is why Gemini Nano couldn't answer. -->
+    <string name="player_lookup_machine_translation_only">Machine translation only: %1$s</string>
+</resources>

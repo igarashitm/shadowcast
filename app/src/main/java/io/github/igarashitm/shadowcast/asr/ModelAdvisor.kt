@@ -1,8 +1,8 @@
 package io.github.igarashitm.shadowcast.asr
 
 /**
- * Which Parakeet model to recommend on this device (#40), and why, in words the first-use prompt
- * and Settings show.
+ * Which Parakeet model to recommend on this device (#40), and why, for the first-use prompt and
+ * Settings to put into words.
  *
  * Memory decides first. The 0.6B model peaked at 1.04 GB of resident memory on the TB336FU
  * (MediaTek MT8755), the 110M one at 683 MB. Android reports a little less than the installed RAM
@@ -23,28 +23,26 @@ object ModelAdvisor {
     const val LARGE_TO_SMALL_SPEED = 3.2
     const val MAX_LARGE_RTF = 0.6
 
-    data class Advice(val model: AsrModel, val reason: String)
+    data class Advice(val model: AsrModel, val reason: Reason)
+
+    /** Why [Advice.model] is recommended, worded by the UI in the device's language (#64). */
+    sealed interface Reason {
+        /** [memoryBytes] is too little for High accuracy, which needs about 1 GB while transcribing. */
+        data class LowMemory(val memoryBytes: Long) : Reason
+
+        /** High accuracy takes [rtf] s per 1 s of audio here, [measured] or predicted from Standard. */
+        data class Slow(val rtf: Double, val measured: Boolean) : Reason
+
+        /** [memoryBytes] is enough, and High accuracy should run at [rtf], when anything was measured. */
+        data class Fits(val memoryBytes: Long, val rtf: Double?) : Reason
+    }
 
     fun advise(totalMemBytes: Long, smallRtf: Double?, largeRtf: Double?): Advice {
-        val memory = "%.1f GB".format(totalMemBytes / 1e9)
-        if (totalMemBytes < MIN_MEMORY_BYTES) {
-            return Advice(
-                AsrModels.PARAKEET_SMALL,
-                "This device has $memory of memory; High accuracy needs about 1 GB of it while transcribing.",
-            )
-        }
+        if (totalMemBytes < MIN_MEMORY_BYTES) return Advice(AsrModels.PARAKEET_SMALL, Reason.LowMemory(totalMemBytes))
         val expectedLarge = largeRtf ?: smallRtf?.let { it * LARGE_TO_SMALL_SPEED }
         if (expectedLarge != null && expectedLarge > MAX_LARGE_RTF) {
-            val measured = if (largeRtf != null) "High accuracy took" else "High accuracy would take about"
-            return Advice(
-                AsrModels.PARAKEET_SMALL,
-                "$measured %.1f s per 1 s of audio here; Standard keeps transcription ahead of playback."
-                    .format(expectedLarge),
-            )
+            return Advice(AsrModels.PARAKEET_SMALL, Reason.Slow(expectedLarge, measured = largeRtf != null))
         }
-        val speed = expectedLarge?.let {
-            " and should transcribe at about %.1f s per 1 s of audio".format(it)
-        }.orEmpty()
-        return Advice(AsrModels.PARAKEET_LARGE, "This device has $memory of memory$speed.")
+        return Advice(AsrModels.PARAKEET_LARGE, Reason.Fits(totalMemBytes, expectedLarge))
     }
 }

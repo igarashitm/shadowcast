@@ -7,8 +7,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
-/** A chapter from a Podcasting 2.0 chapters file. [url] is a web link the publisher attached, if any. */
-data class Chapter(val startMs: Long, val title: String, val url: String?)
+/**
+ * A chapter from a Podcasting 2.0 chapters file. [title] is null when the file gives none, so the
+ * UI can name it in the device's language. [url] is a web link the publisher attached, if any.
+ */
+data class Chapter(val startMs: Long, val title: String?, val url: String?)
 
 /** Downloads and reads `<podcast:chapters>` JSON files (application/json+chapters). */
 class Chapters(private val client: OkHttpClient) {
@@ -37,7 +40,7 @@ class Chapters(private val client: OkHttpClient) {
                 .map { c ->
                     Chapter(
                         startMs = (c.getDouble("startTime") * 1000).toLong(),
-                        title = c.optString("title").trim().ifEmpty { "Untitled chapter" },
+                        title = c.optString("title").trim().ifEmpty { null },
                         url = ShowNotes.safeUrl(c.optString("url")),
                     )
                 }

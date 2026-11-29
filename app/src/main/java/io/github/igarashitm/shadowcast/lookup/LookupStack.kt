@@ -5,9 +5,9 @@ import io.github.igarashitm.shadowcast.transcript.WordSelection
 sealed interface LookupStatus {
     data object Loading : LookupStatus
     data object DownloadingModel : LookupStatus
-    data class DownloadingTranslation(val language: String) : LookupStatus
+    data class DownloadingTranslation(val language: LookupLanguage) : LookupStatus
     data class Answer(val lines: List<AnswerLine>, val done: Boolean) : LookupStatus
-    data class Unavailable(val message: String) : LookupStatus
+    data class Unavailable(val message: LookupMessage) : LookupStatus
 }
 
 /** One lookup in the sheet: what was asked and how far the answer has come. */

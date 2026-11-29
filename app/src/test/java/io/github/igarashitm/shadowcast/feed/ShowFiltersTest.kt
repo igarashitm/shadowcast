@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.feed
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -95,13 +96,10 @@ class ShowFiltersTest {
                 hideExplicit = true,
                 hasTranscripts = true,
             )
-        assertEquals(
-            "English, News, active in the last 3 months, no explicit shows, with transcripts",
-            filters.describe(ShowFilters::languageName),
-        )
         assertTrue(ShowFilters().isEmpty)
         assertFalse(filters.isEmpty)
-        assertEquals("Japanese", ShowFilters.languageName("ja"))
+        assertEquals("Japanese", ShowFilters.languageName("ja", Locale.ENGLISH))
+        assertEquals("日本語", ShowFilters.languageName("ja", Locale.JAPANESE))
     }
 
     @Test

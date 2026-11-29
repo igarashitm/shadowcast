@@ -9,7 +9,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 
 /** The re-transcription queue's state and actions, for the screens that start or cancel it. */
@@ -23,8 +26,8 @@ class Retranscription(
 @Composable
 fun RetranscriptionBanner(status: RetranscriptionStatus, onCancel: () -> Unit, modifier: Modifier = Modifier) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.padding(top = 4.dp)) {
-        Text(status.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-        TextButton(onClick = onCancel) { Text("Cancel") }
+        Text(status.asText(), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
     }
 }
 
@@ -33,15 +36,11 @@ fun RetranscriptionBanner(status: RetranscriptionStatus, onCancel: () -> Unit, m
 fun RetranscribeDialog(count: Int, what: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Re-transcribe $count ${if (count == 1) "episode" else "episodes"}?") },
+        title = { Text(pluralStringResource(R.plurals.player_retranscribe_title, count, count)) },
         text = {
-            Text(
-                "The $what are transcribed again on this device, one at a time while Shadowcast is open, " +
-                    "and their translations and speaker labels are made again too. Each keeps its current " +
-                    "transcript until its turn comes; Cancel stops the ones still waiting.",
-            )
+            Text(stringResource(R.string.player_retranscribe_text, what))
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Re-transcribe") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.player_retranscribe)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }

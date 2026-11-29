@@ -89,17 +89,18 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val bytes = AudioDownloader.partFile(target).length()
             if (e.retryable && runAttemptCount + 1 < MAX_ATTEMPTS) {
                 DebugLog.w("Downloads", "\"${episode.title}\": ${e.message} (will retry)")
-                episodes.setDownload(id, DownloadState.Queued, bytes, e.message)
+                episodes.setDownload(id, DownloadState.Queued, bytes, e.reason.encode())
                 Result.retry()
             } else {
                 DebugLog.w("Downloads", "\"${episode.title}\" failed: ${e.message}")
-                episodes.setDownload(id, DownloadState.Failed, bytes, e.message)
-                DownloadNotifications.failed(applicationContext, id, episode.title, e.message)
+                episodes.setDownload(id, DownloadState.Failed, bytes, e.reason.encode())
+                DownloadNotifications.failed(applicationContext, id, episode.title, e.reason)
                 Result.failure()
             }
         } catch (e: Exception) {
             DebugLog.e("Downloads", "\"${episode.title}\" failed unexpectedly", e)
-            episodes.setDownload(id, DownloadState.Failed, 0, "Download failed (${e.javaClass.simpleName}). Try again.")
+            val reason = DownloadError.Unexpected(e.javaClass.simpleName)
+            episodes.setDownload(id, DownloadState.Failed, 0, reason.encode())
             DownloadNotifications.failed(applicationContext, id, episode.title, null)
             Result.failure()
         } finally {

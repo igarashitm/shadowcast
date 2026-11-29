@@ -85,15 +85,10 @@ class FeedFetcherTest {
 
     @Test
     fun explainsHttpErrors() = runTest {
-        for ((code, hint) in listOf(
-            404 to "doesn't exist",
-            403 to "refused",
-            503 to "server has a problem",
-            418 to "Check",
-        )) {
+        for (code in listOf(404, 403, 503, 418)) {
             server.enqueue(MockResponse(code, headersOf()))
             val error = runCatching { fetcher.fetch(url()) }.exceptionOrNull()
-            assertTrue("$code: ${error?.message}", error is FeedException && error.message.orEmpty().contains(hint))
+            assertEquals(FeedError.HttpStatus(code), (error as? FeedException)?.reason)
         }
     }
 
@@ -103,7 +98,7 @@ class FeedFetcherTest {
 
         val error = runCatching { fetcher.fetch(url()) }.exceptionOrNull()
 
-        assertEquals(FeedParser.NOT_A_FEED, error?.message)
+        assertEquals(FeedError.NotAFeed, (error as? FeedException)?.reason)
     }
 
     @Test
@@ -113,6 +108,6 @@ class FeedFetcherTest {
         val error = assertThrows(FeedException::class.java) {
             kotlinx.coroutines.runBlocking { fetcher.fetch(unreachable) }
         }
-        assertTrue(error.message.orEmpty().startsWith("Couldn't reach"))
+        assertTrue(error.reason is FeedError.Unreachable)
     }
 }

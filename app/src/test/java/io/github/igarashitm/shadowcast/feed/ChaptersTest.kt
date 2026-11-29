@@ -24,7 +24,7 @@ class ChaptersTest {
             listOf(
                 Chapter(0, "Intro", null),
                 Chapter(95_500, "Main topic", "https://example.com/topic"),
-                Chapter(600_000, "Untitled chapter", null),
+                Chapter(600_000, null, null),
             ),
             chapters,
         )

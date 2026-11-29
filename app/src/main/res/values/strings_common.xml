@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_close">Close</string>
+    <string name="common_save">Save</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_remove">Remove</string>
+    <string name="common_download">Download</string>
+    <string name="common_ok">OK</string>
+    <string name="common_not_now">Not now</string>
+    <string name="common_play">Play</string>
+    <string name="common_pause">Pause</string>
+    <string name="common_dismiss">Dismiss</string>
+    <string name="common_more">More</string>
+    <string name="common_off">Off</string>
+    <!-- A size in megabytes; the number comes from Formats.megabytes. -->
+    <string name="common_megabytes">%1$s MB</string>
+    <!-- Joins parts of a status line, e.g. "Downloaded · 12:03 left". -->
+    <string name="common_separator">" · "</string>
+</resources>

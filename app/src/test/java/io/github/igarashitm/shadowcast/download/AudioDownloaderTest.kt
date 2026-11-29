@@ -101,7 +101,8 @@ class AudioDownloaderTest {
 
         assertTrue(retryable?.retryable == true)
         assertFalse(permanent?.retryable ?: true)
-        assertTrue(permanent?.message.orEmpty().contains("404"))
+        assertEquals(DownloadError.ServerBusy(503), retryable?.reason)
+        assertEquals(DownloadError.Gone(404), permanent?.reason)
     }
 
     @Test
@@ -118,7 +119,7 @@ class AudioDownloaderTest {
         }
 
         assertFalse(error?.retryable ?: true)
-        assertTrue(error?.message.orEmpty().startsWith("Not enough free space"))
+        assertTrue(error?.reason is DownloadError.NoSpace)
         assertFalse(target().exists())
     }
 

@@ -7,6 +7,7 @@ import io.github.igarashitm.shadowcast.lookup.DictionaryResult
 import io.github.igarashitm.shadowcast.lookup.DictionarySource
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupRequest
+import io.github.igarashitm.shadowcast.speaker.ModelFailure
 import io.github.igarashitm.shadowcast.speaker.ModelState
 import io.github.igarashitm.shadowcast.speaker.SpeakerModelStore
 import java.io.File
@@ -92,9 +93,7 @@ class DictionaryStore(
             DebugLog.w(TAG, "Downloading ${info.name} failed", e)
             set(
                 id,
-                ModelState.Failed(
-                    "Couldn't download ${info.name} (${e.message}). Check your connection and free space, then try again.",
-                ),
+                ModelState.Failed(ModelFailure.Download(info.name, e.message.toString())),
             )
         } finally {
             compressed.delete()

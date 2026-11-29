@@ -154,18 +154,23 @@ class ParakeetLogicTest {
         assertEquals(AsrModels.PARAKEET_LARGE, ModelAdvisor.advise(tb336fu, null, null).model)
         assertEquals(AsrModels.PARAKEET_LARGE, ModelAdvisor.advise(tb336fu, 0.07, 0.22).model)
         assertEquals(AsrModels.PARAKEET_LARGE, ModelAdvisor.advise(tb336fu, 0.07, null).model)
-        assertTrue(ModelAdvisor.advise(tb336fu, 0.07, null).reason.contains("0.2 s per 1 s"))
+        val fits = ModelAdvisor.advise(tb336fu, 0.07, null).reason as ModelAdvisor.Reason.Fits
+        assertEquals(tb336fu, fits.memoryBytes)
+        assertEquals(0.07 * ModelAdvisor.LARGE_TO_SMALL_SPEED, fits.rtf ?: 0.0, 1e-9)
+        assertEquals(ModelAdvisor.Reason.Fits(tb336fu, null), ModelAdvisor.advise(tb336fu, null, null).reason)
     }
 
     @Test
     fun theAdvisorRecommendsStandardWhenMemoryOrSpeedIsShort() {
         val small = ModelAdvisor.advise(2_800_000_000L, null, null)
         assertEquals(AsrModels.PARAKEET_SMALL, small.model)
-        assertTrue(small.reason.startsWith("This device has 2.8 GB of memory"))
+        assertEquals(ModelAdvisor.Reason.LowMemory(2_800_000_000L), small.reason)
         assertEquals(AsrModels.PARAKEET_SMALL, ModelAdvisor.advise(8_000_000_000L, 0.25, null).model)
         val slow = ModelAdvisor.advise(8_000_000_000L, 0.07, 0.9)
         assertEquals(AsrModels.PARAKEET_SMALL, slow.model)
-        assertTrue(slow.reason.startsWith("High accuracy took 0.9 s"))
+        assertEquals(ModelAdvisor.Reason.Slow(0.9, measured = true), slow.reason)
+        val predicted = ModelAdvisor.advise(8_000_000_000L, 0.25, null).reason as ModelAdvisor.Reason.Slow
+        assertFalse(predicted.measured)
     }
 
     @Test
@@ -259,7 +264,7 @@ class ParakeetLogicTest {
     @Test
     fun onlyMlKitNeedsTheMicrophonePermission() {
         assertTrue(EngineDecision.Advanced().needsRecordAudio)
-        assertFalse(EngineDecision.Unavailable("xx", "none").needsRecordAudio)
+        assertFalse(EngineDecision.Unavailable("xx").needsRecordAudio)
         assertTrue(EngineDecision.Basic("ML Kit Basic is chosen in Settings", offerModel = false).needsRecordAudio)
         assertFalse(EngineDecision.Parakeet(AsrModels.PARAKEET_SMALL).needsRecordAudio)
     }

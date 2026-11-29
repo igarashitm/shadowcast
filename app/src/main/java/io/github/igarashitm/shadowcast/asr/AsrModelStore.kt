@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.asr
 
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.download.AudioDownloader
+import io.github.igarashitm.shadowcast.speaker.ModelFailure
 import io.github.igarashitm.shadowcast.speaker.ModelState
 import io.github.igarashitm.shadowcast.speaker.SpeakerModelStore
 import java.io.File
@@ -62,9 +63,7 @@ class AsrModelStore(private val dir: File, private val downloader: AudioDownload
         } catch (e: Exception) {
             set(
                 model,
-                ModelState.Failed(
-                    "Couldn't download ${model.name} (${e.message}). Check your connection and free space, then try again.",
-                ),
+                ModelState.Failed(ModelFailure.Download(model.name, e.message.toString())),
             )
             throw e
         }

@@ -168,11 +168,14 @@ class DictionaryTest {
         val accent = requireNotNull(DictionaryLookup.find(japanese, "行動", "ja")).entries.first().pronunciations.single()
         assertEquals("Heiban", accent.accent)
         assertEquals(
-            "/ɡɛt/ (Canada, US, UK) · /ɡɪt/",
+            listOf(
+                io.github.igarashitm.shadowcast.lookup.PronunciationItem("/ɡɛt/", null, listOf("Canada", "US", "UK")),
+                io.github.igarashitm.shadowcast.lookup.PronunciationItem("/ɡɪt/", null, emptyList()),
+            ),
             io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.pronunciation(get.pronunciations.take(2)),
         )
         assertEquals(
-            "pitch accent: heiban (Kyoto, Osaka)",
+            listOf(io.github.igarashitm.shadowcast.lookup.PronunciationItem(null, "heiban", listOf("Kyoto", "Osaka"))),
             io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.pronunciation(listOf(accent), pitchAccent = true),
         )
         assertNull(

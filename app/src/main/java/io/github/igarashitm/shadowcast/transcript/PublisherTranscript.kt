@@ -36,6 +36,13 @@ object PublisherTranscript {
     /** A publisher transcript with the feed's own timings, which inserted ads can shift (#56). */
     fun isTimedByPublisher(engine: String?): Boolean = isFromPublisher(engine) && engine != TIMED_ON_DEVICE
 
+    /**
+     * The format named in a saved label of a publisher transcript with its own timings ("WebVTT"
+     * for "Publisher (WebVTT)"), so the player can word the rest in the device's language (#64).
+     */
+    fun formatLabel(engine: String?): String? =
+        engine?.takeIf(::isTimedByPublisher)?.removePrefix("$PUBLISHER (")?.removeSuffix(")")
+
     fun formatOf(type: String): Format? = when (type.substringBefore(';').trim().lowercase()) {
         "application/json" -> Format.JSON
         "text/vtt" -> Format.VTT

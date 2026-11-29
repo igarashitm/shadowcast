@@ -13,7 +13,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.language.Languages
 
 /**
@@ -25,12 +27,11 @@ import io.github.igarashitm.shadowcast.language.Languages
 fun LanguageDialog(current: String?, defaultLabel: String, onChoose: (String?) -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Spoken language") },
+        title = { Text(stringResource(R.string.player_spoken_language)) },
         text = {
             Column {
                 Text(
-                    "Decides how episodes are transcribed, looked up and translated. Re-transcribe to redo an " +
-                        "existing transcript in the new language.",
+                    stringResource(R.string.player_spoken_language_text),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
@@ -46,6 +47,6 @@ fun LanguageDialog(current: String?, defaultLabel: String, onChoose: (String?) -
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) } },
     )
 }

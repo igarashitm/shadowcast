@@ -157,9 +157,10 @@ class MlKitTranscriber(
             statuses += "${mode.label}: ${statusName(status)}"
             recognizer.close()
         }
-        throw UnsupportedOperationException(
-            "On-device speech recognition isn't available on this device (${statuses.joinToString("; ")}). " +
-                "Make sure Android System Intelligence / AICore and Google Play services are up to date.",
+        val details = statuses.joinToString("; ")
+        throw TranscriptionException(
+            TranscriptionError.RecognizerUnavailable(details),
+            "On-device speech recognition isn't available on this device ($details)",
         )
     }
 
@@ -192,10 +193,16 @@ class MlKitTranscriber(
                 DebugLog.i(TAG, "Downloading ${mode.label} model (${statusName(status)})")
                 emit(TranscriptionUpdate.DownloadingModel)
                 val failure = awaitModelDownload(TAG, recognizer.download(), { recognizer.checkStatus() })
-                if (failure != null) throw IllegalStateException("${mode.label} speech model download failed: $failure")
+                if (failure != null) {
+                    throw TranscriptionException(
+                        TranscriptionError.SpeechModelDownloadFailed(mode.label, failure),
+                        "${mode.label} speech model download failed: $failure",
+                    )
+                }
             }
 
-            else -> throw UnsupportedOperationException(
+            else -> throw TranscriptionException(
+                TranscriptionError.RecognizerLost(mode.label, statusName(status)),
                 "${mode.label} speech recognition became unavailable (${statusName(status)})",
             )
         }

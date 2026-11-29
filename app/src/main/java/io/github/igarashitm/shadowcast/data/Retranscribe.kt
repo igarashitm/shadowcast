@@ -73,19 +73,12 @@ object Retranscribe {
 
 fun Episode.retranscribeCandidate() = Retranscribe.Candidate(id, uri != null, transcribedMs, transcriptEngine)
 
-/** What the re-transcription queue is doing, for the podcast page and Settings. */
+/**
+ * What the re-transcription queue is doing, for the podcast page and Settings, which put it in
+ * words: [currentTitle] is being redone ([percent] done, when known), and [waiting] more follow.
+ */
 data class RetranscriptionStatus(val left: Int, val currentTitle: String?, val percent: Int?) {
-    val text: String
-        get() {
-            val waiting = if (currentTitle == null) left else left - 1
-            val current = currentTitle?.let { title -> "Re-transcribing “$title”" + (percent?.let { " $it%" } ?: "") }
-            val rest = when {
-                waiting <= 0 -> null
-                current == null -> "$waiting ${if (waiting == 1) "episode" else "episodes"} to re-transcribe"
-                else -> "$waiting more waiting"
-            }
-            return listOfNotNull(current, rest).joinToString(" · ") + " (while Shadowcast is open)"
-        }
+    val waiting: Int get() = (if (currentTitle == null) left else left - 1).coerceAtLeast(0)
 
     companion object {
         /** The status of [queue] while [running] (the background job's episode, if any) is transcribed. */

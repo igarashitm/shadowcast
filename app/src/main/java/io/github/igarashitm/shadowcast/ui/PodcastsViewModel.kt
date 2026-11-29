@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.LibraryPage
@@ -16,15 +17,16 @@ import io.github.igarashitm.shadowcast.data.retranscribeCandidate
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.download.NotificationPermission
 import io.github.igarashitm.shadowcast.feed.Chapter
+import io.github.igarashitm.shadowcast.feed.FeedError
 import io.github.igarashitm.shadowcast.feed.FeedException
 import io.github.igarashitm.shadowcast.feed.LanguageGuess
 import io.github.igarashitm.shadowcast.feed.OpmlFeed
 import io.github.igarashitm.shadowcast.feed.OpmlParser
 import io.github.igarashitm.shadowcast.feed.OpmlWriter
+import io.github.igarashitm.shadowcast.feed.SearchException
 import io.github.igarashitm.shadowcast.feed.SearchPage
 import io.github.igarashitm.shadowcast.feed.SearchResult
 import io.github.igarashitm.shadowcast.feed.ShowFilters
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,7 +53,7 @@ sealed interface AddPodcastState {
     data object Working : AddPodcastState
     data object Searching : AddPodcastState
     data class Results(val page: SearchPage) : AddPodcastState
-    data class Failed(val message: String) : AddPodcastState
+    data class Failed(val message: UiText) : AddPodcastState
 }
 
 sealed interface ImportState {
@@ -59,15 +61,15 @@ sealed interface ImportState {
     data class Running(val done: Int, val total: Int) : ImportState
 
     /** [imported] podcasts can still have their back catalogs marked played. */
-    data class Finished(val imported: List<Long>, val skipped: Int, val failed: List<String>) : ImportState
-    data class Failed(val message: String) : ImportState
+    data class Finished(val imported: List<Long>, val skipped: Int, val failed: List<UiText>) : ImportState
+    data class Failed(val message: UiText) : ImportState
 }
 
 data class PodcastDetail(
     val podcast: PodcastEntity?,
     val episodes: List<Episode>,
     val refreshing: Boolean,
-    val message: String?,
+    val message: UiText?,
     /** Just subscribed: offer to mark the back catalog as played. */
     val offerMarkOlderPlayed: Boolean = false,
     /** Downloaded episodes whose on-device transcript can be made again ([Retranscribe]). */
@@ -133,7 +135,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     val openEpisode: StateFlow<String?> = _openEpisode.asStateFlow()
 
     private val refreshing = MutableStateFlow<Set<Long>>(emptySet())
-    private val messages = MutableStateFlow<Map<Long, String>>(emptyMap())
+    private val messages = MutableStateFlow<Map<Long, UiText>>(emptyMap())
     private val catalogOffers = MutableStateFlow<Set<Long>>(emptySet())
     private var addJob: Job? = null
 
@@ -154,12 +156,10 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: FeedException) {
                 DebugLog.w("Podcasts", "Subscribe failed for $address: ${e.message}")
-                AddPodcastState.Failed(e.message ?: "Couldn't add this podcast.")
+                AddPodcastState.Failed(e.reason.toUiText())
             } catch (e: Exception) {
                 DebugLog.e("Podcasts", "Subscribe failed for $address", e)
-                AddPodcastState.Failed(
-                    "Couldn't add this podcast (${e.javaClass.simpleName}). Check the address and try again.",
-                )
+                AddPodcastState.Failed(UiText.of(R.string.library_add_failed, e.javaClass.simpleName))
             }
         }
     }
@@ -176,7 +176,11 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.w("Podcasts", "Search failed", e)
-                _add.value = AddPodcastState.Failed(e.message ?: "Search failed. Try again.")
+                _add.value = AddPodcastState.Failed(
+                    (e as? SearchException)?.reason?.toUiText()
+                        ?: e.message?.let(UiText::Raw)
+                        ?: UiText.of(R.string.library_search_failed),
+                )
                 return@launch
             }
             val study = getApplication<Application>().container.settings.current.studyLanguage
@@ -298,28 +302,32 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Subscribes to every feed in an OPML export, a few at a time, skipping existing subscriptions. */
-    private val _exportMessage = MutableStateFlow<String?>(null)
+    private val _exportMessage = MutableStateFlow<UiText?>(null)
 
     /** The outcome of the last OPML export, shown in Settings. */
-    val exportMessage: StateFlow<String?> = _exportMessage.asStateFlow()
+    val exportMessage: StateFlow<UiText?> = _exportMessage.asStateFlow()
 
     /** Writes every subscription to [uri] as OPML, for backup or moving to another app. */
     fun exportOpml(uri: Uri) {
         viewModelScope.launch {
             _exportMessage.value = try {
                 val feeds = repository.observePodcasts().first().map { OpmlFeed(it.podcast.title, it.podcast.feedUrl) }
-                withContext(Dispatchers.IO) {
-                    val stream = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
-                        ?: throw IOException("Couldn't open the file.")
-                    stream.use { it.write(OpmlWriter.write(feeds).toByteArray()) }
+                val written = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?.use { it.write(OpmlWriter.write(feeds).toByteArray()) } != null
                 }
-                DebugLog.i("Podcasts", "Exported ${feeds.size} feeds as OPML")
-                "Exported ${feeds.size} podcasts."
+                if (written) {
+                    DebugLog.i("Podcasts", "Exported ${feeds.size} feeds as OPML")
+                    UiText.plural(R.plurals.library_export_done, feeds.size)
+                } else {
+                    DebugLog.w("Podcasts", "OPML export failed: no stream for $uri")
+                    UiText.of(R.string.library_export_failed, UiText.of(R.string.library_file_unopenable))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.w("Podcasts", "OPML export failed", e)
-                "Couldn't save the file (${e.message ?: e.javaClass.simpleName}). Try another location."
+                UiText.of(R.string.library_export_failed, e.message ?: e.javaClass.simpleName)
             }
         }
     }
@@ -331,19 +339,21 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
             val feeds = try {
                 withContext(Dispatchers.IO) {
                     val stream = getApplication<Application>().contentResolver.openInputStream(uri)
-                        ?: throw FeedException("Couldn't open the file.")
+                        ?: throw FeedException(FeedError.FileUnreadable)
                     stream.use { OpmlParser().parse(it) }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.w("Podcasts", "OPML import failed: ${e.message}")
-                _import.value = ImportState.Failed((e as? FeedException)?.message ?: "Couldn't read the file.")
+                _import.value = ImportState.Failed(
+                    (e as? FeedException)?.reason?.toUiText() ?: UiText.of(R.string.library_import_unreadable),
+                )
                 return@launch
             }
             DebugLog.i("Podcasts", "Importing ${feeds.size} feeds from OPML")
             val imported = mutableListOf<Long>()
-            val failed = mutableListOf<String>()
+            val failed = mutableListOf<UiText>()
             var skipped = 0
             var done = 0
             val lock = Mutex()
@@ -366,7 +376,11 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                                 result.onSuccess { id -> if (id == null) skipped++ else imported += id }
                                 result.onFailure { e ->
                                     failed +=
-                                        "${feed.title ?: feed.url}: ${e.message ?: e.javaClass.simpleName}"
+                                        UiText.of(
+                                            R.string.library_import_failed_line,
+                                            feed.title ?: feed.url,
+                                            reasonOf(e),
+                                        )
                                 }
                                 done++
                                 _import.value = ImportState.Running(done, feeds.size)
@@ -490,16 +504,13 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
             val message = try {
                 val added = repository.refresh(podcastId)
                 sync.applyAutoDownloads()
-                when (added) {
-                    0 -> null
-                    1 -> "1 new episode"
-                    else -> "$added new episodes"
-                }
+                added.takeIf { it > 0 }?.let { UiText.plural(R.plurals.library_new_episodes, it) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.w("Podcasts", "Refresh failed for $podcastId: ${e.message}")
-                (e as? FeedException)?.message ?: "Couldn't refresh (${e.javaClass.simpleName}). Try again later."
+                (e as? FeedException)?.reason?.toUiText()
+                    ?: UiText.of(R.string.library_refresh_failed, e.javaClass.simpleName)
             }
             refreshing.update { it - podcastId }
             message?.let { m -> messages.update { it + (podcastId to m) } }
@@ -519,6 +530,12 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 DebugLog.e("Podcasts", "Unsubscribing podcast $podcastId failed", e)
             }
         }
+    }
+
+    /** Why one feed of an import couldn't be added: our own words for feed errors, else the system's. */
+    private fun reasonOf(e: Throwable): UiText = when (e) {
+        is FeedException -> e.reason.toUiText()
+        else -> UiText.Raw(e.message ?: e.javaClass.simpleName)
     }
 
     private companion object {

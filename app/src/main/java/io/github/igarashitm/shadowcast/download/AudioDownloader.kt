@@ -11,13 +11,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * A download failed. [retryable] errors (network trouble, server errors) are worth retrying later;
- * the others need the user to do something. The message is shown to the user.
- */
-class DownloadException(message: String, val retryable: Boolean, cause: Throwable? = null) :
-    IOException(message, cause)
-
-/**
  * Downloads one audio file, resumable: bytes go to `<target>.part`, and a later attempt asks the
  * server for the rest with a Range request. Servers that ignore Range simply send everything again.
  * The finished file is renamed into place, so [target] only ever exists complete.
@@ -42,41 +35,27 @@ class AudioDownloader(private val client: OkHttpClient, private val freeBytes: (
         val response = try {
             client.newCall(request).execute()
         } catch (e: IOException) {
-            throw DownloadException(
-                "Couldn't connect to download the episode. It will retry when the connection is back.",
-                retryable = true,
-                cause = e,
-            )
+            throw DownloadException(DownloadError.CantConnect, e)
         }
         response.use {
             val resuming = response.code == 206 && existing > 0
             when {
                 response.code == 416 && existing > 0 -> {
                     part.delete()
-                    throw DownloadException("The download had to start over.", retryable = true)
+                    throw DownloadException(DownloadError.StartOver)
                 }
 
                 response.code in 500..599 || response.code == 429 ->
-                    throw DownloadException(
-                        "The podcast's server answered ${response.code}. It will retry later.",
-                        true,
-                    )
+                    throw DownloadException(DownloadError.ServerBusy(response.code))
 
-                !response.isSuccessful -> throw DownloadException(
-                    "The podcast's server answered ${response.code}; the episode may have been removed.",
-                    retryable = false,
-                )
+                !response.isSuccessful -> throw DownloadException(DownloadError.Gone(response.code))
             }
             val body = response.body
             val remaining = body.contentLength().takeIf { it >= 0 }
             val total = remaining?.let { if (resuming) existing + it else it }
             val free = target.parentFile?.let(freeBytes) ?: Long.MAX_VALUE
             if (remaining != null && free - remaining < minFreeBytes) {
-                throw DownloadException(
-                    "Not enough free space: the episode needs ${remaining / MB} MB, " +
-                        "plus ${minFreeBytes / MB} MB kept free.",
-                    retryable = false,
-                )
+                throw DownloadException(DownloadError.NoSpace(remaining, minFreeBytes))
             }
             var downloaded = if (resuming) existing else 0L
             progress.onProgress(downloaded, total)
@@ -95,23 +74,21 @@ class AudioDownloader(private val client: OkHttpClient, private val freeBytes: (
                     }
                 }
             } catch (e: IOException) {
-                throw DownloadException("The download was interrupted. It will continue where it stopped.", true, e)
+                throw DownloadException(DownloadError.Interrupted, e)
             }
             if (total != null && downloaded < total) {
-                throw DownloadException("The download stopped early. It will continue where it stopped.", true)
+                throw DownloadException(DownloadError.StoppedEarly)
             }
             if (downloaded == 0L) {
                 part.delete()
-                throw DownloadException("The server sent an empty file.", retryable = false)
+                throw DownloadException(DownloadError.Empty)
             }
             target.delete()
-            if (!part.renameTo(target)) throw DownloadException("Couldn't save the downloaded file.", retryable = false)
+            if (!part.renameTo(target)) throw DownloadException(DownloadError.CantSave)
         }
     }
 
     companion object {
-        private const val MB = 1024 * 1024
-
         fun partFile(target: File) = File(target.path + ".part")
     }
 }

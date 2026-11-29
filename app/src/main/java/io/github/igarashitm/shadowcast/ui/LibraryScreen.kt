@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -44,11 +45,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.LibraryPage
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
@@ -113,19 +116,21 @@ fun LibraryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Shadowcast") },
+                title = { Text(stringResource(R.string.app_name)) },
                 actions = {
-                    TextButton(onClick = onShowSettings) { Text("Settings") }
-                    TextButton(onClick = onShowDebug) { Text("Debug") }
+                    TextButton(onClick = onShowSettings) { Text(stringResource(R.string.library_settings)) }
+                    TextButton(onClick = onShowDebug) { Text(stringResource(R.string.library_debug)) }
                 },
             )
         },
         floatingActionButton = {
             when (tab) {
-                LibraryTab.Podcasts -> ExtendedFloatingActionButton(onClick = { adding = true }) { Text("Add podcast") }
+                LibraryTab.Podcasts -> ExtendedFloatingActionButton(onClick = { adding = true }) {
+                    Text(stringResource(R.string.library_add_podcast))
+                }
 
                 LibraryTab.Recent -> ExtendedFloatingActionButton(onClick = { picker.launch(PICKABLE_TYPES) }) {
-                    Text("Open audio file")
+                    Text(stringResource(R.string.library_open_audio_file))
                 }
 
                 LibraryTab.UpNext -> Unit
@@ -135,7 +140,7 @@ fun LibraryScreen(
         Column(Modifier.fillMaxSize().padding(scaffoldPadding)) {
             PrimaryTabRow(selectedTabIndex = tab.ordinal) {
                 for (t in LibraryTab.entries) {
-                    Tab(selected = tab == t, onClick = { onTabChange(t) }, text = { Text(t.label) })
+                    Tab(selected = tab == t, onClick = { onTabChange(t) }, text = { Text(stringResource(t.label)) })
                 }
             }
             when (tab) {
@@ -185,33 +190,36 @@ fun LibraryScreen(
     pendingDelete?.let { episode ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Remove episode?") },
+            title = { Text(stringResource(R.string.library_remove_episode_title)) },
             text = {
                 Text(
-                    if (episode.podcastId == null) {
-                        "\"${episode.title}\" and its transcript will be removed from Shadowcast. " +
-                            "The audio file itself is not deleted."
-                    } else {
-                        "\"${episode.title}\" will be removed from Recent, with its position and transcript. " +
-                            "It stays in its podcast."
-                    },
+                    stringResource(
+                        if (episode.podcastId == null) {
+                            R.string.library_remove_file_text
+                        } else {
+                            R.string.library_remove_recent_text
+                        },
+                        episode.title,
+                    ),
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(episode)
                     pendingDelete = null
-                }) { Text("Remove") }
+                }) { Text(stringResource(R.string.common_remove)) }
             },
-            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.common_cancel)) }
+            },
         )
     }
 }
 
-enum class LibraryTab(val label: String) {
-    Podcasts("Podcasts"),
-    UpNext("Up Next"),
-    Recent("Recent"),
+enum class LibraryTab(@param:StringRes val label: Int) {
+    Podcasts(R.string.library_tab_podcasts),
+    UpNext(R.string.library_tab_up_next),
+    Recent(R.string.library_tab_recent),
 }
 
 /** What the Up Next list can do with an episode. */
@@ -232,8 +240,7 @@ private fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAhe
     if (queue.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Text(
-                "Up Next is empty.\n\nNew downloads join it automatically, and you can add any episode from its " +
-                    "menu. When an episode ends, the next one starts.",
+                stringResource(R.string.library_up_next_empty),
                 style = MaterialTheme.typography.bodyLarge,
             )
         }
@@ -278,6 +285,7 @@ private fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAhe
             val isDragged = dragging == episode.id
             val ready = episode.uri != null
             var menuOpen by remember { mutableStateOf(false) }
+            val dragLabel = stringResource(R.string.library_drag_to_reorder)
             Card(
                 Modifier
                     .fillMaxWidth()
@@ -292,7 +300,7 @@ private fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAhe
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
-                            .semantics { contentDescription = "Drag to reorder" }
+                            .semantics { contentDescription = dragLabel }
                             .pointerInput(episode.id) {
                                 detectDragGestures(
                                     onDragStart = {
@@ -319,14 +327,18 @@ private fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAhe
                         )
                         val left = (episode.durationMs - episode.positionMs).takeIf { episode.durationMs > 0 && it > 0 }
                         val time = when {
-                            !ready -> "Waiting for download"
-                            episode.positionMs > 0 && left != null -> "${formatTime(left)} left"
+                            !ready -> stringResource(R.string.library_waiting_for_download)
+
+                            episode.positionMs > 0 && left != null ->
+                                stringResource(R.string.library_time_left, formatTime(left))
+
                             episode.durationMs > 0 -> formatTime(episode.durationMs)
+
                             else -> ""
                         }
                         Text(
                             listOfNotNull(time.ifEmpty { null }, transcriptNote(episode, transcribingAhead))
-                                .joinToString(" · "),
+                                .joinToString(stringResource(R.string.common_separator)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -334,15 +346,17 @@ private fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAhe
                     Box {
                         TextButton(onClick = { menuOpen = true }) { Text("⋮") }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(text = { Text("Play next") }, onClick = {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.library_play_next)) }, onClick = {
                                 menuOpen = false
                                 actions.playNext(episode)
                             })
-                            DropdownMenuItem(text = { Text("Move to the end") }, onClick = {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.library_move_to_end)) }, onClick = {
                                 menuOpen = false
                                 actions.playLast(episode)
                             })
-                            DropdownMenuItem(text = { Text("Remove from Up Next") }, onClick = {
+                            DropdownMenuItem(text = {
+                                Text(stringResource(R.string.library_remove_from_up_next))
+                            }, onClick = {
                                 menuOpen = false
                                 actions.remove(episode)
                             })
@@ -355,18 +369,22 @@ private fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAhe
 }
 
 /** How far the episode's transcript is, for the Up Next list. */
+@Composable
 private fun transcriptNote(episode: Episode, transcribingAhead: String?): String? = when {
-    episode.transcriptComplete -> "Transcript ready"
+    episode.transcriptComplete -> stringResource(R.string.library_transcript_ready)
 
-    episode.transcriptUrl != null -> "Publisher transcript"
+    episode.transcriptUrl != null -> stringResource(R.string.library_publisher_transcript)
 
     episode.id == transcribingAhead -> if (episode.durationMs > 0) {
-        "Transcribing ${(episode.transcribedMs * 100 / episode.durationMs).coerceIn(0, 99)}%"
+        stringResource(
+            R.string.library_transcribing_percent,
+            (episode.transcribedMs * 100 / episode.durationMs).coerceIn(0, 99).toInt(),
+        )
     } else {
-        "Transcribing"
+        stringResource(R.string.library_transcribing)
     }
 
-    episode.transcribedMs > 0 -> "Transcribed to ${formatTime(episode.transcribedMs)}"
+    episode.transcribedMs > 0 -> stringResource(R.string.library_transcribed_to, formatTime(episode.transcribedMs))
 
     else -> null
 }
@@ -376,9 +394,7 @@ private fun RecentEpisodes(episodes: List<Episode>, onOpenEpisode: (Episode) -> 
     if (episodes.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Text(
-                "Open a podcast episode (MP3, M4A, OGG…) to start.\n\n" +
-                    "Shadowcast transcribes it on your device while you listen. " +
-                    "Tap any word to jump there; long-press to look up a word or idiom.",
+                stringResource(R.string.library_recent_empty),
                 style = MaterialTheme.typography.bodyLarge,
             )
         }
@@ -427,30 +443,26 @@ private fun EpisodeCardDetails(episode: Episode, onDelete: () -> Unit) {
             } else {
                 formatTime(episode.positionMs)
             }
-            val played = if (episode.playedAt != null) "Played · " else ""
+            val played = if (episode.playedAt != null) stringResource(R.string.library_played) else null
             val transcript = when {
-                episode.transcriptComplete -> "Transcript ready"
+                episode.transcriptComplete -> stringResource(R.string.library_transcript_ready)
 
-                episode.durationMs > 0 && episode.transcribedMs > 0 ->
-                    "Transcript ${(100 * episode.transcribedMs / episode.durationMs).coerceIn(0, 99)}%"
+                episode.durationMs > 0 && episode.transcribedMs > 0 -> stringResource(
+                    R.string.library_transcript_percent,
+                    (100 * episode.transcribedMs / episode.durationMs).coerceIn(0, 99).toInt(),
+                )
 
-                else -> "Not transcribed yet"
+                else -> stringResource(R.string.library_not_transcribed)
             }
             Text(
-                "$played$position · $transcript",
+                listOfNotNull(played, position, transcript).joinToString(stringResource(R.string.common_separator)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onDelete) { Text("Remove") }
+            TextButton(onClick = onDelete) { Text(stringResource(R.string.common_remove)) }
         }
     }
 }
 
-internal fun formatTime(ms: Long): String {
-    val totalSeconds = ms / 1000
-    val h = totalSeconds / 3600
-    val m = (totalSeconds % 3600) / 60
-    val s = totalSeconds % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
-}
+internal fun formatTime(ms: Long): String = Formats.clock(ms)

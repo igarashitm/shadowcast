@@ -152,7 +152,7 @@ fun ShadowcastApp(
                     SettingsScreen(
                         settings = settings,
                         onChange = settingsVm::update,
-                        exportMessage = exportMessage,
+                        exportMessage = exportMessage?.asString(),
                         onExportOpml = podcastsVm::exportOpml,
                         speakerModels = SpeakerModelsState(
                             default = defaultSpeakerModel,

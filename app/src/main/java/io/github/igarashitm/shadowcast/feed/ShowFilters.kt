@@ -45,15 +45,6 @@ data class ShowFilters(
     fun <T> apply(items: List<T>, nowMs: Long, facts: (T) -> ShowFacts): List<T> =
         items.filter { matches(facts(it), nowMs) }
 
-    /** The active filters in words, for the empty state, e.g. "English, Technology, with transcripts". */
-    fun describe(languageName: (String) -> String): String = listOfNotNull(
-        language?.let(languageName),
-        category,
-        "active in the last 3 months".takeIf { activeOnly },
-        "no explicit shows".takeIf { hideExplicit },
-        "with transcripts".takeIf { hasTranscripts },
-    ).joinToString(", ")
-
     companion object {
         const val ACTIVE_DAYS = 90L
 
@@ -78,9 +69,9 @@ data class ShowFilters(
         fun baseLanguage(tag: String?): String? =
             tag?.trim()?.substringBefore('-')?.substringBefore('_')?.lowercase()?.ifEmpty { null }
 
-        /** A language's English name, e.g. "Japanese" for "ja". */
-        fun languageName(code: String): String =
-            Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).ifEmpty { code }
+        /** A language's name in [locale] (the device's by default, #64), e.g. "Japanese" for "ja" in English. */
+        fun languageName(code: String, locale: Locale = Locale.getDefault()): String =
+            Locale.forLanguageTag(code).getDisplayLanguage(locale).ifEmpty { code }
     }
 }
 

@@ -40,10 +40,13 @@ class ParakeetSetup(
     )
     val engine = ParakeetEngine(models, guard, scope)
 
-    private val _notice = MutableStateFlow<String?>(null)
+    private val _notice = MutableStateFlow<FallBack?>(null)
 
-    /** Why the model was switched after crashes, to show once. */
-    val notice: StateFlow<String?> = _notice.asStateFlow()
+    /** The model was switched after crashes, to say once (worded by the player, #64). */
+    val notice: StateFlow<FallBack?> = _notice.asStateFlow()
+
+    /** Shadowcast stopped twice while transcribing with [from], so it now uses [to]. */
+    data class FallBack(val from: AsrModel, val to: AsrModel)
 
     init {
         guard.forgetUncheckedCounts()
@@ -142,8 +145,7 @@ class ParakeetSetup(
         val instead = guard.fallBack(model) ?: return
         settings.update { it.copy(parakeetModel = instead.id) }
         DebugLog.w(TAG, "Switched from ${model.name} to ${instead.name} after the app stopped twice while using it")
-        _notice.value = "Shadowcast stopped twice while transcribing with High accuracy, probably for lack of " +
-            "memory, so it now uses Standard. You can switch back in Settings › Transcription."
+        _notice.value = FallBack(model, instead)
         download(instead)
     }
 

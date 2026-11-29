@@ -72,6 +72,8 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -124,7 +126,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
     if (choosingLanguage) {
         LanguageDialog(
             current = state.episode?.languageOverride,
-            defaultLabel = "Study language",
+            defaultLabel = stringResource(R.string.player_study_language),
             onChoose = { language ->
                 choosingLanguage = false
                 vm.setFileLanguage(language)
@@ -159,7 +161,9 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
     Scaffold(
         topBar = {
             TopAppBar(
-                navigationIcon = { TextButton(onClick = vm::minimizePlayer) { Text("‹ Library") } },
+                navigationIcon = {
+                    TextButton(onClick = vm::minimizePlayer) { Text(stringResource(R.string.player_back_to_library)) }
+                },
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         state.episode?.artworkUrl?.let { Artwork(it, 32.dp, Modifier.padding(end = 8.dp)) }
@@ -175,7 +179,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                     TextButton(onClick = { menuOpen = true }) { Text("⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text("Up Next") },
+                            text = { Text(stringResource(R.string.player_up_next)) },
                             onClick = {
                                 menuOpen = false
                                 onShowQueue()
@@ -184,7 +188,10 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                         DropdownMenuItem(
                             text = {
                                 val current = state.translation?.language?.displayName
-                                Text(if (current != null) "Translate: $current…" else "Translate…")
+                                Text(
+                                    current?.let { stringResource(R.string.player_translate_current, it) }
+                                        ?: stringResource(R.string.player_translate),
+                                )
                             },
                             onClick = {
                                 menuOpen = false
@@ -193,7 +200,14 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                         )
                         if (state.isFile) {
                             DropdownMenuItem(
-                                text = { Text("Language: ${Languages.nativeName(state.language)}…") },
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            R.string.player_language_current,
+                                            Languages.nativeName(state.language),
+                                        ),
+                                    )
+                                },
                                 onClick = {
                                     menuOpen = false
                                     choosingLanguage = true
@@ -201,7 +215,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Stop and close") },
+                            text = { Text(stringResource(R.string.player_stop_and_close)) },
                             onClick = {
                                 menuOpen = false
                                 vm.closePlayer()
@@ -217,11 +231,17 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        when {
-                                            other == TranscriptSource.PUBLISHER -> "Show the publisher's transcript"
-                                            (state.episode?.transcribedMs ?: 0) > 0 -> "Show the on-device transcript"
-                                            else -> "Transcribe on device instead"
-                                        },
+                                        stringResource(
+                                            when {
+                                                other == TranscriptSource.PUBLISHER ->
+                                                    R.string.player_show_publisher_transcript
+
+                                                (state.episode?.transcribedMs ?: 0) > 0 ->
+                                                    R.string.player_show_device_transcript
+
+                                                else -> R.string.player_transcribe_on_device_instead
+                                            },
+                                        ),
                                     )
                                 },
                                 onClick = {
@@ -232,7 +252,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                         }
                         if (state.source == TranscriptSource.DEVICE) {
                             DropdownMenuItem(
-                                text = { Text("Re-transcribe on device") },
+                                text = { Text(stringResource(R.string.player_retranscribe_on_device)) },
                                 onClick = {
                                     menuOpen = false
                                     vm.retranscribe()
@@ -240,7 +260,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Debug log") },
+                            text = { Text(stringResource(R.string.player_debug_log)) },
                             onClick = {
                                 menuOpen = false
                                 onShowDebug()
@@ -346,11 +366,15 @@ private fun DebugPanel() {
     ) {
         Column(Modifier.padding(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Debug", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.player_debug),
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.weight(1f),
+                )
                 TextButton(onClick = {
                     copyToClipboard(context, DebugLog.deviceInfo(context) + "\n" + DebugLog.text())
                 }) {
-                    Text("Copy log")
+                    Text(stringResource(R.string.player_copy_log))
                 }
             }
             SelectionContainer {
@@ -375,26 +399,27 @@ private fun SyncNote(sync: SyncState?, onRequestPermission: () -> Unit) {
     when (sync) {
         null -> Unit
 
-        SyncState.Syncing -> Text("Syncing with audio…", style = style, color = muted)
+        SyncState.Syncing -> Text(stringResource(R.string.player_syncing), style = style, color = muted)
 
         SyncState.NeedsPermission -> {
             Text(
-                "To sync this transcript with the audio, Android's speech recognizer needs the microphone " +
-                    "permission, even for audio files. Shadowcast only reads the file; it never records you.",
+                stringResource(R.string.player_sync_permission),
                 style = MaterialTheme.typography.bodyMedium,
             )
-            Button(onClick = onRequestPermission, modifier = Modifier.padding(top = 6.dp)) { Text("Allow") }
+            Button(onClick = onRequestPermission, modifier = Modifier.padding(top = 6.dp)) {
+                Text(stringResource(R.string.player_allow))
+            }
         }
 
         is SyncState.Synced -> if (sync.ads > 0) {
             Text(
-                "Synced with the audio; ${sync.ads} inserted ${if (sync.ads == 1) "ad" else "ads"} marked",
+                pluralStringResource(R.plurals.player_synced_ads, sync.ads, sync.ads),
                 style = style,
                 color = muted,
             )
         }
 
-        is SyncState.Failed -> Text(sync.message, style = style, color = MaterialTheme.colorScheme.error)
+        is SyncState.Failed -> Text(sync.message.asString(), style = style, color = MaterialTheme.colorScheme.error)
     }
 }
 
@@ -403,33 +428,50 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
     val style = MaterialTheme.typography.bodySmall
     Column(Modifier.padding(vertical = 6.dp)) {
         state.playbackError?.let {
-            Text(it, color = MaterialTheme.colorScheme.error, style = style)
+            Text(it.asString(), color = MaterialTheme.colorScheme.error, style = style)
         }
         state.translation?.let { translation ->
-            val name = translation.language.englishName
+            val name = PlayerText.languageName(translation.language)
             val withWords = state.segments.count { it.words.isNotEmpty() }
             when (val status = translation.status) {
-                TranslationStatus.Downloading -> Text("Downloading the $name translation model…", style = style)
+                TranslationStatus.Downloading -> Text(
+                    stringResource(R.string.player_translation_downloading, name),
+                    style = style,
+                )
 
                 TranslationStatus.Translating -> Text(
-                    "Translating into $name… ${translation.texts.size} / $withWords phrases",
+                    pluralStringResource(
+                        R.plurals.player_translating,
+                        withWords,
+                        name,
+                        translation.texts.size,
+                        withWords,
+                    ),
                     style = style,
                 )
 
                 TranslationStatus.Done -> Unit
 
                 is TranslationStatus.Failed -> Text(
-                    status.message,
+                    status.message.asString(),
                     color = MaterialTheme.colorScheme.error,
                     style = style,
                 )
             }
         }
-        LanguageFeatures.playerNote(state.language)?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (LanguageFeatures.limited(state.language)) {
+            Text(
+                stringResource(R.string.player_language_note, PlayerText.languageName(state.language)),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         state.publisherNote?.let {
-            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                it.asString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         when (val status = state.status) {
             TranscriptStatus.Idle -> Unit
@@ -437,7 +479,7 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
             TranscriptStatus.Done -> {
                 state.transcriptLabel?.let {
                     Text(
-                        "Transcript: $it",
+                        stringResource(R.string.player_transcript_label, transcriptLabel(it)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -445,44 +487,51 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
                 SyncNote(state.sync, onRequestPermission)
             }
 
-            TranscriptStatus.Preparing -> Text("Preparing transcription…", style = style)
+            TranscriptStatus.Preparing -> Text(stringResource(R.string.player_preparing), style = style)
 
             TranscriptStatus.NeedsPermission -> {
                 Text(
-                    "To transcribe, Android's speech recognizer needs the microphone permission, " +
-                        "even for audio files. Shadowcast only reads the file; it never records you.",
+                    stringResource(R.string.player_transcribe_permission),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Button(onClick = onRequestPermission, modifier = Modifier.padding(top = 6.dp)) {
-                    Text("Allow and transcribe")
+                    Text(stringResource(R.string.player_allow_and_transcribe))
                 }
             }
 
             TranscriptStatus.LoadingPublisherTranscript -> {
-                Text("Loading the publisher's transcript…", style = style)
+                Text(stringResource(R.string.player_loading_publisher), style = style)
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
             }
 
             TranscriptStatus.DownloadingModel -> {
-                Text("Downloading speech model (first time only)…", style = style)
+                Text(stringResource(R.string.player_downloading_speech_model), style = style)
                 LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
             }
 
             is TranscriptStatus.Transcribing -> {
-                val total = if (status.totalMs > 0) " / ${formatTime(status.totalMs)}" else ""
-                val engine = if (status.engine.isNotEmpty()) " · ${status.engine}" else ""
-                Text("Transcribing… ${formatTime(status.processedMs)}$total$engine", style = style)
+                val total = if (status.totalMs > 0) " / ${Formats.clock(status.totalMs)}" else ""
+                val separator = stringResource(R.string.common_separator)
+                val engine = if (status.engine.isNotEmpty()) separator + status.engine else ""
+                Text(
+                    stringResource(R.string.player_transcribing, Formats.clock(status.processedMs) + total) + engine,
+                    style = style,
+                )
                 val st = status.stats
                 if (st.phrases > 0) {
                     Text(
-                        "${st.phrases} phrases · ${st.empty} empty · ${st.errors} errors",
+                        listOf(
+                            pluralStringResource(R.plurals.player_stats_phrases, st.phrases, st.phrases),
+                            pluralStringResource(R.plurals.player_stats_empty, st.empty, st.empty),
+                            pluralStringResource(R.plurals.player_stats_errors, st.errors, st.errors),
+                        ).joinToString(separator),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 st.lastError?.let {
                     Text(
-                        "Last error: $it",
+                        stringResource(R.string.player_last_error, it),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -497,17 +546,19 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
 
             is TranscriptStatus.Failed -> {
                 Text(
-                    "Transcription failed: ${status.message}",
+                    stringResource(R.string.player_transcription_failed, status.message.asString()),
                     color = MaterialTheme.colorScheme.error,
                     style = style,
                 )
-                OutlinedButton(onClick = onRetry, modifier = Modifier.padding(top = 4.dp)) { Text("Retry") }
+                OutlinedButton(onClick = onRetry, modifier = Modifier.padding(top = 4.dp)) {
+                    Text(stringResource(R.string.player_retry))
+                }
             }
         }
         if (state.segments.isEmpty() && state.status !is TranscriptStatus.Failed) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "The transcript appears here as it's generated. Tap a word to jump there; long-press to look it up.",
+                stringResource(R.string.player_transcript_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -624,8 +675,13 @@ private fun SegmentRow(
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         adBefore?.let { ad ->
+            val skipAd = stringResource(R.string.player_skip_ad)
             Text(
-                "${formatTime(ad.startMs.coerceAtLeast(0))}  Ad · ${formatTime(ad.endMs - ad.startMs)} · tap to skip",
+                stringResource(
+                    R.string.player_ad,
+                    Formats.clock(ad.startMs.coerceAtLeast(0)),
+                    Formats.clock(ad.endMs - ad.startMs),
+                ),
                 style = MaterialTheme.typography.labelMedium,
                 fontStyle = FontStyle.Italic,
                 color = colors.onSurfaceVariant,
@@ -633,11 +689,12 @@ private fun SegmentRow(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .background(colors.surfaceVariant)
-                    .clickable(onClickLabel = "Skip the ad") { onGapTap(ad.endMs) }
+                    .clickable(onClickLabel = skipAd) { onGapTap(ad.endMs) }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
         speaker?.let { name ->
+            val rename = stringResource(R.string.player_rename_speaker)
             Text(
                 name,
                 style = MaterialTheme.typography.titleSmall,
@@ -645,18 +702,22 @@ private fun SegmentRow(
                 color = colors.primary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClickLabel = "Rename speaker") { onSpeakerTap(name) }
+                    .clickable(onClickLabel = rename) { onSpeakerTap(name) }
                     .padding(top = 6.dp, bottom = 2.dp),
             )
         }
         Text(
-            formatTime(segment.startMs) + if (isLooping) "  ↻ looping" else "",
+            if (isLooping) {
+                stringResource(R.string.player_looping, Formats.clock(segment.startMs))
+            } else {
+                Formats.clock(segment.startMs)
+            },
             style = MaterialTheme.typography.labelSmall,
             color = if (isLooping) colors.primary else colors.onSurfaceVariant,
         )
         if (segment.words.isEmpty()) {
             Text(
-                "♪ No speech recognized here (${formatTime(segment.endMs - segment.startMs)})",
+                stringResource(R.string.player_no_speech, Formats.clock(segment.endMs - segment.startMs)),
                 style = MaterialTheme.typography.bodyMedium,
                 fontStyle = FontStyle.Italic,
                 color = colors.onSurfaceVariant,
@@ -764,12 +825,11 @@ private fun TranslationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Translate the transcript") },
+        title = { Text(stringResource(R.string.player_translate_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Each phrase gets its translation underneath, made on your device. The first use of a language " +
-                        "downloads its model (about 30 MB).",
+                    stringResource(R.string.player_translate_text),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
@@ -780,12 +840,15 @@ private fun TranslationDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = language == current, onClick = { onChoose(language) })
-                        Text(language?.displayName ?: "Off", Modifier.padding(start = 8.dp))
+                        Text(
+                            language?.displayName ?: stringResource(R.string.common_off),
+                            Modifier.padding(start = 8.dp),
+                        )
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) } },
     )
 }
 
@@ -800,29 +863,31 @@ private fun RenameSpeakerDialog(
     var name by remember(speaker) { mutableStateOf(speaker) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rename speaker") },
+        title = { Text(stringResource(R.string.player_rename_speaker)) },
         text = {
             Column {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.player_speaker_name)) },
                 )
                 Text(
-                    "The name stays with this voice: later phrases and the podcast's next episodes get it too.",
+                    stringResource(R.string.player_rename_text),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 8.dp),
                 )
                 if (automatic) {
-                    TextButton(onClick = onReject) { Text("Not $speaker") }
+                    TextButton(onClick = onReject) { Text(stringResource(R.string.player_not_speaker, speaker)) }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onRename(name) }, enabled = name.isNotBlank()) { Text("Rename") }
+            TextButton(onClick = {
+                onRename(name)
+            }, enabled = name.isNotBlank()) { Text(stringResource(R.string.player_rename)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -871,21 +936,21 @@ private fun SelectionBar(text: String, onExplain: () -> Unit, onCancel: () -> Un
     Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(
-                "Drag to select up to ${WordSelection.MAX_WORDS} words, or tap a word to move the nearer end",
+                pluralStringResource(R.plurals.player_selection_hint, WordSelection.MAX_WORDS, WordSelection.MAX_WORDS),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "“$text”",
+                    stringResource(R.string.player_quoted, text),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onCancel) { Text("Cancel") }
-                Button(onClick = onExplain) { Text("Explain") }
+                TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
+                Button(onClick = onExplain) { Text(stringResource(R.string.player_explain)) }
             }
         }
     }
@@ -899,7 +964,7 @@ private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
     Surface(tonalElevation = 3.dp) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(formatTime(shownPosition), style = MaterialTheme.typography.labelMedium)
+                Text(Formats.clock(shownPosition), style = MaterialTheme.typography.labelMedium)
                 Slider(
                     value = if (duration > 0) (shownPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f,
                     onValueChange = { dragging = it },
@@ -910,7 +975,16 @@ private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
                     enabled = duration > 0,
                     modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                 )
-                Text(if (duration > 0) formatTime(duration) else "--:--", style = MaterialTheme.typography.labelMedium)
+                Text(
+                    if (duration >
+                        0
+                    ) {
+                        Formats.clock(duration)
+                    } else {
+                        "--:--"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -920,13 +994,15 @@ private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
                 IconToggleButton(checked = state.loopSegment != null, onCheckedChange = { vm.toggleLoop() }) {
                     Icon(
                         painterResource(R.drawable.ic_loop),
-                        contentDescription = if (state.loopSegment !=
-                            null
-                        ) {
-                            "Stop looping the phrase"
-                        } else {
-                            "Loop the phrase"
-                        },
+                        contentDescription = stringResource(
+                            if (state.loopSegment !=
+                                null
+                            ) {
+                                R.string.player_stop_looping
+                            } else {
+                                R.string.player_loop_phrase
+                            },
+                        ),
                         tint = if (state.loopSegment !=
                             null
                         ) {
@@ -937,25 +1013,37 @@ private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
                     )
                 }
                 IconButton(onClick = vm::previousPhrase) {
-                    Icon(painterResource(R.drawable.ic_previous_phrase), contentDescription = "Previous phrase")
+                    Icon(
+                        painterResource(R.drawable.ic_previous_phrase),
+                        contentDescription = stringResource(R.string.player_previous_phrase),
+                    )
                 }
                 IconButton(onClick = { vm.rewind(REWIND_MS) }) {
-                    Icon(painterResource(R.drawable.ic_rewind), contentDescription = "Back 3 seconds")
+                    Icon(
+                        painterResource(R.drawable.ic_rewind),
+                        contentDescription = stringResource(R.string.player_back_3_seconds),
+                    )
                 }
                 FilledIconButton(onClick = vm::togglePlay, modifier = Modifier.size(56.dp)) {
                     Icon(
                         painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                        contentDescription = if (state.isPlaying) "Pause" else "Play",
+                        contentDescription = stringResource(
+                            if (state.isPlaying) R.string.common_pause else R.string.common_play,
+                        ),
                         modifier = Modifier.size(32.dp),
                     )
                 }
                 IconButton(onClick = vm::nextPhrase) {
-                    Icon(painterResource(R.drawable.ic_next_phrase), contentDescription = "Next phrase")
+                    Icon(
+                        painterResource(R.drawable.ic_next_phrase),
+                        contentDescription = stringResource(R.string.player_next_phrase),
+                    )
                 }
+                val speedDescription = stringResource(R.string.player_speed_description, state.speed.toString())
                 TextButton(
                     onClick = { vm.setSpeed(SPEEDS[(SPEEDS.indexOf(state.speed) + 1).mod(SPEEDS.size)]) },
-                    modifier = Modifier.semantics { contentDescription = "Playback speed ${state.speed}x" },
-                ) { Text("${state.speed}x") }
+                    modifier = Modifier.semantics { contentDescription = speedDescription },
+                ) { Text(stringResource(R.string.player_speed, state.speed.toString())) }
             }
         }
     }

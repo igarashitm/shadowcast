@@ -38,13 +38,22 @@ data class LookupRequest(
  * One line of an answer as shown: an optional [label] ("Meaning") and its [text], written in
  * [language], or null for the app's own notes, which aren't looked up. [words] are the character
  * ranges of the words in [text], filled in once the answer is complete ([WordBreaker]).
+ *
+ * A [note] line shows the app's own words instead of [text], and a [common] headword gets the word
+ * "common" after it; the sheet words both in the device's language (#64).
  */
 data class AnswerLine(
     val label: String?,
     val text: String,
     val language: LookupLanguage?,
     val words: List<IntRange> = emptyList(),
-)
+    val note: AnswerNote? = null,
+    val common: Boolean = false,
+) {
+    companion object {
+        fun note(note: AnswerNote): AnswerLine = AnswerLine(null, "", null, note = note)
+    }
+}
 
 sealed interface LookupUpdate {
     data object DownloadingModel : LookupUpdate
@@ -54,7 +63,7 @@ sealed interface LookupUpdate {
 
     /** The answer so far; [done] once it is complete. */
     data class Answer(val lines: List<AnswerLine>, val done: Boolean) : LookupUpdate
-    data class Unavailable(val reason: String) : LookupUpdate
+    data class Unavailable(val reason: LookupMessage) : LookupUpdate
 }
 
 /**
@@ -201,7 +210,7 @@ class LookupEngine(
         if (LanguageFeatures.geminiValidated(request.source.code)) {
             lines
         } else {
-            listOf(AnswerLine(null, LanguageFeatures.geminiNote(request.source.code), null)) + lines
+            listOf(AnswerLine.note(AnswerNote.NotValidated(request.source.code))) + lines
         }
 
     /** Makes sure [source] can be translated into [target], downloading models on first use. */
@@ -215,12 +224,7 @@ class LookupEngine(
             throw e
         } catch (e: Exception) {
             log.w("Translation models ${source.code} → ${target.code} failed to download", e)
-            emit(
-                LookupUpdate.Unavailable(
-                    "Couldn't download the ${target.englishName} translation model. " +
-                        "Check your connection and try again, or switch the lookup language.",
-                ),
-            )
+            emit(LookupUpdate.Unavailable(LookupMessage.TranslationDownloadFailed(target)))
             false
         }
     }
@@ -266,15 +270,12 @@ class LookupEngine(
      */
     private suspend fun FlowCollector<LookupUpdate>.withoutModel(
         request: LookupRequest,
-        reason: String,
+        reason: LookupMessage,
         direct: Boolean,
     ): LookupUpdate {
         if (direct) return LookupUpdate.Unavailable(reason)
         if (request.source == request.answer) {
-            return LookupUpdate.Unavailable(
-                "$reason The expression is already in ${request.answer.englishName}, so a translation can't " +
-                    "stand in; choose another lookup language above to see a machine translation.",
-            )
+            return LookupUpdate.Unavailable(LookupMessage.SameLanguage(reason, request.answer))
         }
         if (!prepare(request.source, request.answer)) return LookupUpdate.Unavailable(reason)
         log.i("Gemini Nano unavailable ($reason); showing a translation instead")
@@ -283,7 +284,7 @@ class LookupEngine(
             listOf(
                 AnswerLine(null, "「${translate(request.expression, request.source, answer)}」", answer),
                 AnswerLine(null, translate(request.context.trim(), request.source, answer), answer),
-                AnswerLine(null, "Machine translation only: $reason", null),
+                AnswerLine.note(AnswerNote.MachineTranslationOnly(reason)),
             ),
             done = true,
         )

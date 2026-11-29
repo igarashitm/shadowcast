@@ -101,7 +101,7 @@ class FeedParserTest {
     @Test
     fun rejectsHtmlPages() {
         val error = assertThrows(FeedException::class.java) { parse("not-a-feed.html") }
-        assertEquals(FeedParser.NOT_A_FEED, error.message)
+        assertEquals(FeedError.NotAFeed, error.reason)
     }
 
     @Test
@@ -109,7 +109,7 @@ class FeedParserTest {
         val error = assertThrows(FeedException::class.java) {
             parser.parse("<?xml version=\"1.0\"?><svg><g/></svg>".byteInputStream())
         }
-        assertEquals(FeedParser.NOT_A_FEED, error.message)
+        assertEquals(FeedError.NotAFeed, error.reason)
     }
 
     @Test

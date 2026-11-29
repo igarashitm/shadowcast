@@ -17,7 +17,29 @@ sealed interface ModelState {
     data object Missing : ModelState
     data class Downloading(val bytes: Long, val total: Long?) : ModelState
     data class Ready(val file: File) : ModelState
-    data class Failed(val message: String) : ModelState
+    data class Failed(val reason: ModelFailure) : ModelState
+}
+
+/**
+ * Why a model or dictionary pack isn't usable, for the UI to word in the device's language (#64):
+ * this package stays free of Android resources. A detail is the underlying error's own message,
+ * shown as it is.
+ */
+sealed interface ModelFailure {
+    /** The default speaker model didn't download. */
+    data class SpeakerDownload(val detail: String) : ModelFailure
+
+    /** A speech recognition model or dictionary pack called [name] didn't download. */
+    data class Download(val name: String, val detail: String) : ModelFailure
+
+    /** The picked file doesn't load as a speaker embedding model. */
+    data object NotSpeakerModel : ModelFailure
+
+    /** The picked model couldn't be moved into the app's model folder. */
+    data object NotSaved : ModelFailure
+
+    /** Copying the picked file failed; [detail] is the error's message, if it had one. */
+    data class Unusable(val detail: String?) : ModelFailure
 }
 
 /** Which model speaker labels use: the one Shadowcast downloads, or a file the user picked. */
@@ -65,9 +87,7 @@ class SpeakerModelStore(
             _default.value = ModelState.Missing
             throw e
         } catch (e: Exception) {
-            ModelState.Failed(
-                "Couldn't download the speaker model (${e.message}). Check your connection and try again.",
-            )
+            ModelState.Failed(ModelFailure.SpeakerDownload(e.message.toString()))
         }
     }
 
@@ -82,18 +102,21 @@ class SpeakerModelStore(
                 try {
                     validate(part)
                 } catch (e: Exception) {
-                    throw IOException("This file isn't a sherpa-onnx speaker embedding model", e)
+                    throw ImportException(ModelFailure.NotSpeakerModel, e)
                 }
                 customFile.delete()
-                if (!part.renameTo(customFile)) throw IOException("Couldn't save the model")
+                if (!part.renameTo(customFile)) throw ImportException(ModelFailure.NotSaved)
             }
             ModelState.Ready(customFile)
         } catch (e: CancellationException) {
             part.delete()
             throw e
+        } catch (e: ImportException) {
+            part.delete()
+            ModelState.Failed(e.failure)
         } catch (e: Exception) {
             part.delete()
-            ModelState.Failed(e.message ?: "Couldn't use this file")
+            ModelState.Failed(ModelFailure.Unusable(e.message))
         }
     }
 
@@ -101,6 +124,9 @@ class SpeakerModelStore(
         customFile.delete()
         _custom.value = ModelState.Missing
     }
+
+    private class ImportException(val failure: ModelFailure, cause: Throwable? = null) :
+        IOException(failure.toString(), cause)
 
     companion object {
         internal fun sha256(file: File): String {

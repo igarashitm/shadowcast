@@ -1,13 +1,9 @@
 package io.github.igarashitm.shadowcast.feed
 
-import java.io.IOException
 import java.io.InputStream
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
 import org.xmlpull.v1.XmlPullParserFactory
-
-/** The response wasn't a podcast feed, or was too broken to read. The message is shown to the user. */
-class FeedException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
 /**
  * Parses RSS 2.0 (with the iTunes and Podcasting 2.0 namespaces) and Atom podcast feeds.
@@ -26,15 +22,15 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
             parser.setInput(input, charset)
             while (parser.next() != XmlPullParser.START_TAG) {
-                if (parser.eventType == XmlPullParser.END_DOCUMENT) throw FeedException(NOT_A_FEED)
+                if (parser.eventType == XmlPullParser.END_DOCUMENT) throw FeedException(FeedError.NotAFeed)
             }
             return when (parser.name) {
                 "rss" -> parseRss(parser)
                 "feed" -> parseAtom(parser)
-                else -> throw FeedException(NOT_A_FEED)
+                else -> throw FeedException(FeedError.NotAFeed)
             }
         } catch (e: XmlPullParserException) {
-            throw FeedException(NOT_A_FEED, e)
+            throw FeedException(FeedError.NotAFeed, e)
         }
     }
 
@@ -43,7 +39,7 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
         forEachChild(p) {
             if (p.name == "channel" && p.namespace.isEmpty()) feed = parseChannel(p) else skip(p)
         }
-        return feed ?: throw FeedException(NOT_A_FEED)
+        return feed ?: throw FeedException(FeedError.NotAFeed)
     }
 
     private fun parseChannel(p: XmlPullParser): ParsedFeed {
@@ -246,7 +242,7 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
                 XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> out.append(p.text)
                 XmlPullParser.START_TAG -> depth++
                 XmlPullParser.END_TAG -> depth--
-                XmlPullParser.END_DOCUMENT -> throw FeedException(NOT_A_FEED)
+                XmlPullParser.END_DOCUMENT -> throw FeedException(FeedError.NotAFeed)
             }
         }
         return out.toString().trim().ifEmpty { null }
@@ -297,7 +293,6 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
     }
 
     companion object {
-        const val NOT_A_FEED = "This address doesn't point to a podcast feed (RSS or Atom)."
         private const val ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
         private const val CONTENT = "http://purl.org/rss/1.0/modules/content/"
         private const val PODCAST = "https://podcastindex.org/namespace/1.0"

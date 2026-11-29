@@ -2,6 +2,8 @@ package io.github.igarashitm.shadowcast.speaker
 
 import io.github.igarashitm.shadowcast.download.AudioDownloader
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.nio.file.Files
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -39,8 +41,20 @@ class SpeakerModelStoreTest {
         store.import("not a model".byteInputStream())
 
         val failed = store.custom.value as ModelState.Failed
-        assertEquals("This file isn't a sherpa-onnx speaker embedding model", failed.message)
+        assertEquals(ModelFailure.NotSpeakerModel, failed.reason)
         assertFalse(File(dir, SpeakerModels.CUSTOM_FILE).exists())
+        assertFalse(File(dir, SpeakerModels.CUSTOM_FILE + ".part").exists())
+    }
+
+    @Test
+    fun reportsAFileThatCantBeRead() = runTest {
+        val store = store()
+        val broken = object : InputStream() {
+            override fun read(): Int = throw IOException("unreadable")
+        }
+        store.import(broken)
+
+        assertEquals(ModelFailure.Unusable("unreadable"), (store.custom.value as ModelState.Failed).reason)
         assertFalse(File(dir, SpeakerModels.CUSTOM_FILE + ".part").exists())
     }
 
@@ -93,7 +107,8 @@ class SpeakerModelStoreTest {
             store.downloadDefault()
 
             val failed = store.default.value as ModelState.Failed
-            assertTrue(failed.message, failed.message.contains("damaged"))
+            val reason = failed.reason as ModelFailure.SpeakerDownload
+            assertTrue(reason.detail, reason.detail.contains("damaged"))
             assertFalse(File(dir, "test.onnx").exists())
         }
     }
@@ -102,6 +117,6 @@ class SpeakerModelStoreTest {
     fun unreachableServerIsReported() = runTest {
         val store = SpeakerModelStore(dir, downloader, {}, model("http://localhost:1/m.onnx", "0".repeat(64)))
         store.downloadDefault()
-        assertTrue((store.default.value as ModelState.Failed).message.startsWith("Couldn't download the speaker model"))
+        assertTrue((store.default.value as ModelState.Failed).reason is ModelFailure.SpeakerDownload)
     }
 }

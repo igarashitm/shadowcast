@@ -151,7 +151,8 @@ class PhraseTranscriberTest {
         try {
             phrases.transcribe(phrase(2_000, 4_000))
             fail("expected to stop")
-        } catch (e: IllegalStateException) {
+        } catch (e: TranscriptionException) {
+            assertEquals(TranscriptionError.KeepsFailing("ErrorResponse PERMISSION_DENIED"), e.error)
             assertEquals("Speech recognition keeps failing: ErrorResponse PERMISSION_DENIED", e.message)
         }
         assertEquals(3, phrases.stats.errors)

@@ -14,8 +14,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.R
 
 /** The episode playing while browsing: tap to open the full player, ✕ to stop. */
 @Composable
@@ -43,12 +45,14 @@ fun MiniPlayer(state: PlayerState, onExpand: () -> Unit, onTogglePlay: () -> Uni
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        formatTime(state.positionMs) + if (duration > 0) " / ${formatTime(duration)}" else "",
+                        Formats.clock(state.positionMs) + if (duration > 0) " / ${Formats.clock(duration)}" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = onTogglePlay) { Text(if (state.isPlaying) "Pause" else "Play") }
+                TextButton(onClick = onTogglePlay) {
+                    Text(stringResource(if (state.isPlaying) R.string.common_pause else R.string.common_play))
+                }
                 TextButton(onClick = onClose) { Text("✕") }
             }
         }

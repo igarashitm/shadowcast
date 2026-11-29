@@ -7,6 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import androidx.room.withTransaction
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.data.db.EpisodeEntity
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
@@ -391,7 +392,7 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
                 if (c.moveToFirst()) c.getString(0) else null
             }
         }.getOrNull()
-        return LocalFiles.title(name, uri.lastPathSegment)
+        return LocalFiles.title(name, uri.lastPathSegment, context.getString(R.string.library_untitled))
     }
 
     private fun EpisodeEntity.withChanges(episode: Episode) = copy(

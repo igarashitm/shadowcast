@@ -12,7 +12,7 @@ sealed interface ExplainUpdate {
 
     /** The explanation so far; grows as the model streams tokens. */
     data class Text(val text: String) : ExplainUpdate
-    data class Unavailable(val reason: String) : ExplainUpdate
+    data class Unavailable(val reason: LookupMessage) : ExplainUpdate
 }
 
 /**
@@ -37,12 +37,7 @@ class Explainer(
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
         if (!enabled()) {
-            emit(
-                ExplainUpdate.Unavailable(
-                    "Word lookup uses Gemini Nano, which is turned off in Settings. " +
-                        "Turn on \"Use Gemini Nano for lookups if available\" there to get explanations.",
-                ),
-            )
+            emit(ExplainUpdate.Unavailable(LookupMessage.GeminiOff))
             return@flow
         }
         when (model.availability()) {
@@ -51,13 +46,13 @@ class Explainer(
             LanguageModel.Availability.DOWNLOADABLE -> {
                 emit(ExplainUpdate.DownloadingModel)
                 if (model.download() != null) {
-                    emit(ExplainUpdate.Unavailable("Gemini Nano download failed. Check your connection and try again."))
+                    emit(ExplainUpdate.Unavailable(LookupMessage.GeminiDownloadFailed))
                     return@flow
                 }
             }
 
             LanguageModel.Availability.UNAVAILABLE -> {
-                emit(ExplainUpdate.Unavailable("Word lookup uses Gemini Nano, which isn't available on this device."))
+                emit(ExplainUpdate.Unavailable(LookupMessage.GeminiUnavailable))
                 return@flow
             }
         }
@@ -83,11 +78,7 @@ class Explainer(
                 if (attempt < MAX_ATTEMPTS) delay(BUSY_RETRY_MS)
             }
         }
-        emit(
-            ExplainUpdate.Unavailable(
-                "Gemini Nano is busy right now, probably with another app. Try again in a moment.",
-            ),
-        )
+        emit(ExplainUpdate.Unavailable(LookupMessage.GeminiBusy))
     }
 
     companion object {

@@ -19,20 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.asr.AsrModel
-import io.github.igarashitm.shadowcast.asr.AsrModels
-
-/** What the user calls a Parakeet model: "High accuracy" or "Standard". */
-fun modelTitle(model: AsrModel): String = if (model == AsrModels.PARAKEET_LARGE) "High accuracy" else "Standard"
-
-/** Size and what the model is good at, for the prompt and Settings. */
-fun modelDetail(model: AsrModel): String = "${model.bytes / 1_000_000} MB · " +
-    if (model == AsrModels.PARAKEET_LARGE) {
-        "best with names, numbers and punctuation; uses about 1 GB of memory while transcribing"
-    } else {
-        "about three times faster and needs less memory; writes numbers as words"
-    }
 
 /** The first-use prompt (#40): download a Parakeet model, with this device's recommendation. */
 @Composable
@@ -40,13 +30,11 @@ fun ModelOfferDialog(offer: ModelOffer, onChoose: (AsrModel) -> Unit, onDecline:
     var selected by remember(offer) { mutableStateOf(offer.recommended) }
     AlertDialog(
         onDismissRequest = onDecline,
-        title = { Text("Better transcripts on this device") },
+        title = { Text(stringResource(R.string.player_model_offer_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Parakeet recognizes speech much more accurately than the built-in recognizer, and it runs on " +
-                        "your device too. Its model is downloaded once from Hugging Face; your audio never leaves " +
-                        "the device. This episode is transcribed with the built-in recognizer meanwhile.",
+                    stringResource(R.string.player_model_offer_text),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
@@ -57,8 +45,15 @@ fun ModelOfferDialog(offer: ModelOffer, onChoose: (AsrModel) -> Unit, onDecline:
                     ) {
                         RadioButton(selected = model == selected, onClick = { selected = model })
                         Column(Modifier.padding(start = 8.dp)) {
-                            val recommended = if (model == offer.recommended) " (recommended)" else ""
-                            Text(modelTitle(model) + recommended, style = MaterialTheme.typography.bodyLarge)
+                            val title = modelTitle(model)
+                            Text(
+                                if (model == offer.recommended) {
+                                    stringResource(R.string.player_model_recommended, title)
+                                } else {
+                                    title
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
                             Text(
                                 modelDetail(model),
                                 style = MaterialTheme.typography.bodySmall,
@@ -68,14 +63,16 @@ fun ModelOfferDialog(offer: ModelOffer, onChoose: (AsrModel) -> Unit, onDecline:
                     }
                 }
                 Text(
-                    offer.reason + " You can switch models in Settings › Transcription.",
+                    stringResource(R.string.player_model_offer_footer, adviceReason(offer.reason)),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onChoose(selected) }) { Text("Download") } },
-        dismissButton = { TextButton(onClick = onDecline) { Text("Not now") } },
+        confirmButton = {
+            TextButton(onClick = { onChoose(selected) }) { Text(stringResource(R.string.common_download)) }
+        },
+        dismissButton = { TextButton(onClick = onDecline) { Text(stringResource(R.string.common_not_now)) } },
     )
 }
 
@@ -83,10 +80,14 @@ fun ModelOfferDialog(offer: ModelOffer, onChoose: (AsrModel) -> Unit, onDecline:
 @Composable
 fun EngineNoteRow(note: EngineNote, onUseSmaller: () -> Unit, onDismiss: () -> Unit) {
     Column(Modifier.padding(vertical = 4.dp)) {
-        Text(note.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        Text(note.text.asString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Row {
-            if (note.offersSmallerModel) TextButton(onClick = onUseSmaller) { Text("Use Standard") }
-            TextButton(onClick = onDismiss) { Text("Dismiss") }
+            if (note.offersSmallerModel) {
+                TextButton(onClick = onUseSmaller) {
+                    Text(stringResource(R.string.player_use_standard))
+                }
+            }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_dismiss)) }
         }
     }
 }

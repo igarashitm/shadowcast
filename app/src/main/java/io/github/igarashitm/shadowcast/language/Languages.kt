@@ -40,8 +40,15 @@ object Languages {
     fun nativeName(language: String): String =
         Locale.forLanguageTag(language).let { it.getDisplayLanguage(it) }.replaceFirstChar { it.titlecase() }
 
-    /** A language's English name, for messages: "Japanese". */
+    /** A language's English name, for log lines: "Japanese". */
     fun englishName(language: String): String = ShowFilters.languageName(language)
+
+    /**
+     * A language's name in [locale], for messages (#64): "Japanese" in English, 「日本語」 in Japanese.
+     * Falls back to the code for a language the platform has no name for.
+     */
+    fun displayName(language: String, locale: Locale = Locale.getDefault()): String =
+        Locale.forLanguageTag(language).getDisplayLanguage(locale).ifEmpty { language }
 }
 
 /**
@@ -98,18 +105,11 @@ object LanguageFeatures {
     fun nameCorrectionReason(language: String) =
         "Name correction is off: it only works for English, not ${Languages.englishName(language)}."
 
-    fun geminiNote(language: String) =
-        "Gemini Nano isn't validated for ${Languages.englishName(language)}; this explanation may be unreliable."
-
     /**
-     * What the player says under a non-English episode about the features that are off for it,
-     * so their absence isn't a surprise; null for English.
+     * Whether the player notes under the episode that features are off for its language, so their
+     * absence isn't a surprise: every language but English.
      */
-    fun playerNote(language: String): String? {
-        if (language == Languages.ENGLISH) return null
-        val name = Languages.englishName(language)
-        return "$name episode: transcribed with ML Kit, as Parakeet and name correction only support English."
-    }
+    fun limited(language: String): Boolean = language != Languages.ENGLISH
 
     private val GEMINI_VALIDATED = setOf(Languages.ENGLISH, "ko")
 }

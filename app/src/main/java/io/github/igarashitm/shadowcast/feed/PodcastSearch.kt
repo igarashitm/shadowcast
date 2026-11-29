@@ -10,10 +10,11 @@ import org.json.JSONObject
 
 /**
  * A podcast found by name: enough to show it, filter it ([ShowFilters]) and subscribe to its
- * feed. [genres] are Apple's, the primary one first; [releasedAt] is its latest episode.
+ * feed. [title] is null when the directory gives none, so the UI can name it in the device's
+ * language. [genres] are Apple's, the primary one first; [releasedAt] is its latest episode.
  */
 data class SearchResult(
-    val title: String,
+    val title: String?,
     val author: String?,
     val feedUrl: String,
     val artworkUrl: String?,
@@ -22,6 +23,18 @@ data class SearchResult(
     val releasedAt: Long? = null,
     val explicit: Boolean = false,
 )
+
+/** Why a podcast search failed (#64); the UI says it in the device's language. */
+sealed interface SearchError {
+    data class DirectoryStatus(val code: Int) : SearchError
+
+    data object Unreachable : SearchError
+
+    data object UnexpectedAnswer : SearchError
+}
+
+/** A podcast search failed for [reason]; the message is a short English description for the log. */
+class SearchException(val reason: SearchError, cause: Throwable? = null) : IOException(reason.toString(), cause)
 
 /**
  * Searches the Apple Podcasts directory (iTunes Search API): no API key and a broad catalog. Only
@@ -38,19 +51,18 @@ class PodcastSearch(private val client: OkHttpClient, private val endpoint: Stri
             .build()
         val text = try {
             client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IOException("The podcast directory answered ${response.code}. Try again later.")
-                }
+                if (!response.isSuccessful) throw SearchException(SearchError.DirectoryStatus(response.code))
                 response.body.string()
             }
+        } catch (e: SearchException) {
+            throw e
         } catch (e: IOException) {
-            if (e.message?.startsWith("The podcast directory") == true) throw e
-            throw IOException("Couldn't reach the podcast directory. Check your connection and try again.", e)
+            throw SearchException(SearchError.Unreachable, e)
         }
         try {
             parse(text)
         } catch (e: Exception) {
-            throw IOException("The podcast directory sent an unexpected answer. Try again later.", e)
+            throw SearchException(SearchError.UnexpectedAnswer, e)
         }
     }
 
@@ -63,7 +75,7 @@ class PodcastSearch(private val client: OkHttpClient, private val endpoint: Stri
             return (0 until results.length()).map { results.getJSONObject(it) }.mapNotNull { r ->
                 val feed = r.optString("feedUrl").ifBlank { null } ?: return@mapNotNull null
                 SearchResult(
-                    title = r.optString("collectionName").ifBlank { r.optString("trackName") }.ifBlank { "Untitled" },
+                    title = r.optString("collectionName").ifBlank { r.optString("trackName") }.ifBlank { null },
                     author = r.optString("artistName").ifBlank { null },
                     feedUrl = feed,
                     artworkUrl = listOf("artworkUrl600", "artworkUrl100", "artworkUrl60")

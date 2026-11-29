@@ -40,8 +40,8 @@ sealed interface EngineDecision {
         override val needsRecordAudio = true
     }
 
-    /** No on-device engine handles [language] yet; [message] says so to the user. */
-    data class Unavailable(val language: String, val message: String) : EngineDecision {
+    /** No on-device engine handles [language] yet; the player says so. */
+    data class Unavailable(val language: String) : EngineDecision {
         override val needsRecordAudio = false
     }
 }
@@ -96,14 +96,8 @@ object EngineChoice {
         val advanced = engine != Engine.ML_KIT_BASIC && MlKitLocales.advanced(language) && advancedAvailable(language)
         return when {
             advanced -> EngineDecision.Advanced(language)
-
             basic != null -> basic
-
-            else -> EngineDecision.Unavailable(
-                language,
-                "On-device transcription isn't available for $name yet. You can still play the episode; a " +
-                    "$name engine is planned.",
-            )
+            else -> EngineDecision.Unavailable(language)
         }
     }
 

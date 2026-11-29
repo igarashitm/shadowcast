@@ -23,8 +23,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeProgress
 import io.github.igarashitm.shadowcast.data.db.DownloadState
@@ -51,7 +53,9 @@ fun EpisodeScreen(
         topBar = {
             TopAppBar(
                 title = { Text(podcastTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("‹ Episodes") } },
+                navigationIcon = {
+                    TextButton(onClick = onBack) { Text(stringResource(R.string.library_back_to_episodes)) }
+                },
             )
         },
     ) { padding ->
@@ -68,11 +72,13 @@ fun EpisodeScreen(
                         val details = listOfNotNull(
                             episode.publishedAt?.let(::formatDate),
                             episode.durationMs.takeIf { it > 0 }?.let(::formatTime),
-                            if (episode.progress == EpisodeProgress.Played) "Played" else null,
+                            stringResource(R.string.library_played).takeIf {
+                                episode.progress == EpisodeProgress.Played
+                            },
                             downloadLabel(episode).takeIf { !playable },
                         )
                         Text(
-                            details.joinToString(" · "),
+                            details.joinToString(stringResource(R.string.common_separator)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -85,24 +91,44 @@ fun EpisodeScreen(
                         episode.download == DownloadState.Downloading
                     when {
                         playable -> Button(onClick = onPlay) {
-                            Text(if (episode.progress == EpisodeProgress.InProgress) "Resume" else "Play")
+                            Text(
+                                stringResource(
+                                    if (episode.progress == EpisodeProgress.InProgress) {
+                                        R.string.library_resume
+                                    } else {
+                                        R.string.common_play
+                                    },
+                                ),
+                            )
                         }
 
-                        downloading -> OutlinedButton(onClick = onCancelDownload) { Text("Cancel download") }
+                        downloading -> OutlinedButton(onClick = onCancelDownload) {
+                            Text(stringResource(R.string.library_cancel_download))
+                        }
 
-                        episode.audioUrl != null -> Button(onClick = onDownload) { Text("Download") }
+                        episode.audioUrl != null -> Button(onClick = onDownload) {
+                            Text(stringResource(R.string.common_download))
+                        }
                     }
                     val queued = episode.queuePosition != null
                     if (queued || episode.audioUrl != null) {
                         OutlinedButton(onClick = { onSetQueued(!queued) }) {
-                            Text(if (queued) "Remove from Up Next" else "Add to Up Next")
+                            Text(
+                                stringResource(
+                                    if (queued) {
+                                        R.string.library_remove_from_up_next
+                                    } else {
+                                        R.string.library_add_to_up_next
+                                    },
+                                ),
+                            )
                         }
                     }
                 }
             }
             when (chapters) {
                 is ChaptersState.Loaded -> if (chapters.chapters.isNotEmpty()) {
-                    item(key = "chapters-title") { SectionHeading("Chapters") }
+                    item(key = "chapters-title") { SectionHeading(stringResource(R.string.library_chapters)) }
                     items(chapters.chapters, key = { "chapter-${it.startMs}-${it.title}" }) { chapter ->
                         Row(
                             Modifier
@@ -116,13 +142,16 @@ fun EpisodeScreen(
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(end = 12.dp),
                             )
-                            Text(chapter.title, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                chapter.title ?: stringResource(R.string.library_untitled_chapter),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
                         }
                     }
                     if (!playable) {
                         item(key = "chapters-hint") {
                             Text(
-                                "Download the episode to play from a chapter.",
+                                stringResource(R.string.library_chapters_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -132,7 +161,7 @@ fun EpisodeScreen(
 
                 ChaptersState.Loading -> item(key = "chapters-loading") {
                     Text(
-                        "Loading chapters…",
+                        stringResource(R.string.library_chapters_loading),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -143,7 +172,7 @@ fun EpisodeScreen(
             if (notes.isNotEmpty()) {
                 item(key = "notes-title") {
                     HorizontalDivider()
-                    SectionHeading("Show notes")
+                    SectionHeading(stringResource(R.string.library_show_notes))
                 }
                 item(key = "notes") { ShowNotesText(notes) }
             }

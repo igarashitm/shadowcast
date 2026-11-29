@@ -47,7 +47,7 @@ object AudioDecoder {
         try {
             extractor.setDataSource(context, uri, null)
             var (track, format) = audioTrack(extractor)
-                ?: throw IllegalArgumentException("No audio track found in this file")
+                ?: throw NoAudioTrackException()
             extractor.selectTrack(track)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
             val opened = if (fromMs > 0 && !DecodeResume.seeksExactly(mime)) openAtFrame(context, uri, fromMs) else null
@@ -232,3 +232,6 @@ object AudioDecoder {
         }
     }
 }
+
+/** The file has no audio track; the player says so in the device's language (#64). */
+class NoAudioTrackException : IllegalArgumentException("No audio track found in this file")

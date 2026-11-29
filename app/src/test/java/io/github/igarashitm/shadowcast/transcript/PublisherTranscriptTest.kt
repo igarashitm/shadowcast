@@ -140,6 +140,10 @@ class PublisherTranscriptTest {
         assertTrue(PublisherTranscript.isFromPublisher("Publisher (SRT)"))
         assertFalse(PublisherTranscript.isFromPublisher("ML Kit Basic"))
         assertFalse(PublisherTranscript.isFromPublisher(null))
+        assertEquals("WebVTT", PublisherTranscript.formatLabel(PublisherTranscript.engine(Format.VTT)))
+        assertNull(PublisherTranscript.formatLabel(PublisherTranscript.TIMED_ON_DEVICE))
+        assertNull(PublisherTranscript.formatLabel("ML Kit Basic"))
+        assertNull(PublisherTranscript.formatLabel(null))
     }
 
     @Test

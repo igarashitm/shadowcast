@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.asr
 
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.transcript.TranscriptionError
+import io.github.igarashitm.shadowcast.transcript.TranscriptionException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -40,9 +42,9 @@ class ParakeetEngine(
                 } catch (e: Exception) {
                     users--
                     guard.released()
-                    throw IllegalStateException(
-                        "Couldn't load ${model.name} (${e.message}). Delete it and download it again in " +
-                            "Settings › Transcription, or choose ML Kit Basic there.",
+                    throw TranscriptionException(
+                        TranscriptionError.ModelLoadFailed(model.name, e.message ?: e.javaClass.simpleName),
+                        "Couldn't load ${model.name} (${e.message})",
                         e,
                     )
                 }

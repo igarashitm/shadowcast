@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
@@ -107,17 +109,21 @@ fun LookupSheet(
             if (stack.canGoBack) Trail(stack.trail, actions.onBackTo)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (stack.canGoBack) {
+                    val back = stringResource(R.string.player_lookup_back)
                     IconButton(
                         onClick = actions.onBack,
                         modifier = Modifier.semantics {
-                            contentDescription = "Back"
+                            contentDescription = back
                         },
                     ) {
                         Text("←", style = MaterialTheme.typography.titleLarge)
                     }
                 }
                 Text(
-                    "“${JapaneseReading.withReading(card.request.expression, card.request.reading)}”",
+                    stringResource(
+                        R.string.player_quoted,
+                        JapaneseReading.withReading(card.request.expression, card.request.reading),
+                    ),
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f),
                 )
@@ -137,11 +143,14 @@ fun LookupSheet(
             when (note) {
                 null -> Unit
 
-                is LookupNote.Text -> Text(note.text, style = MaterialTheme.typography.bodySmall)
+                LookupNote.NoTtsEngine -> Text(
+                    stringResource(R.string.player_no_tts_engine),
+                    style = MaterialTheme.typography.bodySmall,
+                )
 
                 is LookupNote.InstallVoice -> Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "No ${note.language} text-to-speech voice is installed.",
+                        stringResource(R.string.player_no_voice, PlayerText.languageName(note.language)),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f),
                     )
@@ -153,19 +162,23 @@ fun LookupSheet(
                                 ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                             )
                         }
-                    }) { Text("Install voice") }
+                    }) { Text(stringResource(R.string.player_install_voice)) }
                 }
             }
             offer?.let { DictionaryOfferRow(it, actions) }
             stack.selectedText?.let { SelectionBar(it, actions.onLookUpSelection, actions.onClearSelection) }
             Spacer(Modifier.height(12.dp))
             when (val status = card.status) {
-                LookupStatus.Loading -> Progress("Asking Gemini Nano…")
+                LookupStatus.Loading -> Progress(stringResource(R.string.player_asking_gemini))
 
-                LookupStatus.DownloadingModel -> Progress("Downloading Gemini Nano (first time only)…")
+                LookupStatus.DownloadingModel -> Progress(stringResource(R.string.player_downloading_gemini))
 
-                is LookupStatus.DownloadingTranslation ->
-                    Progress("Downloading the ${status.language} translation model (first time only, about 30 MB)…")
+                is LookupStatus.DownloadingTranslation -> Progress(
+                    stringResource(
+                        R.string.player_downloading_lookup_translation,
+                        PlayerText.languageName(status.language),
+                    ),
+                )
 
                 is LookupStatus.Answer -> {
                     status.lines.forEachIndexed { i, line ->
@@ -178,7 +191,7 @@ fun LookupSheet(
                 is LookupStatus.Unavailable -> {
                     SelectionContainer {
                         Text(
-                            status.message,
+                            PlayerText.lookup(status.message).asString(),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -207,8 +220,8 @@ private fun Hearing(request: LookupRequest, actions: LookupSheetActions) {
     )
     if (!here && !standard) return
     Row {
-        if (here) TextButton(onClick = actions.onPlayHere) { Text("▶ As said here") }
-        if (standard) TextButton(onClick = actions.onSpeak) { Text("▶ Standard") }
+        if (here) TextButton(onClick = actions.onPlayHere) { Text(stringResource(R.string.player_as_said_here)) }
+        if (standard) TextButton(onClick = actions.onSpeak) { Text(stringResource(R.string.player_standard_voice)) }
     }
 }
 
@@ -217,13 +230,16 @@ private fun Hearing(request: LookupRequest, actions: LookupSheetActions) {
 private fun DictionaryOfferRow(pack: DictionaryPackInfo, actions: LookupSheetActions) {
     Column(Modifier.padding(vertical = 4.dp)) {
         Text(
-            "Get the ${pack.name} dictionary (${pack.bytes / 1_000_000} MB) for instant definitions and " +
-                "pronunciations, offline. You can also do this later in Settings › Dictionaries.",
+            stringResource(
+                R.string.player_dictionary_offer,
+                pack.name,
+                stringResource(R.string.common_megabytes, Formats.megabytes(pack.bytes)),
+            ),
             style = MaterialTheme.typography.bodySmall,
         )
         Row {
-            TextButton(onClick = actions.onAcceptOffer) { Text("Download") }
-            TextButton(onClick = actions.onDismissOffer) { Text("Not now") }
+            TextButton(onClick = actions.onAcceptOffer) { Text(stringResource(R.string.common_download)) }
+            TextButton(onClick = actions.onDismissOffer) { Text(stringResource(R.string.common_not_now)) }
         }
     }
 }
@@ -273,15 +289,15 @@ private fun SelectionBar(text: String, onLookUp: () -> Unit, onCancel: () -> Uni
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "“$text”",
+                stringResource(R.string.player_quoted, text),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = onCancel) { Text("Cancel") }
-            Button(onClick = onLookUp) { Text("Look up") }
+            TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
+            Button(onClick = onLookUp) { Text(stringResource(R.string.player_look_up)) }
         }
     }
 }
@@ -298,11 +314,18 @@ private fun AnswerText(
     index: Int,
     actions: LookupSheetActions,
 ) {
-    val prefix = line.label?.let { "$it: " }.orEmpty()
+    val prefix = line.label?.let { stringResource(R.string.player_answer_label, it) }.orEmpty()
+    val body = line.note?.asString() ?: line.text
+    val common = if (line.common) {
+        stringResource(R.string.common_separator) + stringResource(R.string.player_dictionary_common)
+    } else {
+        ""
+    }
     val highlight = MaterialTheme.colorScheme.tertiaryContainer
     val text = buildAnnotatedString {
         if (prefix.isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(prefix) }
-        append(line.text)
+        append(body)
+        append(common)
         if (selected != null) {
             val start = prefix.length + line.words[selected.first].first
             val end = prefix.length + line.words[selected.last].last + 1

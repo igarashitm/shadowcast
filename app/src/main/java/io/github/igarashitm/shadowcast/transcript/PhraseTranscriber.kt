@@ -347,7 +347,10 @@ class PhraseTranscriber(
                 if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
                     // Something systematic (permission, engine failure): stop instead of running through
                     // the whole episode and saving an empty transcript as "complete".
-                    throw IllegalStateException("Speech recognition keeps failing: ${result.error}")
+                    throw TranscriptionException(
+                        TranscriptionError.KeepsFailing(result.error.orEmpty()),
+                        "Speech recognition keeps failing: ${result.error}",
+                    )
                 }
             }
         }

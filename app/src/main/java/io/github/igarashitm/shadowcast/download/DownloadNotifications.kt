@@ -19,6 +19,8 @@ import androidx.work.ForegroundInfo
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.ui.Formats
+import io.github.igarashitm.shadowcast.ui.toUiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,19 +60,60 @@ object DownloadNotifications {
         )
         return NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_download)
-            .setContentTitle(DownloadNotificationText.title(active))
-            .setContentText(DownloadNotificationText.text(active))
+            .setContentTitle(title(context, active))
+            .setContentText(text(context, active))
             .setProgress(100, percent ?: 0, percent == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(openApp(context))
-            .addAction(0, DownloadNotificationText.cancelLabel(active), cancel)
+            .addAction(
+                0,
+                context.getString(
+                    if (active.size >
+                        1
+                    ) {
+                        R.string.library_download_cancel_all
+                    } else {
+                        R.string.common_cancel
+                    },
+                ),
+                cancel,
+            )
             .build()
     }
 
-    /** Tells the user that [title] couldn't be downloaded and what to do next. */
-    fun failed(context: Context, episodeId: String, title: String, reason: String?) {
+    private fun title(context: Context, active: List<ActiveDownload>): String = when (active.size) {
+        0 -> context.getString(R.string.library_download_preparing)
+        1 -> context.getString(R.string.library_download_one, active.single().title)
+        else -> context.resources.getQuantityString(R.plurals.library_download_many, active.size, active.size)
+    }
+
+    /** One download: its percent and size; several: each title with its percent. */
+    private fun text(context: Context, active: List<ActiveDownload>): String {
+        val separator = context.getString(R.string.common_separator)
+        return when (active.size) {
+            0 -> ""
+
+            1 -> active.single().let { d ->
+                val size = d.total?.let {
+                    context.getString(
+                        R.string.library_download_size_of,
+                        Formats.megabytes(d.downloaded, 1),
+                        Formats.megabytes(it, 1),
+                    )
+                } ?: context.getString(R.string.common_megabytes, Formats.megabytes(d.downloaded, 1))
+                d.percent?.let { context.getString(R.string.library_download_percent, it) + separator + size } ?: size
+            }
+
+            else -> active.joinToString(separator) { d ->
+                d.percent?.let { context.getString(R.string.library_download_title_percent, d.title, it) } ?: d.title
+            }
+        }
+    }
+
+    /** Tells the user that [title] couldn't be downloaded, why ([reason], when known) and what to do next. */
+    fun failed(context: Context, episodeId: String, title: String, reason: DownloadError?) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -78,11 +121,15 @@ object DownloadNotifications {
             return
         }
         ensureChannel(context)
+        val hint = context.getString(R.string.library_download_failed_hint)
+        val text = reason?.let {
+            context.getString(R.string.library_download_failed_text, it.toUiText().resolve(context), hint)
+        } ?: hint
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_download)
-            .setContentTitle(DownloadNotificationText.failureTitle(title))
-            .setContentText(DownloadNotificationText.failureText(reason))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(DownloadNotificationText.failureText(reason)))
+            .setContentTitle(context.getString(R.string.library_download_failed_title, title))
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(openApp(context))
             .setAutoCancel(true)
             .build()
@@ -105,8 +152,12 @@ object DownloadNotifications {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL) != null) return
         manager.createNotificationChannel(
-            NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Episode download progress and failed downloads"
+            NotificationChannel(
+                CHANNEL,
+                context.getString(R.string.library_download_channel),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = context.getString(R.string.library_download_channel_description)
             },
         )
     }

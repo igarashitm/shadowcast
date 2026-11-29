@@ -11,16 +11,13 @@ class DownloadProgressTest {
     private val unsized = ActiveDownload("b", "Bonus", downloaded = 4_000_000, total = null)
 
     @Test
-    fun oneDownloadShowsItsTitlePercentAndSize() {
-        assertEquals("Downloading “Episode 506”", DownloadNotificationText.title(listOf(sized)))
-        assertEquals("45% · 12.3 of 27.0 MB", DownloadNotificationText.text(listOf(sized)))
+    fun oneDownloadShowsItsPercent() {
         assertEquals(45, DownloadNotificationText.percent(listOf(sized)))
-        assertEquals("Cancel", DownloadNotificationText.cancelLabel(listOf(sized)))
+        assertEquals(45, sized.percent)
     }
 
     @Test
-    fun unknownSizeShowsBytesAndAnIndeterminateBar() {
-        assertEquals("4.0 MB", DownloadNotificationText.text(listOf(unsized)))
+    fun unknownSizeShowsAnIndeterminateBar() {
         assertNull(DownloadNotificationText.percent(listOf(unsized)))
         assertNull(unsized.percent)
         assertNull(sized.copy(total = 0).percent)
@@ -29,38 +26,20 @@ class DownloadProgressTest {
     @Test
     fun severalDownloadsShareOneNotification() {
         val both = listOf(sized, unsized)
-        assertEquals("Downloading 2 episodes", DownloadNotificationText.title(both))
-        assertEquals("Episode 506 45% · Bonus", DownloadNotificationText.text(both))
         assertNull(DownloadNotificationText.percent(both))
-        assertEquals("Cancel all", DownloadNotificationText.cancelLabel(both))
 
         val second = ActiveDownload("c", "Next", downloaded = 3_000_000, total = 3_000_000)
         assertEquals(51, DownloadNotificationText.percent(listOf(sized, second)))
     }
 
     @Test
-    fun beforeAnyProgressTheNotificationStillHasATitle() {
-        assertEquals("Preparing downloads", DownloadNotificationText.title(emptyList()))
-        assertEquals("", DownloadNotificationText.text(emptyList()))
+    fun beforeAnyProgressTheBarIsIndeterminate() {
         assertNull(DownloadNotificationText.percent(emptyList()))
     }
 
     @Test
     fun percentStaysInRange() {
         assertEquals(100, sized.copy(downloaded = 30_000_000).percent)
-    }
-
-    @Test
-    fun failureSaysWhatToDoNext() {
-        assertEquals("Couldn't download “Episode 506”", DownloadNotificationText.failureTitle("Episode 506"))
-        assertEquals(
-            "Not enough space. Open the episode in Shadowcast and tap Download to try again.",
-            DownloadNotificationText.failureText("Not enough space."),
-        )
-        assertEquals(
-            "Open the episode in Shadowcast and tap Download to try again.",
-            DownloadNotificationText.failureText(" "),
-        )
     }
 
     @Test

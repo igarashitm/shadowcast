@@ -8,6 +8,7 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
 import io.github.igarashitm.shadowcast.download.UnsubscribePlan
+import io.github.igarashitm.shadowcast.feed.FeedError
 import io.github.igarashitm.shadowcast.feed.FeedException
 import io.github.igarashitm.shadowcast.feed.FeedFetcher
 import io.github.igarashitm.shadowcast.feed.FeedUrls
@@ -43,10 +44,10 @@ class PodcastRepository(
      */
     suspend fun subscribe(address: String): Long {
         val url = FeedUrls.normalize(address)
-            ?: throw FeedException("That doesn't look like a web address. Paste the podcast's RSS feed URL.")
+            ?: throw FeedException(FeedError.NotAnAddress)
         podcasts.findByFeedUrl(url)?.let { return it.id }
         val fetched = fetcher.fetch(url) as? FetchResult.Fetched
-            ?: throw FeedException("The server sent no feed. Try again.")
+            ?: throw FeedException(FeedError.NoFeed)
         val feedUrl = fetched.movedTo ?: url
         podcasts.findByFeedUrl(feedUrl)?.let { return it.id }
         val id = save(null, fetched.feed, feedUrl, fetched.validators)
@@ -66,7 +67,7 @@ class PodcastRepository(
         val result = try {
             fetcher.fetch(podcast.feedUrl, FeedValidators(podcast.etag, podcast.lastModified))
         } catch (e: FeedException) {
-            podcasts.setRefreshError(podcastId, e.message)
+            podcasts.setRefreshError(podcastId, e.reason.encode())
             throw e
         }
         if (result !is FetchResult.Fetched) {

@@ -31,7 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.asr.Engine
@@ -43,10 +46,9 @@ import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.settings.Settings
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
+import io.github.igarashitm.shadowcast.speaker.ModelFailure
 import io.github.igarashitm.shadowcast.speaker.ModelState
 import io.github.igarashitm.shadowcast.speaker.SpeakerModels
-import java.text.DateFormat
-import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,110 +82,111 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("‹ Library") } },
+                title = { Text(stringResource(R.string.settings_title)) },
+                navigationIcon = {
+                    TextButton(onClick = onBack) { Text(stringResource(R.string.settings_back_to_library)) }
+                },
             )
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            SectionTitle("Feeds")
+            SectionTitle(stringResource(R.string.settings_section_feeds))
             ChoiceRow(
-                title = "Check for new episodes",
+                title = stringResource(R.string.settings_refresh_title),
                 value = settings.refreshHours,
                 options = Settings.REFRESH_HOURS,
-                label = { if (it == 1) "Every hour" else "Every $it hours" },
+                label = { pluralStringResource(R.plurals.settings_refresh_every, it, it) },
                 onSelect = { hours -> onChange { it.copy(refreshHours = hours) } },
             )
             SwitchRow(
-                title = "Check on Wi-Fi only",
-                subtitle = "Feeds are small; this mostly matters on tight data plans.",
+                title = stringResource(R.string.settings_refresh_wifi_title),
+                subtitle = stringResource(R.string.settings_refresh_wifi_summary),
                 checked = settings.refreshUnmeteredOnly,
                 onChange = { on -> onChange { it.copy(refreshUnmeteredOnly = on) } },
             )
             HorizontalDivider()
-            SectionTitle("Study language")
+            SectionTitle(stringResource(R.string.settings_section_study_language))
             ChoiceRow(
-                title = "Language you're studying",
+                title = stringResource(R.string.settings_study_language_title),
                 value = Languages.STUDY.firstOrNull { it == settings.studyLanguage } ?: Languages.ENGLISH,
                 options = Languages.STUDY,
-                label = Languages::nativeName,
+                label = { Languages.nativeName(it) },
                 onSelect = { language -> onChange { it.copy(studyLanguage = language) } },
             )
             Text(
-                "The default language filter when searching and browsing podcasts, and the spoken language of " +
-                    "opened files and of podcasts whose feed doesn't say. A podcast's own language can be changed " +
-                    "on its page (⋮ › Language).",
+                stringResource(R.string.settings_study_language_summary),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             HorizontalDivider()
-            SectionTitle("Transcription")
+            SectionTitle(stringResource(R.string.settings_section_transcription))
             ChoiceRow(
-                title = "Engine",
+                title = stringResource(R.string.settings_engine_title),
                 value = settings.engine,
                 options = Engine.entries,
                 label = { it.label },
                 onSelect = { engine -> onChange { it.copy(engine = engine) } },
             )
             Text(
-                "Automatic uses Gemini Nano's recognizer where the device has it, otherwise Parakeet once a model " +
-                    "is downloaded, and the built-in Basic recognizer until then. Parakeet only supports English; " +
-                    "episodes in other languages use ML Kit in their language. Everything runs on your device. " +
-                    "Applies to new transcriptions; use Re-transcribe in the player to redo an episode.",
+                stringResource(R.string.settings_engine_summary),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             for (model in AsrModels.PARAKEET) {
                 val state = parakeetModels.states[model.id] ?: ModelState.Missing
-                val recommended = if (model == parakeetModels.advice.model) " (recommended)" else ""
+                val titleRes = if (model == parakeetModels.advice.model) {
+                    R.string.settings_parakeet_model_recommended
+                } else {
+                    R.string.settings_parakeet_model
+                }
                 ModelRow(
-                    title = "Parakeet: ${modelTitle(model)}$recommended",
-                    detail = modelDetail(model) + " · downloaded from Hugging Face",
+                    title = stringResource(titleRes, modelTitle(model)),
+                    detail = stringResource(R.string.settings_parakeet_detail, modelDetail(model)),
                     selected = settings.parakeetModel == model.id,
                     state = state,
                     onSelect = { parakeetModels.onChoose(model) },
                     action = if (state is ModelState.Ready) {
-                        "Delete" to { parakeetModels.onDelete(model) }
+                        ModelAction(stringResource(R.string.common_delete), whenReady = true) {
+                            parakeetModels.onDelete(model)
+                        }
                     } else {
-                        "Download" to { parakeetModels.onDownload(model) }
+                        ModelAction(stringResource(R.string.common_download)) { parakeetModels.onDownload(model) }
                     },
                 )
             }
             Text(
-                parakeetModels.advice.reason,
+                adviceReason(parakeetModels.advice.reason),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             HorizontalDivider()
-            SectionTitle("On-device AI")
+            SectionTitle(stringResource(R.string.settings_section_ai))
             SwitchRow(
-                title = "Use Gemini Nano for lookups if available",
-                subtitle = "Off: explain words the way a device without Gemini Nano does.",
+                title = stringResource(R.string.settings_gemini_lookups_title),
+                subtitle = stringResource(R.string.settings_gemini_lookups_summary),
                 checked = settings.useGeminiNano,
                 onChange = { on -> onChange { it.copy(useGeminiNano = on) } },
             )
             ChoiceRow(
-                title = "Lookup language",
+                title = stringResource(R.string.settings_lookup_language_title),
                 value = LookupLanguage.of(settings.lookupLanguage),
                 options = LookupLanguage.ALL,
                 label = { it.displayName },
                 onSelect = { language -> onChange { it.copy(lookupLanguage = language.code) } },
             )
             Text(
-                "Gemini Nano explains in English; other languages are translated on your device. Each " +
-                    "language's translation model (about 30 MB) is downloaded from Google the first time.",
+                stringResource(R.string.settings_lookup_language_summary),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             HorizontalDivider()
-            SectionTitle("Dictionaries")
+            SectionTitle(stringResource(R.string.settings_section_dictionaries))
             Text(
-                "Offline dictionaries answer lookups at once, with or without Gemini Nano. Each is downloaded " +
-                    "once; lookups stay on your device.",
+                stringResource(R.string.settings_dictionaries_summary),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -202,52 +205,60 @@ fun SettingsScreen(
                     state = state,
                     onSelect = {},
                     action = if (state is ModelState.Ready) {
-                        "Delete" to { dictionaries.onDelete(pack.id) }
+                        ModelAction(stringResource(R.string.common_delete), whenReady = true) {
+                            dictionaries.onDelete(pack.id)
+                        }
                     } else {
-                        "Download" to { dictionaries.onDownload(pack.id) }
+                        ModelAction(stringResource(R.string.common_download)) { dictionaries.onDownload(pack.id) }
                     },
                 )
             }
             SwitchRow(
-                title = "Update dictionaries automatically",
-                subtitle = "About once a month, on Wi-Fi: installed packs follow their sources (Wiktionary, JMdict).",
+                title = stringResource(R.string.settings_dictionary_auto_update_title),
+                subtitle = stringResource(R.string.settings_dictionary_auto_update_summary),
                 checked = settings.dictionaryAutoUpdate,
                 onChange = { on -> onChange { it.copy(dictionaryAutoUpdate = on) } },
             )
             Row(Modifier.padding(horizontal = 8.dp)) {
-                TextButton(onClick = dictionaries.onCheckNow) { Text("Check now") }
+                TextButton(onClick = dictionaries.onCheckNow) {
+                    Text(stringResource(R.string.settings_dictionary_check_now))
+                }
                 TextButton(onClick = {
                     dictionaryPicker.launch(arrayOf("*/*"))
-                }) { Text("Load dictionary pack from file…") }
+                }) { Text(stringResource(R.string.settings_dictionary_load_file)) }
             }
             HorizontalDivider()
-            SectionTitle("Speaker labels")
+            SectionTitle(stringResource(R.string.settings_section_speakers))
             SwitchRow(
-                title = "Label speakers in on-device transcripts",
-                subtitle = "Tells voices apart (Speaker 1, Speaker 2…; tap a name to rename) with a speaker model " +
-                    "that runs on your device. Applies to new transcriptions; Re-transcribe redoes an episode.",
+                title = stringResource(R.string.settings_speaker_labels_title),
+                subtitle = stringResource(R.string.settings_speaker_labels_summary),
                 checked = settings.speakerLabels,
                 onChange = { on -> onChange { it.copy(speakerLabels = on) } },
             )
             ModelRow(
-                title = "Default model",
-                detail = SpeakerModels.DEFAULT.name + " · about 27 MB, downloaded from GitHub (sherpa-onnx)",
+                title = stringResource(R.string.settings_speaker_default_model),
+                detail = stringResource(R.string.settings_speaker_default_detail, SpeakerModels.DEFAULT.name),
                 selected = settings.speakerModel == ModelChoice.Default,
                 state = speakerModels.default,
                 onSelect = { onChange { it.copy(speakerModel = ModelChoice.Default) } },
-                action = "Download" to speakerModels.onDownload,
+                action = ModelAction(stringResource(R.string.common_download), run = speakerModels.onDownload),
             )
             ModelRow(
-                title = "Your own model file",
-                detail = "A sherpa-onnx speaker embedding model (.onnx) you downloaded yourself, e.g. one licensed " +
-                    "for personal use only. It is copied into the app and never leaves your device.",
+                title = stringResource(R.string.settings_speaker_custom_model),
+                detail = stringResource(R.string.settings_speaker_custom_detail),
                 selected = settings.speakerModel == ModelChoice.Custom,
                 state = speakerModels.custom,
                 onSelect = { onChange { it.copy(speakerModel = ModelChoice.Custom) } },
                 action = if (speakerModels.custom is ModelState.Ready) {
-                    "Remove" to speakerModels.onRemoveCustom
+                    ModelAction(
+                        stringResource(R.string.common_remove),
+                        whenReady = true,
+                        run = speakerModels.onRemoveCustom,
+                    )
                 } else {
-                    "Choose file…" to { modelPicker.launch(arrayOf("*/*")) }
+                    ModelAction(stringResource(R.string.settings_speaker_choose_file)) {
+                        modelPicker.launch(arrayOf("*/*"))
+                    }
                 },
             )
             Text(
@@ -257,29 +268,28 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             HorizontalDivider()
-            SectionTitle("Up Next")
+            SectionTitle(stringResource(R.string.settings_section_up_next))
             SwitchRow(
-                title = "Add new downloads to Up Next",
+                title = stringResource(R.string.settings_queue_downloads_title),
                 subtitle = null,
                 checked = settings.queueNewDownloads,
                 onChange = { on -> onChange { it.copy(queueNewDownloads = on) } },
             )
             SwitchRow(
-                title = "Transcribe Up Next ahead",
-                subtitle = "While Shadowcast is open, transcribe the next two downloaded episodes so their " +
-                    "transcripts are ready. Uses battery; on-device transcription only runs with the app open.",
+                title = stringResource(R.string.settings_transcribe_ahead_title),
+                subtitle = stringResource(R.string.settings_transcribe_ahead_summary),
                 checked = settings.transcribeAhead,
                 onChange = { on -> onChange { it.copy(transcribeAhead = on) } },
             )
             SwitchRow(
-                title = "Continue with Up Next",
-                subtitle = "When an episode ends, play the next one. A phrase loop keeps you where you are.",
+                title = stringResource(R.string.settings_continue_queue_title),
+                subtitle = stringResource(R.string.settings_continue_queue_summary),
                 checked = settings.continueWithQueue,
                 onChange = { on -> onChange { it.copy(continueWithQueue = on) } },
             )
             if (retranscription.engines.isNotEmpty() || retranscription.status != null) {
                 HorizontalDivider()
-                SectionTitle("Re-transcribe")
+                SectionTitle(stringResource(R.string.settings_section_retranscribe))
                 for (entry in retranscription.engines) {
                     val (engine, count) = entry
                     Column(
@@ -288,9 +298,12 @@ fun SettingsScreen(
                             .clickable { confirmEngine = entry }
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        Text("Made with ${engineName(engine)}…", style = MaterialTheme.typography.bodyLarge)
                         Text(
-                            "$count downloaded ${if (count == 1) "episode" else "episodes"}",
+                            stringResource(R.string.settings_retranscribe_made_with, engineName(engine)),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            pluralStringResource(R.plurals.settings_retranscribe_count, count, count),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -301,66 +314,72 @@ fun SettingsScreen(
                 }
             }
             HorizontalDivider()
-            SectionTitle("Downloads")
+            SectionTitle(stringResource(R.string.settings_section_downloads))
             SwitchRow(
-                title = "Download automatically on Wi-Fi only",
-                subtitle = "Downloads you start yourself use any connection.",
+                title = stringResource(R.string.settings_download_wifi_title),
+                subtitle = stringResource(R.string.settings_download_wifi_summary),
                 checked = settings.downloadUnmeteredOnly,
                 onChange = { on -> onChange { it.copy(downloadUnmeteredOnly = on) } },
             )
             ChoiceRow(
-                title = "Storage limit for automatic downloads",
+                title = stringResource(R.string.settings_storage_limit_title),
                 value = settings.storageLimitGb,
                 options = Settings.STORAGE_LIMITS_GB,
-                label = { it?.let { gb -> "$gb GB" } ?: "No limit" },
+                label = {
+                    if (it == null) {
+                        stringResource(R.string.settings_storage_no_limit)
+                    } else {
+                        stringResource(R.string.settings_storage_limit_gb, it)
+                    }
+                },
                 onSelect = { gb -> onChange { it.copy(storageLimitGb = gb) } },
             )
             ChoiceRow(
-                title = "Remove played downloads",
+                title = stringResource(R.string.settings_delete_played_title),
                 value = settings.deletePlayedAfterDays,
                 options = Settings.DELETE_PLAYED_DAYS,
                 label = {
                     when (it) {
-                        null -> "Never"
-                        1 -> "After a day"
-                        7 -> "After a week"
-                        else -> "After $it days"
+                        null -> stringResource(R.string.settings_delete_played_never)
+                        1 -> stringResource(R.string.settings_delete_played_day)
+                        7 -> stringResource(R.string.settings_delete_played_week)
+                        else -> pluralStringResource(R.plurals.settings_delete_played_days, it, it)
                     }
                 },
                 onSelect = { days -> onChange { it.copy(deletePlayedAfterDays = days) } },
             )
             Text(
-                "Transcripts are kept when a download is removed.",
+                stringResource(R.string.settings_delete_played_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             HorizontalDivider()
-            SectionTitle("Subscriptions")
+            SectionTitle(stringResource(R.string.settings_section_subscriptions))
             Column(
                 Modifier
                     .fillMaxWidth()
                     .clickable { exporter.launch("shadowcast-subscriptions.opml") }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                Text("Export as OPML…", style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.settings_export_opml), style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    exportMessage ?: "A file other podcast apps can import, for backup or moving.",
+                    exportMessage ?: stringResource(R.string.settings_export_opml_summary),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             HorizontalDivider()
-            SectionTitle("About")
+            SectionTitle(stringResource(R.string.settings_section_about))
             Column(
                 Modifier
                     .fillMaxWidth()
                     .clickable { showCredits = true }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                Text("Model credits", style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.settings_credits), style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "Who made the speech and speaker models, and their licences.",
+                    stringResource(R.string.settings_credits_summary),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -370,7 +389,7 @@ fun SettingsScreen(
     confirmEngine?.let { (engine, count) ->
         RetranscribeDialog(
             count = count,
-            what = "downloaded episodes transcribed with ${engineName(engine)}",
+            what = stringResource(R.string.settings_retranscribe_what, engineName(engine)),
             onConfirm = {
                 confirmEngine = null
                 retranscription.onStart(engine)
@@ -388,16 +407,34 @@ class EngineRetranscription(
     val onCancel: () -> Unit,
 )
 
-private fun engineName(engine: String?): String = engine ?: "an earlier version (engine not recorded)"
+@Composable
+private fun engineName(engine: String?): String = engine ?: stringResource(R.string.settings_engine_unrecorded)
 
 /** A dictionary pack's size, and which release is installed and since when. */
-private fun dictionaryDetail(bytes: Long, installed: DictionaryStore.InstalledPack?): String =
-    "${bytes / 1_000_000} MB download" + (
-        installed?.let { r ->
-            " · installed: ${r.release ?: "from a file"}, " +
-                DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.installedAt))
-        } ?: ""
-        )
+@Composable
+private fun dictionaryDetail(bytes: Long, installed: DictionaryStore.InstalledPack?): String {
+    val size = stringResource(
+        R.string.settings_dictionary_size,
+        stringResource(R.string.common_megabytes, Formats.megabytes(bytes)),
+    )
+    if (installed == null) return size
+    val release = installed.release ?: stringResource(R.string.settings_dictionary_from_file)
+    return size + stringResource(R.string.common_separator) +
+        stringResource(R.string.settings_dictionary_installed, release, Formats.date(installed.installedAt))
+}
+
+/** A model row's button; [whenReady] keeps it shown once the model is on the device (Delete, Remove). */
+private class ModelAction(val label: String, val whenReady: Boolean = false, val run: () -> Unit)
+
+/** [failure] in the device's language; an underlying error's own message stays as it is. */
+@Composable
+private fun failureText(failure: ModelFailure): String = when (failure) {
+    is ModelFailure.SpeakerDownload -> stringResource(R.string.settings_model_speaker_download_failed, failure.detail)
+    is ModelFailure.Download -> stringResource(R.string.settings_model_download_failed, failure.name, failure.detail)
+    ModelFailure.NotSpeakerModel -> stringResource(R.string.settings_model_not_speaker_model)
+    ModelFailure.NotSaved -> stringResource(R.string.settings_model_not_saved)
+    is ModelFailure.Unusable -> failure.detail ?: stringResource(R.string.settings_model_unusable)
+}
 
 /** Dictionary pack states and actions, from `SettingsViewModel` (#50). */
 class DictionariesState(
@@ -434,7 +471,7 @@ private fun ModelRow(
     selected: Boolean,
     state: ModelState,
     onSelect: () -> Unit,
-    action: Pair<String, () -> Unit>,
+    action: ModelAction,
 ) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(horizontal = 8.dp, vertical = 8.dp),
@@ -445,17 +482,21 @@ private fun ModelRow(
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val (status, isError) = when (state) {
-                ModelState.Missing -> "Not on this device" to false
+                ModelState.Missing -> stringResource(R.string.settings_model_missing) to false
 
                 is ModelState.Downloading -> {
                     val total = state.total
-                    (if (total != null && total > 0) "Downloading ${100 * state.bytes / total}%" else "Copying…") to
-                        false
+                    val text = if (total != null && total > 0) {
+                        stringResource(R.string.settings_model_downloading, 100 * state.bytes / total)
+                    } else {
+                        stringResource(R.string.settings_model_copying)
+                    }
+                    text to false
                 }
 
-                is ModelState.Ready -> "Ready" to false
+                is ModelState.Ready -> stringResource(R.string.settings_model_ready) to false
 
-                is ModelState.Failed -> state.message to true
+                is ModelState.Failed -> failureText(state.reason) to true
             }
             Text(
                 status,
@@ -463,10 +504,9 @@ private fun ModelRow(
                 color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             )
         }
-        val (label, run) = action
         val busy = state is ModelState.Downloading
-        val showAction = state !is ModelState.Ready || label == "Remove" || label == "Delete"
-        if (showAction) TextButton(onClick = run, enabled = !busy) { Text(label) }
+        val showAction = state !is ModelState.Ready || action.whenReady
+        if (showAction) TextButton(onClick = action.run, enabled = !busy) { Text(action.label) }
     }
 }
 
@@ -497,7 +537,13 @@ private fun SwitchRow(title: String, subtitle: String?, checked: Boolean, onChan
 }
 
 @Composable
-private fun <T> ChoiceRow(title: String, value: T, options: List<T>, label: (T) -> String, onSelect: (T) -> Unit) {
+private fun <T> ChoiceRow(
+    title: String,
+    value: T,
+    options: List<T>,
+    label: @Composable (T) -> String,
+    onSelect: (T) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         Column(Modifier.fillMaxWidth().clickable { open = true }.padding(horizontal = 16.dp, vertical = 12.dp)) {

@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_settings">Settings</string>
+    <string name="library_debug">Debug</string>
+    <string name="library_add_podcast">Add podcast</string>
+    <string name="library_open_audio_file">Open audio file</string>
+    <string name="library_tab_podcasts">Podcasts</string>
+    <string name="library_tab_up_next">Up Next</string>
+    <string name="library_tab_recent">Recent</string>
+    <string name="library_remove_episode_title">Remove episode?</string>
+    <string name="library_remove_file_text">\"%1$s\" and its transcript will be removed from Shadowcast. The audio file itself is not deleted.</string>
+    <string name="library_remove_recent_text">\"%1$s\" will be removed from Recent, with its position and transcript. It stays in its podcast.</string>
+    <string name="library_untitled">Untitled</string>
+
+    <string name="library_up_next_empty">Up Next is empty.\n\nNew downloads join it automatically, and you can add any episode from its menu. When an episode ends, the next one starts.</string>
+    <!-- Accessibility label of the handle that reorders the Up Next list. -->
+    <string name="library_drag_to_reorder">Drag to reorder</string>
+    <string name="library_waiting_for_download">Waiting for download</string>
+    <!-- Time left in an episode; the time is h:mm:ss. -->
+    <string name="library_time_left">%1$s left</string>
+    <string name="library_play_next">Play next</string>
+    <string name="library_move_to_end">Move to the end</string>
+    <string name="library_remove_from_up_next">Remove from Up Next</string>
+    <string name="library_add_to_up_next">Add to Up Next</string>
+    <string name="library_transcript_ready">Transcript ready</string>
+    <string name="library_publisher_transcript">Publisher transcript</string>
+    <string name="library_transcribing">Transcribing</string>
+    <string name="library_transcribing_percent">Transcribing %1$d%%</string>
+    <!-- How far the on-device transcript reaches; the time is h:mm:ss. -->
+    <string name="library_transcribed_to">Transcribed to %1$s</string>
+    <string name="library_recent_empty">Open a podcast episode (MP3, M4A, OGG…) to start.\n\nShadowcast transcribes it on your device while you listen. Tap any word to jump there; long-press to look up a word or idiom.</string>
+    <string name="library_played">Played</string>
+    <string name="library_transcript_percent">Transcript %1$d%%</string>
+    <string name="library_not_transcribed">Not transcribed yet</string>
+
+    <string name="library_podcasts_empty">Add a podcast by pasting its RSS feed address.\n\nMost podcast websites link to it as \"RSS\"; Apple Podcasts and Spotify pages don\'t show it.</string>
+    <!-- The number is already formatted for the locale. -->
+    <plurals name="library_episode_count">
+        <item quantity="one">%1$s episode</item>
+        <item quantity="other">%1$s episodes</item>
+    </plurals>
+    <plurals name="library_unplayed_count">
+        <item quantity="one">%d unplayed</item>
+        <item quantity="other">%d unplayed</item>
+    </plurals>
+    <!-- Part of a podcast's summary line in the list. -->
+    <string name="library_last_refresh_failed_short">last refresh failed</string>
+    <string name="library_add_search_label">Search by name, or paste a feed address</string>
+    <!-- Example search in the Add podcast field; the name of a real English-learning podcast. -->
+    <string name="library_add_placeholder">Around the House</string>
+    <string name="library_import_opml">Import OPML file from another app…</string>
+    <string name="library_subscribe">Subscribe</string>
+    <string name="library_search">Search</string>
+    <string name="library_no_results">No podcasts found for “%1$s”. Try other words, or paste the feed address.</string>
+    <string name="library_explicit">Explicit</string>
+    <string name="library_subscribed">Subscribed</string>
+    <!-- Language filter chip that shows every language. -->
+    <string name="library_filter_all">All</string>
+    <string name="library_filter_all_detecting">All (detecting…)</string>
+    <string name="library_has_transcripts">Has transcripts</string>
+    <!-- Filter chip: only podcasts with an episode in the last 3 months. -->
+    <string name="library_filter_active">Active</string>
+    <string name="library_filter_hide_explicit">Hide explicit</string>
+    <!-- %2$s lists the active filters, e.g. "English, News, with transcripts". -->
+    <plurals name="library_filtered_out">
+        <item quantity="one">None of the %1$d podcast matches: %2$s.</item>
+        <item quantity="other">None of the %1$d podcasts match: %2$s.</item>
+    </plurals>
+    <string name="library_filter_desc_active">active in the last 3 months</string>
+    <string name="library_filter_desc_no_explicit">no explicit shows</string>
+    <string name="library_filter_desc_transcripts">with transcripts</string>
+    <!-- Joins the filters in library_filtered_out. -->
+    <string name="library_filter_desc_separator">", "</string>
+    <string name="library_clear_filters">Clear filters</string>
+
+    <string name="library_import_title">Importing subscriptions</string>
+    <string name="library_import_reading">Reading the file…</string>
+    <plurals name="library_import_progress">
+        <item quantity="one">%1$d of %2$d feed</item>
+        <item quantity="other">%1$d of %2$d feeds</item>
+    </plurals>
+    <string name="library_import_failed_title">Couldn\'t import</string>
+    <plurals name="library_imported_title">
+        <item quantity="one">Imported %d podcast</item>
+        <item quantity="other">Imported %d podcasts</item>
+    </plurals>
+    <plurals name="library_import_skipped">
+        <item quantity="one">%d was already subscribed.</item>
+        <item quantity="other">%d were already subscribed.</item>
+    </plurals>
+    <plurals name="library_import_failed_count">
+        <item quantity="one">%d couldn\'t be added:</item>
+        <item quantity="other">%d couldn\'t be added:</item>
+    </plurals>
+    <!-- One feed that couldn't be imported: its title (or address), then why. -->
+    <string name="library_import_failed_line">%1$s: %2$s</string>
+    <string name="library_import_mark_older_text">Start each new podcast from its newest episode? Older episodes are marked played, so only new ones are downloaded automatically.</string>
+    <string name="library_mark_older_played">Mark older as played</string>
+    <string name="library_keep_all_unplayed">Keep all unplayed</string>
+    <string name="library_import_unreadable">Couldn\'t read the file.</string>
+    <string name="library_file_unopenable">Couldn\'t open the file.</string>
+    <plurals name="library_export_done">
+        <item quantity="one">Exported %d podcast.</item>
+        <item quantity="other">Exported %d podcasts.</item>
+    </plurals>
+    <!-- %1$s is the system's reason. -->
+    <string name="library_export_failed">Couldn\'t save the file (%1$s). Try another location.</string>
+
+    <string name="library_back_to_podcasts">‹ Podcasts</string>
+    <string name="library_refresh">Refresh</string>
+    <string name="library_menu_downloads_and_up_next">Downloads and Up Next…</string>
+    <string name="library_menu_language">Language…</string>
+    <!-- %1$s is the language's own name, e.g. "English". -->
+    <string name="library_menu_language_current">Language: %1$s…</string>
+    <string name="library_menu_retranscribe">Re-transcribe downloaded episodes…</string>
+    <string name="library_mark_all_played">Mark all as played</string>
+    <string name="library_unsubscribe">Unsubscribe</string>
+    <string name="library_website">Website</string>
+    <!-- Collapses the show notes again. -->
+    <string name="library_less">Less</string>
+    <!-- Language dialog choice that follows the feed; %1$s is the language's own name. -->
+    <string name="library_language_from_feed">From the feed (%1$s)</string>
+    <string name="library_language_study_default">Study language (feed states none)</string>
+    <string name="library_start_newest_title">Start from the newest episode?</string>
+    <plurals name="library_start_newest_text">
+        <item quantity="one">This podcast has %d episode. Mark all but the newest as played, so only new episodes show as unplayed and get downloaded automatically. You can still play any of them.</item>
+        <item quantity="other">This podcast has %d episodes. Mark all but the newest as played, so only new episodes show as unplayed and get downloaded automatically. You can still play any of them.</item>
+    </plurals>
+    <!-- Fills "The … are transcribed again" in the re-transcribe dialog; %1$s is the podcast title. -->
+    <string name="library_retranscribe_what">downloaded episodes of \"%1$s\"</string>
+    <string name="library_unsubscribe_title">Unsubscribe?</string>
+    <string name="library_unsubscribe_text">\"%1$s\" and the transcripts of its episodes will be removed.</string>
+    <plurals name="library_new_episodes">
+        <item quantity="one">%d new episode</item>
+        <item quantity="other">%d new episodes</item>
+    </plurals>
+    <!-- %1$s is the kind of error, for reports. -->
+    <string name="library_refresh_failed">Couldn\'t refresh (%1$s). Try again later.</string>
+    <!-- %1$s is the kind of error, for reports. -->
+    <string name="library_add_failed">Couldn\'t add this podcast (%1$s). Check the address and try again.</string>
+    <string name="library_search_failed">Search failed. Try again.</string>
+
+    <string name="library_downloads_and_up_next">Downloads and Up Next</string>
+    <string name="library_download_new">Download new episodes</string>
+    <string name="library_keep_newest">Keep the newest unplayed episodes downloaded:</string>
+    <string name="library_join_up_next">New downloads join Up Next:</string>
+    <!-- Where new downloads go in Up Next. -->
+    <string name="library_queue_end">At the end</string>
+    <string name="library_queue_front">At the front</string>
+    <!-- New downloads don't join Up Next. -->
+    <string name="library_queue_off">No</string>
+    <!-- When the feed was last checked; %1$s is a date and time. -->
+    <string name="library_updated">Updated %1$s</string>
+    <plurals name="library_keeps_newest">
+        <item quantity="one">keeps the newest %d downloaded</item>
+        <item quantity="other">keeps the newest %d downloaded</item>
+    </plurals>
+    <string name="library_auto_downloads_off">automatic downloads off</string>
+    <string name="library_last_refresh_failed">Last refresh failed: %1$s</string>
+
+    <string name="library_downloaded">Downloaded</string>
+    <string name="library_no_audio">No audio</string>
+    <string name="library_waiting_to_download">Waiting to download</string>
+    <string name="library_downloading_percent">Downloading %1$d%%</string>
+    <!-- %1$s is a size such as "12 MB". -->
+    <string name="library_downloading_size">Downloading %1$s</string>
+    <string name="library_download_failed">Download failed</string>
+    <string name="library_episode_details">Episode details</string>
+    <string name="library_delete_download">Delete download</string>
+    <string name="library_cancel_download">Cancel download</string>
+    <string name="library_mark_unplayed">Mark as unplayed</string>
+    <string name="library_mark_played">Mark as played</string>
+
+    <string name="library_back_to_episodes">‹ Episodes</string>
+    <string name="library_resume">Resume</string>
+    <string name="library_chapters">Chapters</string>
+    <string name="library_chapters_hint">Download the episode to play from a chapter.</string>
+    <string name="library_chapters_loading">Loading chapters…</string>
+    <string name="library_show_notes">Show notes</string>
+    <string name="library_untitled_chapter">Untitled chapter</string>
+
+    <string name="library_feed_unreachable">Couldn\'t reach %1$s. Check your connection and the address, then try again.</string>
+    <!-- %1$d is the HTTP status code, e.g. 403. -->
+    <string name="library_feed_http_refused">The server answered %1$d. The server refused access; private or paid feeds aren\'t supported yet.</string>
+    <string name="library_feed_http_not_found">The server answered %1$d. The feed doesn\'t exist at this address. Check the URL.</string>
+    <string name="library_feed_http_server">The server answered %1$d. The podcast\'s server has a problem. Try again later.</string>
+    <string name="library_feed_http_other">The server answered %1$d. Check the address and try again.</string>
+    <!-- The limit is FeedFetcher.MAX_FEED_BYTES. -->
+    <string name="library_feed_too_large">This feed is larger than 30 MB, which Shadowcast can\'t handle yet.</string>
+    <string name="library_feed_interrupted">The feed download was interrupted. Try again.</string>
+    <string name="library_feed_not_a_feed">This address doesn\'t point to a podcast feed (RSS or Atom).</string>
+    <string name="library_feed_not_opml">This file isn\'t an OPML subscription list. Export one from your podcast app and try again.</string>
+    <string name="library_feed_not_an_address">That doesn\'t look like a web address. Paste the podcast\'s RSS feed URL.</string>
+    <string name="library_feed_no_feed">The server sent no feed. Try again.</string>
+    <!-- %1$d is the HTTP status code. -->
+    <string name="library_search_status">The podcast directory answered %1$d. Try again later.</string>
+    <string name="library_search_unreachable">Couldn\'t reach the podcast directory. Check your connection and try again.</string>
+    <string name="library_search_unexpected">The podcast directory sent an unexpected answer. Try again later.</string>
+
+    <string name="library_download_cant_connect">Couldn\'t connect to download the episode. It will retry when the connection is back.</string>
+    <string name="library_download_start_over">The download had to start over.</string>
+    <!-- %1$d is the HTTP status code. -->
+    <string name="library_download_server_busy">The podcast\'s server answered %1$d. It will retry later.</string>
+    <string name="library_download_gone">The podcast\'s server answered %1$d; the episode may have been removed.</string>
+    <!-- Both are sizes such as "120 MB". -->
+    <string name="library_download_no_space">Not enough free space: the episode needs %1$s, plus %2$s kept free.</string>
+    <string name="library_download_interrupted">The download was interrupted. It will continue where it stopped.</string>
+    <string name="library_download_stopped_early">The download stopped early. It will continue where it stopped.</string>
+    <string name="library_download_empty">The server sent an empty file.</string>
+    <string name="library_download_cant_save">Couldn\'t save the downloaded file.</string>
+    <!-- %1$s is the kind of error, for reports. -->
+    <string name="library_download_unexpected">Download failed (%1$s). Try again.</string>
+
+    <!-- Notification channel name in the system settings. -->
+    <string name="library_download_channel">Downloads</string>
+    <string name="library_download_channel_description">Episode download progress and failed downloads</string>
+    <string name="library_download_preparing">Preparing downloads</string>
+    <string name="library_download_one">Downloading “%1$s”</string>
+    <plurals name="library_download_many">
+        <item quantity="one">Downloading %d episode</item>
+        <item quantity="other">Downloading %d episodes</item>
+    </plurals>
+    <!-- Downloaded so far of the total, in megabytes with one decimal, e.g. "12.3 of 27.0 MB". -->
+    <string name="library_download_size_of">%1$s of %2$s MB</string>
+    <string name="library_download_percent">%1$d%%</string>
+    <!-- One of several downloads in the notification: its title and percent. -->
+    <string name="library_download_title_percent">%1$s %2$d%%</string>
+    <string name="library_download_cancel_all">Cancel all</string>
+    <string name="library_download_failed_title">Couldn\'t download “%1$s”</string>
+    <string name="library_download_failed_hint">Open the episode in Shadowcast and tap Download to try again.</string>
+    <!-- The reason a download failed, then library_download_failed_hint. -->
+    <string name="library_download_failed_text">%1$s %2$s</string>
+
+    <string name="library_retranscribing">Re-transcribing “%1$s”</string>
+    <string name="library_retranscribing_percent">Re-transcribing “%1$s” %2$d%%</string>
+    <plurals name="library_retranscribe_waiting">
+        <item quantity="one">%d episode to re-transcribe</item>
+        <item quantity="other">%d episodes to re-transcribe</item>
+    </plurals>
+    <!-- Episodes queued after the one being re-transcribed. -->
+    <plurals name="library_retranscribe_more_waiting">
+        <item quantity="one">%d more waiting</item>
+        <item quantity="other">%d more waiting</item>
+    </plurals>
+    <string name="library_retranscribe_while_open">%1$s (while Shadowcast is open)</string>
+</resources>

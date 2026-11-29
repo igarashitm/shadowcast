@@ -45,6 +45,9 @@ class LanguagesTest {
         assertEquals("日本語", Languages.nativeName("ja"))
         assertEquals("English", Languages.nativeName("en"))
         assertEquals("Japanese", Languages.englishName("ja"))
+        assertEquals("Japanese", Languages.displayName("ja", Locale.ENGLISH))
+        assertEquals("日本語", Languages.displayName("ja", Locale.JAPANESE))
+        assertEquals("英語", Languages.displayName("en", Locale.JAPANESE))
     }
 
     @Test
@@ -55,9 +58,8 @@ class LanguagesTest {
         assertFalse(LanguageFeatures.parakeet("ja"))
         assertTrue(LanguageFeatures.geminiValidated("en"))
         assertFalse(LanguageFeatures.geminiValidated("ja"))
-        assertNull(LanguageFeatures.playerNote("en"))
-        assertTrue(LanguageFeatures.playerNote("ja").orEmpty().startsWith("Japanese episode"))
-        assertTrue(LanguageFeatures.geminiNote("ja").contains("Japanese"))
+        assertFalse(LanguageFeatures.limited("en"))
+        assertTrue(LanguageFeatures.limited("ja"))
         assertTrue(LanguageFeatures.nameCorrectionReason("ja").contains("Japanese"))
     }
 
@@ -83,10 +85,7 @@ class LanguagesTest {
         val none = EngineChoice.decide(Engine.AUTOMATIC, {
             false
         }, AsrModels.PARAKEET_LARGE, "sv") as EngineDecision.Unavailable
-        assertEquals(
-            "On-device transcription isn't available for Swedish yet. You can still play the episode; a Swedish engine is planned.",
-            none.message,
-        )
+        assertEquals(EngineDecision.Unavailable("sv"), none)
         assertEquals(EngineDecision.Advanced("sv"), EngineChoice.decide(Engine.AUTOMATIC, { true }, null, "sv"))
         assertTrue(EngineChoice.decide(Engine.ML_KIT_BASIC, { true }, null, "sv") is EngineDecision.Unavailable)
         assertTrue(EngineChoice.decide(Engine.AUTOMATIC, { true }, null, "eo") is EngineDecision.Unavailable)

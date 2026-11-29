@@ -25,8 +25,10 @@ class OpmlParserTest {
 
     @Test
     fun rejectsOtherFiles() {
-        assertThrows(FeedException::class.java) { parser.parse("<rss><channel/></rss>".byteInputStream()) }
-        assertThrows(FeedException::class.java) { parser.parse("not xml at all".byteInputStream()) }
+        for (text in listOf("<rss><channel/></rss>", "not xml at all")) {
+            val error = assertThrows(FeedException::class.java) { parser.parse(text.byteInputStream()) }
+            assertEquals(FeedError.NotOpml, error.reason)
+        }
     }
 
     @Test

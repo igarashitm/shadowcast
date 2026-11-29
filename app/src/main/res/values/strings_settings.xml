@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_back_to_library">‹ Library</string>
+
+    <string name="settings_section_feeds">Feeds</string>
+    <string name="settings_refresh_title">Check for new episodes</string>
+    <plurals name="settings_refresh_every">
+        <item quantity="one">Every hour</item>
+        <item quantity="other">Every %1$d hours</item>
+    </plurals>
+    <string name="settings_refresh_wifi_title">Check on Wi-Fi only</string>
+    <string name="settings_refresh_wifi_summary">Feeds are small; this mostly matters on tight data plans.</string>
+
+    <string name="settings_section_study_language">Study language</string>
+    <string name="settings_study_language_title">Language you\'re studying</string>
+    <!-- "⋮ › Language" is the menu path on a podcast's page. -->
+    <string name="settings_study_language_summary">The default language filter when searching and browsing podcasts, and the spoken language of opened files and of podcasts whose feed doesn\'t say. A podcast\'s own language can be changed on its page (⋮ › Language).</string>
+
+    <string name="settings_section_transcription">Transcription</string>
+    <string name="settings_engine_title">Engine</string>
+    <string name="settings_engine_summary">Automatic uses Gemini Nano\'s recognizer where the device has it, otherwise Parakeet once a model is downloaded, and the built-in Basic recognizer until then. Parakeet only supports English; episodes in other languages use ML Kit in their language. Everything runs on your device. Applies to new transcriptions; use Re-transcribe in the player to redo an episode.</string>
+    <!-- A Parakeet model row; the argument is the model's kind, such as "High accuracy". -->
+    <string name="settings_parakeet_model">Parakeet: %1$s</string>
+    <string name="settings_parakeet_model_recommended">Parakeet: %1$s (recommended)</string>
+    <!-- The argument is the model's size and what it is good at. -->
+    <string name="settings_parakeet_detail">%1$s · downloaded from Hugging Face</string>
+
+    <string name="settings_section_ai">On-device AI</string>
+    <string name="settings_gemini_lookups_title">Use Gemini Nano for lookups if available</string>
+    <string name="settings_gemini_lookups_summary">Off: explain words the way a device without Gemini Nano does.</string>
+    <string name="settings_lookup_language_title">Lookup language</string>
+    <string name="settings_lookup_language_summary">Gemini Nano explains in English; other languages are translated on your device. Each language\'s translation model (about 30 MB) is downloaded from Google the first time.</string>
+
+    <string name="settings_section_dictionaries">Dictionaries</string>
+    <string name="settings_dictionaries_summary">Offline dictionaries answer lookups at once, with or without Gemini Nano. Each is downloaded once; lookups stay on your device.</string>
+    <!-- The argument is a size such as "12 MB". -->
+    <string name="settings_dictionary_size">%1$s download</string>
+    <!-- Which dictionary release is installed (%1$s, or "from a file") and on which date (%2$s). -->
+    <string name="settings_dictionary_installed">installed: %1$s, %2$s</string>
+    <string name="settings_dictionary_from_file">from a file</string>
+    <string name="settings_dictionary_auto_update_title">Update dictionaries automatically</string>
+    <string name="settings_dictionary_auto_update_summary">About once a month, on Wi-Fi: installed packs follow their sources (Wiktionary, JMdict).</string>
+    <string name="settings_dictionary_check_now">Check now</string>
+    <string name="settings_dictionary_load_file">Load dictionary pack from file…</string>
+
+    <string name="settings_section_speakers">Speaker labels</string>
+    <string name="settings_speaker_labels_title">Label speakers in on-device transcripts</string>
+    <string name="settings_speaker_labels_summary">Tells voices apart (Speaker 1, Speaker 2…; tap a name to rename) with a speaker model that runs on your device. Applies to new transcriptions; Re-transcribe redoes an episode.</string>
+    <string name="settings_speaker_default_model">Default model</string>
+    <!-- The argument is the model's name. -->
+    <string name="settings_speaker_default_detail">%1$s · about 27 MB, downloaded from GitHub (sherpa-onnx)</string>
+    <string name="settings_speaker_custom_model">Your own model file</string>
+    <string name="settings_speaker_custom_detail">A sherpa-onnx speaker embedding model (.onnx) you downloaded yourself, e.g. one licensed for personal use only. It is copied into the app and never leaves your device.</string>
+    <string name="settings_speaker_choose_file">Choose file…</string>
+
+    <string name="settings_section_up_next">Up Next</string>
+    <string name="settings_queue_downloads_title">Add new downloads to Up Next</string>
+    <string name="settings_transcribe_ahead_title">Transcribe Up Next ahead</string>
+    <string name="settings_transcribe_ahead_summary">While Shadowcast is open, transcribe the next two downloaded episodes so their transcripts are ready. Uses battery; on-device transcription only runs with the app open.</string>
+    <string name="settings_continue_queue_title">Continue with Up Next</string>
+    <string name="settings_continue_queue_summary">When an episode ends, play the next one. A phrase loop keeps you where you are.</string>
+
+    <string name="settings_section_retranscribe">Re-transcribe</string>
+    <!-- The argument is a transcription engine's name, or settings_engine_unrecorded. -->
+    <string name="settings_retranscribe_made_with">Made with %1$s…</string>
+    <plurals name="settings_retranscribe_count">
+        <item quantity="one">%1$d downloaded episode</item>
+        <item quantity="other">%1$d downloaded episodes</item>
+    </plurals>
+    <string name="settings_engine_unrecorded">an earlier version (engine not recorded)</string>
+    <!-- Completes the re-transcribe dialog's "The … are transcribed again"; the argument is an engine's name. -->
+    <string name="settings_retranscribe_what">downloaded episodes transcribed with %1$s</string>
+
+    <string name="settings_section_downloads">Downloads</string>
+    <string name="settings_download_wifi_title">Download automatically on Wi-Fi only</string>
+    <string name="settings_download_wifi_summary">Downloads you start yourself use any connection.</string>
+    <string name="settings_storage_limit_title">Storage limit for automatic downloads</string>
+    <string name="settings_storage_limit_gb">%1$d GB</string>
+    <string name="settings_storage_no_limit">No limit</string>
+    <string name="settings_delete_played_title">Remove played downloads</string>
+    <string name="settings_delete_played_never">Never</string>
+    <string name="settings_delete_played_day">After a day</string>
+    <string name="settings_delete_played_week">After a week</string>
+    <plurals name="settings_delete_played_days">
+        <item quantity="one">After %1$d day</item>
+        <item quantity="other">After %1$d days</item>
+    </plurals>
+    <string name="settings_delete_played_note">Transcripts are kept when a download is removed.</string>
+
+    <string name="settings_section_subscriptions">Subscriptions</string>
+    <string name="settings_export_opml">Export as OPML…</string>
+    <string name="settings_export_opml_summary">A file other podcast apps can import, for backup or moving.</string>
+
+    <string name="settings_section_about">About</string>
+    <string name="settings_credits">Model credits</string>
+    <string name="settings_credits_summary">Who made the speech and speaker models, and their licences.</string>
+
+    <string name="settings_model_missing">Not on this device</string>
+    <string name="settings_model_downloading">Downloading %1$d%%</string>
+    <string name="settings_model_copying">Copying…</string>
+    <string name="settings_model_ready">Ready</string>
+    <!-- The argument is the underlying error's message, in English. -->
+    <string name="settings_model_speaker_download_failed">Couldn\'t download the speaker model (%1$s). Check your connection and try again.</string>
+    <!-- %1$s is a model or dictionary name, %2$s the underlying error's message, in English. -->
+    <string name="settings_model_download_failed">Couldn\'t download %1$s (%2$s). Check your connection and free space, then try again.</string>
+    <string name="settings_model_not_speaker_model">This file isn\'t a sherpa-onnx speaker embedding model</string>
+    <string name="settings_model_not_saved">Couldn\'t save the model</string>
+    <string name="settings_model_unusable">Couldn\'t use this file</string>
+
+    <string name="settings_credits_title">Model credits</string>
+    <string name="settings_credits_back">‹ Settings</string>
+    <string name="settings_credits_intro">Shadowcast downloads these models when you turn on what needs them, apart from the bundled Japanese dictionary. They run on your device.</string>
+    <!-- The argument is a licence's name and link, kept in English. -->
+    <string name="settings_credits_licence">Licence: %1$s</string>
+    <!-- The argument is where the files come from, kept in English. -->
+    <string name="settings_credits_files">Files: %1$s</string>
+    <string name="settings_credits_use_asr_large">Speech recognition, High accuracy</string>
+    <string name="settings_credits_use_asr_small">Speech recognition, Standard</string>
+    <string name="settings_credits_use_wiktionary">Offline dictionary entries in lookups (downloaded)</string>
+    <string name="settings_credits_use_jmdict">Japanese lookups answered in English (downloaded)</string>
+    <string name="settings_credits_use_kuromoji">Japanese words in transcripts and lookups (bundled)</string>
+    <string name="settings_credits_use_speakers">Speaker labels</string>
+</resources>

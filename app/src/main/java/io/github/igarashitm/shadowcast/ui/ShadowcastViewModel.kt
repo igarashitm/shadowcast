@@ -15,9 +15,11 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
+import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.asr.EngineTranscriber
+import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.asr.ParakeetTranscriber
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
@@ -46,6 +48,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupAudio
 import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupEngine
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
+import io.github.igarashitm.shadowcast.lookup.LookupMessage
 import io.github.igarashitm.shadowcast.lookup.LookupRequest
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
@@ -130,7 +133,7 @@ sealed interface TranscriptStatus {
         val stats: TranscriptionStats = TranscriptionStats(),
     ) : TranscriptStatus
     data object Done : TranscriptStatus
-    data class Failed(val message: String) : TranscriptStatus
+    data class Failed(val message: UiText) : TranscriptStatus
 }
 
 /** True while the player's own transcription is loading or running. */
@@ -144,7 +147,7 @@ sealed interface TranslationStatus {
     data object Downloading : TranslationStatus
     data object Translating : TranslationStatus
     data object Done : TranslationStatus
-    data class Failed(val message: String) : TranslationStatus
+    data class Failed(val message: UiText) : TranslationStatus
 }
 
 /** The transcript's translation into [language], shown under each phrase: [texts] by segment index. */
@@ -167,7 +170,7 @@ data class PlayerState(
     /** Word indices selected for lookup. */
     val selection: IntRange? = null,
     val lookup: LookupStack? = null,
-    val playbackError: String? = null,
+    val playbackError: UiText? = null,
     /** Full player on screen; otherwise the episode shows in the mini player. */
     val expanded: Boolean = true,
     /** Duration reported by the player once the audio is loaded; 0 until then. */
@@ -181,7 +184,7 @@ data class PlayerState(
     val source: TranscriptSource = TranscriptSource.DEVICE,
     val sources: List<TranscriptSource> = listOf(TranscriptSource.DEVICE),
     /** About the publisher transcript while the on-device one is shown: timing it, or why it couldn't be loaded. */
-    val publisherNote: String? = null,
+    val publisherNote: UiText? = null,
     /** The first-use prompt to download a Parakeet model (#40), while it's open. */
     val modelOffer: ModelOffer? = null,
     /** About the transcription engine: too slow, or switched after crashes; null when there's nothing to say. */
@@ -203,18 +206,23 @@ data class PlayerState(
 }
 
 /** The models the first-use prompt offers, with this device's recommendation. */
-data class ModelOffer(val recommended: AsrModel, val reason: String, val models: List<AsrModel> = AsrModels.PARAKEET)
+data class ModelOffer(
+    val recommended: AsrModel,
+    val reason: ModelAdvisor.Reason,
+    val models: List<AsrModel> = AsrModels.PARAKEET,
+)
 
 /** A note on the lookup card about hearing the word (#65). */
 sealed interface LookupNote {
-    data class Text(val text: String) : LookupNote
+    /** No text-to-speech engine is installed at all. */
+    data object NoTtsEngine : LookupNote
 
-    /** No text-to-speech voice for [language]; the card links to Android's voice installer. */
+    /** No text-to-speech voice for [language] (a code); the card links to Android's voice installer. */
     data class InstallVoice(val language: String) : LookupNote
 }
 
 /** A note about the transcription engine, shown above the transcript until dismissed. */
-data class EngineNote(val text: String, val offersSmallerModel: Boolean)
+data class EngineNote(val text: UiText, val offersSmallerModel: Boolean)
 
 /** How a publisher transcript lines up with the downloaded audio, which may have inserted ads (#56). */
 sealed interface SyncState {
@@ -223,7 +231,7 @@ sealed interface SyncState {
     /** Android's speech recognizer, used for the samples, needs RECORD_AUDIO even for files. */
     data object NeedsPermission : SyncState
     data class Synced(val ads: Int) : SyncState
-    data class Failed(val message: String) : SyncState
+    data class Failed(val message: UiText) : SyncState
 }
 
 /**
@@ -337,7 +345,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 if (notice !=
                     null
                 ) {
-                    _state.update { it.copy(engineNote = EngineNote(notice, offersSmallerModel = false)) }
+                    val text = UiText.of(
+                        R.string.player_fell_back,
+                        PlayerText.modelTitle(notice.from),
+                        PlayerText.modelTitle(notice.to),
+                    )
+                    _state.update { it.copy(engineNote = EngineNote(text, offersSmallerModel = false)) }
                 }
             }
         }
@@ -370,8 +383,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             DebugLog.e("Player", "Playback error ${error.errorCodeName}", error)
             _state.update {
                 it.copy(
-                    playbackError = "Can't play this file (${error.errorCodeName}). " +
-                        "It may have been moved or deleted.",
+                    playbackError = UiText.of(R.string.player_playback_error, error.errorCodeName),
                 )
             }
         }
@@ -473,7 +485,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
         val stored = AlignmentCodec.decode(episode.alignment)
         if (stored != null && stored.key == AudioFileKey.of(getApplication(), uri)) {
-            val map = stored.map ?: return SyncedView(raw, SyncState.Failed(SYNC_FAILED), null)
+            val map =
+                stored.map ?: return SyncedView(raw, SyncState.Failed(UiText.of(R.string.player_sync_failed)), null)
             val problem = map.problem(raw.last().endMs, episode.durationMs)
             if (problem == null) return SyncedView(map.apply(raw), SyncState.Synced(map.ads.size), map)
             DebugLog.w("Sync", "Discarding the saved sync of \"${episode.title}\": it has $problem; syncing again")
@@ -532,7 +545,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 episode = it.episode?.copy(alignment = AlignmentCodec.encode(stored)),
                 segments = segments,
                 words = segments.flatMap { s -> s.words },
-                sync = map?.let { m -> SyncState.Synced(m.ads.size) } ?: SyncState.Failed(SYNC_FAILED),
+                sync =
+                    map?.let { m -> SyncState.Synced(m.ads.size) }
+                        ?: SyncState.Failed(UiText.of(R.string.player_sync_failed)),
                 adsBefore = map?.adsBefore(segments).orEmpty(),
             )
         }
@@ -610,8 +625,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             setTranslation(language) {
                 it?.copy(
                     status = TranslationStatus.Failed(
-                        "Couldn't translate into ${language.englishName}: ${e.message ?: e.javaClass.simpleName}. " +
-                            "Check your connection if the model hasn't been downloaded yet, then choose Translate again.",
+                        UiText.of(
+                            R.string.player_translation_failed,
+                            PlayerText.languageName(language),
+                            e.message ?: e.javaClass.simpleName,
+                        ),
                     ),
                 )
             }
@@ -777,12 +795,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val segments = view.segments
         val done = segments.isNotEmpty() && (decision.show == TranscriptSource.PUBLISHER || episode.transcriptComplete)
         val note = when {
-            decision.timingPublisher -> TIMING_PUBLISHER
+            decision.timingPublisher -> UiText.of(R.string.player_timing_publisher)
 
             decision.show == TranscriptSource.DEVICE && facts.choice != TranscriptSource.DEVICE &&
                 facts.publisherLinked && episode.publisherError != null ->
-                "Couldn't load the publisher transcript (${episode.publisherError}); it's tried again the next time " +
-                    "you open the episode."
+                UiText.of(R.string.player_publisher_failed, episode.publisherError.orEmpty())
 
             else -> null
         }
@@ -976,8 +993,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun noteSlow(rtf: Double, engine: String) {
         val large = engine == ParakeetTranscriber.label(AsrModels.PARAKEET_LARGE)
-        val text = "Transcribing takes about %.1f s per 1 s of audio on this device, so it may fall behind playback."
-            .format(rtf) + if (large) " The Standard model is about three times faster." else ""
+        val text = UiText.of(
+            if (large) R.string.player_slow_note_large else R.string.player_slow_note,
+            PlayerText.oneDecimal(rtf),
+        )
         _state.update { it.copy(engineNote = EngineNote(text, offersSmallerModel = large)) }
     }
 
@@ -1240,11 +1259,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             _state.update {
                 it.copy(
-                    status = TranscriptStatus.Failed(
-                        "Android's speech recognizer needs the microphone permission, even for audio files " +
-                            "(Shadowcast never records you). " +
-                            "Allow it in Settings › Apps › Shadowcast › Permissions.",
-                    ),
+                    status = TranscriptStatus.Failed(UiText.of(R.string.player_mic_denied)),
                 )
             }
         }
@@ -1316,7 +1331,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.e("Transcription", "Failed", e)
-                _state.update { it.copy(status = TranscriptStatus.Failed(e.message ?: e.javaClass.simpleName)) }
+                _state.update { it.copy(status = TranscriptStatus.Failed(PlayerText.failure(e))) }
             } finally {
                 liveLabeling = null
                 speakers?.embedder?.close()
@@ -1390,13 +1405,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     lookupNote = when (result) {
                         StandardVoice.Result.SPOKEN -> null
-
-                        StandardVoice.Result.NO_VOICE -> LookupNote.InstallVoice(request.source.englishName)
-
-                        StandardVoice.Result.NO_ENGINE -> LookupNote.Text(
-                            "No text-to-speech engine is installed. Install one (e.g. Speech Services by Google) " +
-                                "from the Play Store to hear a standard pronunciation.",
-                        )
+                        StandardVoice.Result.NO_VOICE -> LookupNote.InstallVoice(request.source.code)
+                        StandardVoice.Result.NO_ENGINE -> LookupNote.NoTtsEngine
                     },
                 )
             }
@@ -1609,7 +1619,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         LookupUpdate.DownloadingModel -> LookupStatus.DownloadingModel
 
                         is LookupUpdate.DownloadingTranslation ->
-                            LookupStatus.DownloadingTranslation(update.language.englishName)
+                            LookupStatus.DownloadingTranslation(update.language)
 
                         is LookupUpdate.Answer -> LookupStatus.Answer(
                             if (update.done) update.lines.withWords(WORD_BREAKER) else update.lines,
@@ -1624,8 +1634,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.e("Lookup", "Failed", e)
-                val message = "Lookup failed: ${e.message ?: e.javaClass.simpleName}. " +
-                    "Go back or close the sheet, then look it up again."
+                val message = LookupMessage.Failed(e.message ?: e.javaClass.simpleName)
                 updateLookup { it.withStatus(request, LookupStatus.Unavailable(message)) }
             }
         }
@@ -1833,9 +1842,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val ABOUT_CHARS = 300
         const val MAX_LOGGED_CORRECTIONS = 50
-        const val TIMING_PUBLISHER =
-            "Timing the publisher transcript with the audio; showing the on-device one meanwhile."
-        const val SYNC_FAILED = "Couldn't sync this transcript with the audio; tap Transcribe on device instead."
 
         /** Words in lookup answers: the transcript's Japanese words for Japanese (#61), ICU's otherwise. */
         val WORD_BREAKER = WordBreaker { text, language ->
