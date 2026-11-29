@@ -72,6 +72,18 @@
     <!-- Joins the filters in library_filtered_out. -->
     <string name="library_filter_desc_separator">", "</string>
     <string name="library_clear_filters">Clear filters</string>
+    <string name="library_filter_unplayed">Unplayed</string>
+    <string name="library_filter_played">Played</string>
+    <string name="library_sort_newest">Newest first</string>
+    <string name="library_sort_oldest">Oldest first</string>
+    <plurals name="library_none_unplayed">
+        <item quantity="one">Its %1$s episode is played.</item>
+        <item quantity="other">All %1$s episodes are played.</item>
+    </plurals>
+    <plurals name="library_none_played">
+        <item quantity="one">Its %1$s episode isn\'t played yet.</item>
+        <item quantity="other">None of the %1$s episodes is played yet.</item>
+    </plurals>
 
     <string name="library_import_title">Importing subscriptions</string>
     <string name="library_import_reading">Reading the file…</string>

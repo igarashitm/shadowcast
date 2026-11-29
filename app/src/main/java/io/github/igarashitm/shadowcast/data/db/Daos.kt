@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import androidx.room.Upsert
+import io.github.igarashitm.shadowcast.data.EpisodeSort
 import io.github.igarashitm.shadowcast.data.QueueMode
 import kotlinx.coroutines.flow.Flow
 
@@ -40,6 +41,9 @@ interface PodcastDao {
 
     @Query("UPDATE podcasts SET queueMode = :mode WHERE id = :id")
     suspend fun setQueueMode(id: Long, mode: QueueMode)
+
+    @Query("UPDATE podcasts SET episodeSort = :sort WHERE id = :id")
+    suspend fun setEpisodeSort(id: Long, sort: EpisodeSort)
 
     @Query("UPDATE podcasts SET languageOverride = :language WHERE id = :id")
     suspend fun setLanguageOverride(id: Long, language: String?)

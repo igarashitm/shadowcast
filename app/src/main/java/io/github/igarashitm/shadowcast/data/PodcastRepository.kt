@@ -92,6 +92,8 @@ class PodcastRepository(
 
     suspend fun setQueueMode(podcastId: Long, mode: QueueMode) = podcasts.setQueueMode(podcastId, mode)
 
+    suspend fun setEpisodeSort(podcastId: Long, sort: EpisodeSort) = podcasts.setEpisodeSort(podcastId, sort)
+
     /** Sets the language of [podcastId]'s episodes (#59), or follows the feed again with null. */
     suspend fun setLanguage(podcastId: Long, language: String?) = podcasts.setLanguageOverride(podcastId, language)
 

@@ -8,6 +8,9 @@ import androidx.lifecycle.viewModelScope
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.EpisodeFilter
+import io.github.igarashitm.shadowcast.data.EpisodeListing
+import io.github.igarashitm.shadowcast.data.EpisodeSort
 import io.github.igarashitm.shadowcast.data.LibraryPage
 import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.Retranscribe
@@ -76,6 +79,9 @@ data class PodcastDetail(
     val retranscribable: List<String> = emptyList(),
     /** The feed links publisher transcripts (`<podcast:transcript>`, timed or not) on some episodes (#21, #57). */
     val hasTranscripts: Boolean = false,
+    val filter: EpisodeFilter = EpisodeFilter.All,
+    /** [episodes] as the page lists them: [filter]ed and in the podcast's saved order ([EpisodeListing]). */
+    val shown: List<Episode> = episodes,
 )
 
 sealed interface ChaptersState {
@@ -131,6 +137,9 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _openEpisode = MutableStateFlow<String?>(null)
 
+    /** The open podcast page's episode filter; every opening starts from All. */
+    private val episodeFilter = MutableStateFlow(EpisodeFilter.All)
+
     /** The episode whose page is showing on top of its podcast, if any. */
     val openEpisode: StateFlow<String?> = _openEpisode.asStateFlow()
 
@@ -150,7 +159,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     sync.applyAutoDownloads()
                 }
-                _openPodcast.value = podcastId
+                openPodcast(podcastId)
                 AddPodcastState.Idle
             } catch (e: CancellationException) {
                 throw e
@@ -231,7 +240,16 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openPodcast(podcastId: Long) {
+        episodeFilter.value = EpisodeFilter.All
         _openPodcast.value = podcastId
+    }
+
+    fun setEpisodeFilter(filter: EpisodeFilter) {
+        episodeFilter.value = filter
+    }
+
+    fun setEpisodeSort(podcastId: Long, sort: EpisodeSort) {
+        viewModelScope.launch { repository.setEpisodeSort(podcastId, sort) }
     }
 
     fun closePodcast() {
@@ -277,6 +295,9 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
             retranscribable = Retranscribe.eligible(episodes.map { it.retranscribeCandidate() }),
             hasTranscripts = episodes.any { it.transcriptUrl != null || it.textTranscriptUrl != null },
         )
+    }.combine(episodeFilter) { detail, filter ->
+        val sort = detail.podcast?.episodeSort ?: EpisodeSort.NewestFirst
+        detail.copy(filter = filter, shown = EpisodeListing.of(detail.episodes, filter, sort))
     }
 
     /** Marks all but the newest episode played, so only new episodes count as unplayed. */

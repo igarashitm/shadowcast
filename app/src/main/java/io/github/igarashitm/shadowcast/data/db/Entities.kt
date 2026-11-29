@@ -6,6 +6,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import io.github.igarashitm.shadowcast.data.EpisodeSort
 import io.github.igarashitm.shadowcast.data.QueueMode
 
 /**
@@ -37,6 +38,8 @@ data class PodcastEntity(
     @ColumnInfo(defaultValue = "NULL") val language: String? = null,
     /** The language the user chose for this podcast's episodes (#59), overriding [language]; null to follow the feed. */
     @ColumnInfo(defaultValue = "NULL") val languageOverride: String? = null,
+    /** The order of the podcast's page. */
+    @ColumnInfo(defaultValue = "NewestFirst") val episodeSort: EpisodeSort = EpisodeSort.NewestFirst,
 )
 
 /**

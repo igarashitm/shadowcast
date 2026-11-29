@@ -55,7 +55,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.EpisodeFilter
 import io.github.igarashitm.shadowcast.data.EpisodeProgress
+import io.github.igarashitm.shadowcast.data.EpisodeSort
 import io.github.igarashitm.shadowcast.data.LibraryPage
 import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.db.DownloadState
@@ -376,6 +378,70 @@ private fun describe(filters: ShowFilters): String = listOfNotNull(
     if (filters.hasTranscripts) stringResource(R.string.library_filter_desc_transcripts) else null,
 ).joinToString(stringResource(R.string.library_filter_desc_separator))
 
+private val EPISODE_FILTER_LABELS = listOf(
+    EpisodeFilter.All to R.string.library_filter_all,
+    EpisodeFilter.Unplayed to R.string.library_filter_unplayed,
+    EpisodeFilter.Played to R.string.library_filter_played,
+)
+
+/** All / Unplayed / Played on a podcast's page. */
+@Composable
+private fun EpisodeFilterChips(filter: EpisodeFilter, onFilter: (EpisodeFilter) -> Unit) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for ((value, label) in EPISODE_FILTER_LABELS) {
+            FilterChip(
+                selected = filter == value,
+                onClick = { onFilter(value) },
+                label = { Text(stringResource(label)) },
+            )
+        }
+    }
+}
+
+/** The page's order, saved per podcast: tap to choose newest or oldest first. */
+@Composable
+private fun SortButton(sort: EpisodeSort, onSort: (EpisodeSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = { it: EpisodeSort ->
+        if (it == EpisodeSort.NewestFirst) R.string.library_sort_newest else R.string.library_sort_oldest
+    }
+    Box {
+        TextButton(onClick = { open = true }) { Text(stringResource(label(sort)) + " ▾") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (option in EpisodeSort.entries) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(label(option))) },
+                    onClick = {
+                        open = false
+                        if (option != sort) onSort(option)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** What to say when the episode filter hides every one of the podcast's [total] episodes. */
+@Composable
+private fun EpisodesFilteredOut(total: Int, filter: EpisodeFilter, onClear: () -> Unit, modifier: Modifier = Modifier) {
+    val count = Formats.number(total.toLong())
+    Column(modifier) {
+        Text(
+            if (filter == EpisodeFilter.Unplayed) {
+                pluralStringResource(R.plurals.library_none_unplayed, total, count)
+            } else {
+                pluralStringResource(R.plurals.library_none_played, total, count)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        TextButton(onClick = onClear) { Text(stringResource(R.string.library_clear_filters)) }
+    }
+}
+
 /** "3 episodes", with the number in the device's format. */
 @Composable
 private fun episodeCount(count: Int): String =
@@ -499,6 +565,8 @@ fun PodcastScreen(
     onDismissMarkOlderPlayed: () -> Unit,
     onDismissMessage: () -> Unit,
     retranscription: Retranscription,
+    onEpisodeFilter: (EpisodeFilter) -> Unit,
+    onEpisodeSort: (EpisodeSort) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var confirmUnsubscribe by remember { mutableStateOf(false) }
@@ -642,15 +710,30 @@ fun PodcastScreen(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(
-                        episodeCount(detail.episodes.size),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            episodeCount(detail.episodes.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        podcast?.let { SortButton(it.episodeSort, onEpisodeSort) }
+                    }
+                    EpisodeFilterChips(detail.filter, onEpisodeFilter)
                 }
                 HorizontalDivider()
             }
-            items(detail.episodes, key = { it.id }) { episode ->
+            if (detail.shown.isEmpty() && detail.filter != EpisodeFilter.All && detail.episodes.isNotEmpty()) {
+                item(key = "filteredOut") {
+                    EpisodesFilteredOut(
+                        detail.episodes.size,
+                        detail.filter,
+                        onClear = { onEpisodeFilter(EpisodeFilter.All) },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+            items(detail.shown, key = { it.id }) { episode ->
                 EpisodeRow(
                     episode,
                     podcastArtwork = podcast?.artworkUrl,

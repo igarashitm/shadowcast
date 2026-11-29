@@ -147,6 +147,8 @@ fun ShadowcastApp(
                         onStart = podcastsVm::retranscribe,
                         onCancel = podcastsVm::cancelRetranscription,
                     ),
+                    onEpisodeFilter = podcastsVm::setEpisodeFilter,
+                    onEpisodeSort = { sort -> podcastsVm.setEpisodeSort(podcastId, sort) },
                 )
             }
         }
