@@ -36,6 +36,16 @@ object DictionaryPacks {
      * pack's size and SHA-256).
      */
     const val RELEASE = "v2026.11.28"
+
+    /** Where the updater asks for dictpack's newest release. */
+    const val LATEST_RELEASE_API = "https://api.github.com/repos/igarashitm/dictpack/releases/latest"
+
+    /**
+     * dictpack's manifest signing key (ECDSA P-256, X.509 SubjectPublicKeyInfo, DER, Base64).
+     * Empty until the owner creates the key; while empty no update is trusted, and packs come
+     * from the pinned [RELEASE] only.
+     */
+    const val SIGNING_KEY = ""
     private const val BASE = "https://github.com/igarashitm/dictpack/releases/download/$RELEASE"
 
     val ALL = listOf(

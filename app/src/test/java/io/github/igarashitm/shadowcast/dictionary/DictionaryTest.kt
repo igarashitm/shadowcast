@@ -33,7 +33,7 @@ class DictionaryTest {
     fun packsDescribeThemselves() {
         val meta = english.meta()
         assertEquals("en-en", meta["id"])
-        assertEquals("1", meta["schema"])
+        assertEquals("2", meta["schema"])
         assertTrue(meta.getValue("attribution").contains("CC BY-SA 4.0"))
         assertTrue(
             jmdict.meta().getValue("attribution").startsWith("This package uses the JMdict/EDICT dictionary files."),
@@ -156,5 +156,54 @@ class DictionaryTest {
             assertTrue(pack.id, Regex("[0-9a-f]{64}").matches(pack.sha256.orEmpty()))
             assertTrue(pack.id, pack.bytes > 1_000_000)
         }
+    }
+
+    @Test
+    fun schemaTwoBringsPronunciationsAndCommonWords() {
+        val get = requireNotNull(DictionaryLookup.find(english, "got", "en")).entries.first()
+        assertEquals("/ɡɛt/", get.pronunciations.first().ipa)
+        assertTrue(get.pronunciations.first().tags.contains("General-American"))
+        val kodo = requireNotNull(DictionaryLookup.find(jmdict, "行動", "ja")).entries.single()
+        assertTrue(kodo.common)
+        val accent = requireNotNull(DictionaryLookup.find(japanese, "行動", "ja")).entries.first().pronunciations.single()
+        assertEquals("Heiban", accent.accent)
+        assertEquals(
+            "/ɡɛt/ (Canada, US, UK) · /ɡɪt/",
+            io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.pronunciation(get.pronunciations.take(2)),
+        )
+        assertEquals(
+            "pitch accent: heiban (Kyoto, Osaka)",
+            io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.pronunciation(listOf(accent)),
+        )
+        assertNull(io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.pronunciation(emptyList()))
+        assertTrue(DictionaryPack.pronunciations(null).isEmpty())
+        assertTrue(DictionaryPack.pronunciations("oops").isEmpty())
+    }
+
+    @Test
+    fun schemaOnePacksStillRead() {
+        val connection = DriverManager.getConnection("jdbc:sqlite::memory:")
+        connection.createStatement().use {
+            it.executeUpdate(
+                "CREATE TABLE entries(id INTEGER PRIMARY KEY, key TEXT, headword TEXT, reading TEXT, pos TEXT, senses TEXT)",
+            )
+            it.executeUpdate(
+                """INSERT INTO entries(key, headword, pos, senses) VALUES ('run', 'run', 'verb', '[{"g":"To move fast."}]')""",
+            )
+            it.executeUpdate("CREATE TABLE forms(form TEXT, lemma TEXT)")
+        }
+        val old = SqlDictionaryPack { sql, args ->
+            connection.prepareStatement(sql).use { statement ->
+                args.forEachIndexed { i, a -> statement.setString(i + 1, a) }
+                statement.executeQuery().use { rs ->
+                    val columns = (1..rs.metaData.columnCount).map { rs.metaData.getColumnLabel(it) }
+                    buildList { while (rs.next()) add(columns.associateWith { rs.getString(it) }) }
+                }
+            }
+        }
+        val entry = old.entries("run").single()
+        assertEquals("To move fast.", entry.senses.single().gloss)
+        assertTrue(entry.pronunciations.isEmpty())
+        assertTrue(!entry.common)
     }
 }

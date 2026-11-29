@@ -1,0 +1,9 @@
+{
+  "release": "v2026.12.03",
+  "created": "2026-12-03T04:40:00Z",
+  "packs": [
+    {"name": "en-en", "file": "en-en.sqlite.gz", "schema": 2, "bytes": 56500000, "sha256": "1111111111111111111111111111111111111111111111111111111111111111", "sqlite_bytes": 140000000, "entries": 621600, "forms": 689100, "source": {"url": "https://kaikki.org/dictionary/English/kaikki.org-dictionary-English.jsonl.gz", "date": "Sun, 30 Nov 2026 23:09:26 GMT"}},
+    {"name": "ja-ja", "file": "ja-ja.sqlite.gz", "schema": 2, "bytes": 14100000, "sha256": "b0ab69e9ff54b48a035a82dabe1bbb3aed351c444d18da3d232203a375580c8d", "sqlite_bytes": 38500000, "entries": 116525, "forms": 361256, "source": {"date": "Mon, 02 Nov 2026 17:37:26 GMT"}},
+    {"name": "ja-en", "file": "ja-en.sqlite.gz", "schema": 3, "bytes": 19700000, "sha256": "3333333333333333333333333333333333333333333333333333333333333333", "sqlite_bytes": 51900000, "entries": 219300, "forms": 280700, "source": {"date": "Wed, 02 Dec 2026 03:30:28 GMT"}}
+  ]
+}

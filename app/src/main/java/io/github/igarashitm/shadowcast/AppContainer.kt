@@ -17,6 +17,7 @@ import io.github.igarashitm.shadowcast.data.RefreshWorker
 import io.github.igarashitm.shadowcast.data.RetranscribeStore
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
+import io.github.igarashitm.shadowcast.dictionary.DictionaryUpdateWorker
 import io.github.igarashitm.shadowcast.download.ActiveDownloads
 import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
@@ -34,10 +35,13 @@ import io.github.igarashitm.shadowcast.speaker.SherpaSpeakerEmbedder
 import io.github.igarashitm.shadowcast.speaker.SpeakerModelStore
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscripts
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /**
  * App-wide singletons shared by the view models: one database, one HTTP client. Plain manual
@@ -74,7 +78,27 @@ class AppContainer(app: Application) {
     val translator: Translator by lazy { MlKitTranslator() }
     val asrModels: AsrModelStore by lazy { AsrModelStore(File(app.filesDir, "models/asr"), downloader) }
     val parakeet: ParakeetSetup by lazy { ParakeetSetup(app, asrModels, settings, appScope) }
-    val dictionaries: DictionaryStore by lazy { DictionaryStore(File(app.filesDir, "dictionaries"), downloader) }
+    val dictionaries: DictionaryStore by lazy {
+        DictionaryStore(File(app.filesDir, "dictionaries"), downloader) { url -> smallDownload(url) }
+    }
+
+    /** A small file (release information, a manifest) over HTTPS, for [dictionaries]' update check. */
+    private suspend fun smallDownload(url: String): ByteArray = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).header("Accept", "application/vnd.github+json, */*").build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("$url answered ${response.code}")
+            val body = response.body
+            if (body.contentLength() > SMALL_DOWNLOAD_BYTES) throw IOException("$url is unexpectedly large")
+            body.source().apply { request(SMALL_DOWNLOAD_BYTES + 1) }.let { source ->
+                if (source.buffer.size > SMALL_DOWNLOAD_BYTES) throw IOException("$url is unexpectedly large")
+                source.readByteArray()
+            }
+        }
+    }
+    private companion object {
+        const val SMALL_DOWNLOAD_BYTES = 1_000_000L
+    }
+
     val sync: LibrarySync by lazy { LibrarySync(database, podcasts, downloads, settings) }
 }
 
@@ -95,6 +119,7 @@ class ShadowcastApplication :
         RefreshWorker.schedule(this, settings)
         RefreshWorker.refreshIfStale(this, settings)
         container.parakeet
+        DictionaryUpdateWorker.schedule(this, settings.dictionaryAutoUpdate)
     }
 
     /** Leaving the app's screens frees the Parakeet model's memory when nothing is transcribing. */

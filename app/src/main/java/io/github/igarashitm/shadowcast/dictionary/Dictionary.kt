@@ -6,12 +6,21 @@ import org.json.JSONArray
 /** One sense of a dictionary entry: its definition, a few short examples and tags such as "idiomatic". */
 data class Sense(val gloss: String, val examples: List<String> = emptyList(), val tags: List<String> = emptyList())
 
-/** A dictionary entry as a pack stores it (#50). */
+/**
+ * How a word is pronounced (pack schema 2): English IPA ("/ɡɛt/") or a Japanese pitch-accent type
+ * ("Heiban"), with tags such as "UK", "General-American" or the regions an accent was recorded for.
+ */
+data class Pronunciation(val ipa: String? = null, val accent: String? = null, val tags: List<String> = emptyList())
+
+/** A dictionary entry as a pack stores it (#50); [pronunciations] and [common] need pack schema 2. */
 data class DictionaryEntry(
     val headword: String,
     val reading: String?,
     val partOfSpeech: String?,
     val senses: List<Sense>,
+    val pronunciations: List<Pronunciation> = emptyList(),
+    /** JMdict marks the word as common (news1, ichi1, spec1 or gai1). */
+    val common: Boolean = false,
 )
 
 /**
@@ -37,6 +46,16 @@ interface DictionaryPack {
         fun key(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase()
             .replace('’', '\'').replace('‘', '\'').replace('‐', '-').replace('–', '-')
             .trim().replace(Regex("\\s+"), " ")
+
+        /** Pronunciations as the pack stores them: a JSON array of {"ipa"|"accent": ..., "t": [tags]}. */
+        fun pronunciations(json: String?): List<Pronunciation> = runCatching {
+            val array = JSONArray(json ?: return emptyList())
+            (0 until array.length()).map { i ->
+                val o = array.getJSONObject(i)
+                val tags = o.optJSONArray("t")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+                Pronunciation(o.optString("ipa").ifEmpty { null }, o.optString("accent").ifEmpty { null }, tags)
+            }.filter { it.ipa != null || it.accent != null }
+        }.getOrDefault(emptyList())
 
         /** Senses as the pack stores them: a JSON array of {"g": gloss, "x": [examples], "t": [tags]}. */
         fun senses(json: String): List<Sense> = runCatching {
@@ -65,12 +84,14 @@ class SqlDictionaryPack(private val rows: SqlRows) : DictionaryPack {
     }
 
     override fun entries(key: String): List<DictionaryEntry> =
-        rows.query("SELECT headword, reading, pos, senses FROM entries WHERE key = ? ORDER BY id", listOf(key)).map {
+        rows.query("SELECT * FROM entries WHERE key = ? ORDER BY id", listOf(key)).map {
             DictionaryEntry(
                 it["headword"].orEmpty(),
                 it["reading"]?.ifEmpty { null },
                 it["pos"]?.ifEmpty { null },
                 DictionaryPack.senses(it["senses"].orEmpty()),
+                DictionaryPack.pronunciations(it["pron"]),
+                it["common"] == "1",
             )
         }.filter { it.senses.isNotEmpty() }
 

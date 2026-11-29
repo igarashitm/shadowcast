@@ -11,6 +11,8 @@ import io.github.igarashitm.shadowcast.data.RefreshWorker
 import io.github.igarashitm.shadowcast.data.Retranscribe
 import io.github.igarashitm.shadowcast.data.retranscribeCandidate
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
+import io.github.igarashitm.shadowcast.dictionary.DictionaryUpdateWorker
 import io.github.igarashitm.shadowcast.settings.Settings
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import io.github.igarashitm.shadowcast.speaker.ModelState
@@ -75,6 +77,11 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun deleteDictionary(id: String) = dictionaries.delete(id)
 
+    /** Which release each installed pack came from, and when. */
+    val dictionaryReleases: StateFlow<Map<String, DictionaryStore.InstalledPack>> = dictionaries.installedInfo
+
+    fun checkDictionaryUpdates() = DictionaryUpdateWorker.checkNow(app)
+
     /** Installs a dictionary pack from a file the user picked, for testing before packs are published. */
     fun loadDictionary(uri: Uri) {
         viewModelScope.launch {
@@ -113,6 +120,9 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         val before = store.current
         store.update(change)
         val after = store.current
+        if (before.dictionaryAutoUpdate != after.dictionaryAutoUpdate) {
+            DictionaryUpdateWorker.schedule(app, after.dictionaryAutoUpdate)
+        }
         if (before.refreshHours != after.refreshHours || before.refreshUnmeteredOnly != after.refreshUnmeteredOnly) {
             RefreshWorker.schedule(app, after)
         }

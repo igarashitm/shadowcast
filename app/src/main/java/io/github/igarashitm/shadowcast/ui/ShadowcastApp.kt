@@ -135,6 +135,7 @@ fun ShadowcastApp(
                     val transcriptEngines by settingsVm.transcriptEngines.collectAsStateWithLifecycle()
                     val asrModelStates by settingsVm.asrModels.collectAsStateWithLifecycle()
                     val dictionaryStates by settingsVm.dictionaryStates.collectAsStateWithLifecycle()
+                    val dictionaryReleases by settingsVm.dictionaryReleases.collectAsStateWithLifecycle()
                     SettingsScreen(
                         settings = settings,
                         onChange = settingsVm::update,
@@ -156,6 +157,8 @@ fun ShadowcastApp(
                         ),
                         dictionaries = DictionariesState(
                             states = dictionaryStates,
+                            releases = dictionaryReleases,
+                            onCheckNow = settingsVm::checkDictionaryUpdates,
                             onDownload = settingsVm::downloadDictionary,
                             onDelete = settingsVm::deleteDictionary,
                             onLoad = settingsVm::loadDictionary,

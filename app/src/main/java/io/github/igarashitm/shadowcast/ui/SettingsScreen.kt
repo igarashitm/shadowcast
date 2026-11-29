@@ -38,12 +38,15 @@ import io.github.igarashitm.shadowcast.asr.Engine
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
+import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
 import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.settings.Settings
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import io.github.igarashitm.shadowcast.speaker.ModelState
 import io.github.igarashitm.shadowcast.speaker.SpeakerModels
+import java.text.DateFormat
+import java.util.Date
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -189,13 +192,12 @@ fun SettingsScreen(
                 val state = dictionaries.states[pack.id] ?: ModelState.Missing
                 ModelRow(
                     title = pack.name,
-                    detail = if (pack.url !=
-                        null
-                    ) {
-                        "${pack.bytes / 1_000_000} MB download"
-                    } else {
-                        "Not published yet; load a pack file"
-                    },
+                    detail = dictionaryDetail(
+                        pack.bytes,
+                        dictionaries.releases[pack.id]?.takeIf {
+                            state is ModelState.Ready
+                        },
+                    ),
                     selected = state is ModelState.Ready,
                     state = state,
                     onSelect = {},
@@ -206,10 +208,18 @@ fun SettingsScreen(
                     },
                 )
             }
-            TextButton(
-                onClick = { dictionaryPicker.launch(arrayOf("*/*")) },
-                modifier = Modifier.padding(horizontal = 8.dp),
-            ) { Text("Load dictionary pack from file…") }
+            SwitchRow(
+                title = "Update dictionaries automatically",
+                subtitle = "About once a month, on Wi-Fi: installed packs follow their sources (Wiktionary, JMdict).",
+                checked = settings.dictionaryAutoUpdate,
+                onChange = { on -> onChange { it.copy(dictionaryAutoUpdate = on) } },
+            )
+            Row(Modifier.padding(horizontal = 8.dp)) {
+                TextButton(onClick = dictionaries.onCheckNow) { Text("Check now") }
+                TextButton(onClick = {
+                    dictionaryPicker.launch(arrayOf("*/*"))
+                }) { Text("Load dictionary pack from file…") }
+            }
             HorizontalDivider()
             SectionTitle("Speaker labels")
             SwitchRow(
@@ -380,9 +390,20 @@ class EngineRetranscription(
 
 private fun engineName(engine: String?): String = engine ?: "an earlier version (engine not recorded)"
 
+/** A dictionary pack's size, and which release is installed and since when. */
+private fun dictionaryDetail(bytes: Long, installed: DictionaryStore.InstalledPack?): String =
+    "${bytes / 1_000_000} MB download" + (
+        installed?.let { r ->
+            " · installed: ${r.release ?: "from a file"}, " +
+                DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.installedAt))
+        } ?: ""
+        )
+
 /** Dictionary pack states and actions, from `SettingsViewModel` (#50). */
 class DictionariesState(
     val states: Map<String, ModelState>,
+    val releases: Map<String, DictionaryStore.InstalledPack>,
+    val onCheckNow: () -> Unit,
     val onDownload: (String) -> Unit,
     val onDelete: (String) -> Unit,
     val onLoad: (Uri) -> Unit,
