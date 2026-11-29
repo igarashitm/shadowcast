@@ -49,6 +49,7 @@ import io.github.igarashitm.shadowcast.lookup.TextApps
 import io.github.igarashitm.shadowcast.lookup.withWords
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
+import io.github.igarashitm.shadowcast.speaker.ClusterSettings
 import io.github.igarashitm.shadowcast.speaker.EpisodeSpeakers
 import io.github.igarashitm.shadowcast.speaker.PodcastVoices
 import io.github.igarashitm.shadowcast.speaker.SherpaSpeakerEmbedder
@@ -980,7 +981,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val model = speakerModels.file(settings.current.speakerModel)
         val publisher = publisherSpeakers(episode)
         val updated = try {
-            speakerPass.finish(episode, model, publisher)
+            speakerPass.finish(
+                episode,
+                model,
+                publisher,
+                ClusterSettings(centered = settings.current.debugCenterSpeakers),
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1620,13 +1626,14 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             when {
                 model == null -> DebugLog.w("Speakers", "Speaker report: download the speaker model in Settings first")
 
-                publisher.isEmpty() -> DebugLog.w(
-                    "Speakers",
-                    "Speaker report: \"${episode.title}\" has no publisher transcript with speakers in audio time " +
-                        "(a Changelog episode works once its transcript is timed)",
-                )
-
                 else -> {
+                    if (publisher.isEmpty()) {
+                        DebugLog.i(
+                            "Speakers",
+                            "Speaker report: no publisher speakers in audio time yet, so it shows similarities and " +
+                                "cluster counts only (a Changelog episode is scored once its transcript is timed)",
+                        )
+                    }
                     DebugLog.i("Speakers", "Speaker report: embedding the first 20 minutes of \"${episode.title}\"…")
                     try {
                         DebugLog.i("Speakers", SpeakerReportRunner(getApplication()).run(episode, model, publisher))

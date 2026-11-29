@@ -51,6 +51,8 @@ fun DebugScreen(
     onLookupAnswerDirectly: (Boolean) -> Unit,
     slowParakeet: Boolean,
     onSlowParakeet: (Boolean) -> Unit,
+    centerSpeakers: Boolean,
+    onCenterSpeakers: (Boolean) -> Unit,
     benchmark: BenchmarkState?,
     benchmarkActions: BenchmarkActions,
     onOpenBenchmark: () -> Unit,
@@ -88,6 +90,10 @@ fun DebugScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Parakeet: count recognition as 10× slower (tries the speed note)", Modifier.weight(1f))
                 Switch(checked = slowParakeet, onCheckedChange = onSlowParakeet)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Speakers: center embeddings on the episode's mean in the final pass", Modifier.weight(1f))
+                Switch(checked = centerSpeakers, onCheckedChange = onCenterSpeakers)
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

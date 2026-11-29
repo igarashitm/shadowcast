@@ -5,8 +5,10 @@ import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.audio.PhraseSegmenter
 import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.speaker.EmbeddingWindow
 import io.github.igarashitm.shadowcast.speaker.PhraseVoice
 import io.github.igarashitm.shadowcast.speaker.SherpaSpeakerEmbedder
+import io.github.igarashitm.shadowcast.speaker.SpeakerClustering
 import io.github.igarashitm.shadowcast.speaker.SpeakerReport
 import io.github.igarashitm.shadowcast.speaker.SpeakerScore
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
@@ -33,14 +35,30 @@ class SpeakerReportRunner(private val context: Context) {
         val phrases = mutableListOf<PhraseVoice>()
         var embeddingMs = 0L
         var audioMs = 0L
+        var fullMs = 0L
+        var fullPhrases = 0
+        val agreement = mutableListOf<Float>()
         SherpaSpeakerEmbedder(model).use { embedder ->
             val segmenter = PhraseSegmenter()
             var position = 0L
             suspend fun embed(phrase: Phrase) {
                 val started = System.currentTimeMillis()
-                val embedding = embedder.embed(phrase.samples)
+                val embedding = embedder.embed(EmbeddingWindow.middle(phrase.samples))
                 embeddingMs += System.currentTimeMillis() - started
                 audioMs += phrase.endMs - phrase.startMs
+                if (fullPhrases < FULL_PHRASES && phrase.endMs - phrase.startMs > EmbeddingWindow.MAX_MS) {
+                    val fullStarted = System.currentTimeMillis()
+                    val full = embedder.embed(phrase.samples)
+                    fullMs += System.currentTimeMillis() - fullStarted
+                    fullPhrases++
+                    if (full != null && embedding != null) {
+                        agreement +=
+                            SpeakerClustering.dot(
+                                SpeakerClustering.normalized(full),
+                                SpeakerClustering.normalized(embedding),
+                            )
+                    }
+                }
                 phrases += PhraseVoice(phrases.size, phrase.startMs, phrase.endMs, embedding)
             }
             AudioDecoder.decode(context, uri).takeWhile { position < limitMs }.collect { pcm ->
@@ -53,11 +71,21 @@ class SpeakerReportRunner(private val context: Context) {
             episode.title,
             phrases,
             SpeakerScore.truthFor(phrases, publisher),
-            SpeakerReport.Load(phrases.size, embeddingMs, audioMs),
+            SpeakerReport.Load(
+                phrases.size,
+                embeddingMs,
+                audioMs,
+                fullPhrases = fullPhrases,
+                fullMs = fullMs,
+                windowAgreement = agreement.takeIf { it.isNotEmpty() }?.average(),
+            ),
         )
     }
 
     private companion object {
         const val SAMPLES_PER_MS = 16
+
+        /** Long phrases also embedded whole, to compare cost and agreement with the window. */
+        const val FULL_PHRASES = 30
     }
 }

@@ -3,6 +3,7 @@ package io.github.igarashitm.shadowcast.transcript
 import io.github.igarashitm.shadowcast.audio.Phrase
 import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.speaker.EmbeddingPacer
+import io.github.igarashitm.shadowcast.speaker.EmbeddingWindow
 import io.github.igarashitm.shadowcast.speaker.PhraseVoice
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
@@ -47,7 +48,7 @@ class SegmentFinisher(
             null
         } else {
             try {
-                labeling.embedder.embed(phrase.samples)
+                labeling.embedder.embed(EmbeddingWindow.middle(phrase.samples))
             } catch (e: Exception) {
                 log.w("Speaker embedding failed for phrase at ${phrase.startMs} ms", e)
                 null

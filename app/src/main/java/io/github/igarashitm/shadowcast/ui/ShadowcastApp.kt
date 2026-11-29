@@ -104,6 +104,8 @@ fun ShadowcastApp(
                         onLookupAnswerDirectly = { on -> settingsVm.update { it.copy(lookupAnswerDirectly = on) } },
                         slowParakeet = settings.debugSlowParakeet,
                         onSlowParakeet = { on -> settingsVm.update { it.copy(debugSlowParakeet = on) } },
+                        centerSpeakers = settings.debugCenterSpeakers,
+                        onCenterSpeakers = { on -> settingsVm.update { it.copy(debugCenterSpeakers = on) } },
                         benchmark = benchmarkState.takeIf { benchmarkVm.available },
                         benchmarkActions = BenchmarkActions(
                             onModel = benchmarkVm::selectModel,

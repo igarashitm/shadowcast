@@ -27,34 +27,38 @@ class SpeakerPass(private val context: Context, private val store: EpisodeStore)
      * that waited first (with [model]), and names speakers from [publisher] (in audio time) and the
      * podcast's voices. Returns the transcript when it changed, else null.
      */
-    suspend fun finish(episode: Episode, model: File?, publisher: List<TranscriptSegment>): List<TranscriptSegment>? =
-        lock.withLock {
-            val id = episode.id
-            var voices = store.loadVoices(id)
-            if (voices.isEmpty()) return@withLock null
-            voices = embedDeferred(episode, voices, model)
-            val segments = store.loadTranscript(id)
-            val podcastVoices = episode.podcastId?.let { store.loadPodcastVoices(it) } ?: PodcastVoices()
-            val started = System.currentTimeMillis()
-            val result = withContext(Dispatchers.Default) {
-                SpeakerFinal.compute(voices, segments, store.loadSpeakerNames(id), publisher, podcastVoices)
-            }
-            DebugLog.i(
-                TAG,
-                "Final speaker pass for \"${episode.title}\": ${result.clusters} speakers " +
-                    "from ${voices.size} phrases, " +
-                    "${result.relabelled.size} relabelled, names ${result.speakers.names}, " +
-                    "in ${System.currentTimeMillis() - started} ms",
-            )
-            store.saveSpeakerNames(id, result.speakers)
-            episode.podcastId?.let { podcast ->
-                store.savePodcastVoices(podcast, podcastVoices.learn(id, result.learned))
-            }
-            if (result.relabelled.isEmpty()) return@withLock null
-            val updated = segments.map { s -> result.relabelled[s.index]?.let { s.copy(speaker = it) } ?: s }
-            store.replaceTranscript(id, updated)
-            updated
+    suspend fun finish(
+        episode: Episode,
+        model: File?,
+        publisher: List<TranscriptSegment>,
+        settings: ClusterSettings = ClusterSettings(),
+    ): List<TranscriptSegment>? = lock.withLock {
+        val id = episode.id
+        var voices = store.loadVoices(id)
+        if (voices.isEmpty()) return@withLock null
+        voices = embedDeferred(episode, voices, model)
+        val segments = store.loadTranscript(id)
+        val podcastVoices = episode.podcastId?.let { store.loadPodcastVoices(it) } ?: PodcastVoices()
+        val started = System.currentTimeMillis()
+        val result = withContext(Dispatchers.Default) {
+            SpeakerFinal.compute(voices, segments, store.loadSpeakerNames(id), publisher, podcastVoices, settings)
         }
+        DebugLog.i(
+            TAG,
+            "Final speaker pass for \"${episode.title}\": ${result.clusters} speakers " +
+                "from ${voices.size} phrases, " +
+                "${result.relabelled.size} relabelled, names ${result.speakers.names}, " +
+                "in ${System.currentTimeMillis() - started} ms",
+        )
+        store.saveSpeakerNames(id, result.speakers)
+        episode.podcastId?.let { podcast ->
+            store.savePodcastVoices(podcast, podcastVoices.learn(id, result.learned))
+        }
+        if (result.relabelled.isEmpty()) return@withLock null
+        val updated = segments.map { s -> result.relabelled[s.index]?.let { s.copy(speaker = it) } ?: s }
+        store.replaceTranscript(id, updated)
+        updated
+    }
 
     /** Renames [from] to [to] in [episode] for good, and teaches the podcast that voice. */
     suspend fun rename(episode: Episode, from: String, to: String, segments: List<TranscriptSegment>) = lock.withLock {
@@ -99,15 +103,13 @@ class SpeakerPass(private val context: Context, private val store: EpisodeStore)
         try {
             withContext(Dispatchers.Default) {
                 SherpaSpeakerEmbedder(model).use { embedder ->
-                    val collector = WindowCollector(pending.first().startMs, pending.map { it.startMs to it.endMs })
-                    AudioDecoder.decode(context, uri, pending.first().startMs).takeWhile {
-                        !collector.done
-                    }.collect { chunk ->
+                    val windows = pending.associateBy { EmbeddingWindow.middle(it.startMs, it.endMs) }
+                    val from = windows.keys.minOf { it.first }
+                    val collector = WindowCollector(from, windows.keys.toList())
+                    AudioDecoder.decode(context, uri, from).takeWhile { !collector.done }.collect { chunk ->
                         for ((window, samples) in collector.feed(chunk)) {
-                            embedder.embed(samples)?.let {
-                                embedded[window] =
-                                    it
-                            }
+                            val phrase = windows.getValue(window)
+                            embedder.embed(samples)?.let { embedded[phrase.startMs to phrase.endMs] = it }
                         }
                     }
                 }

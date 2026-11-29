@@ -211,4 +211,45 @@ class SpeakerFinalTest {
         val none = SpeakerReport.format("X", phrases, List(phrases.size) { null }, SpeakerReport.Load(0, 0, 0))
         assertTrue(none, none.endsWith("this episode can't be scored."))
     }
+
+    @Test
+    fun embeddingsUseTheMiddleOfLongPhrases() {
+        val samples = ShortArray(16 * 10_000) { (it / 16).toShort() }
+        val middle = EmbeddingWindow.middle(samples)
+        assertEquals(16 * 3_000, middle.size)
+        assertEquals(3_500.toShort(), middle.first())
+        val short = ShortArray(100)
+        assertTrue(EmbeddingWindow.middle(short) === short)
+        assertEquals(13_500L to 16_500L, EmbeddingWindow.middle(10_000, 20_000))
+        assertEquals(0L to 2_000L, EmbeddingWindow.middle(0, 2_000))
+    }
+
+    @Test
+    fun theReportSummarizesSimilaritiesByPublisherSpeaker() {
+        val truth = phrases.map { if ((it.segmentIndex / 3) % 2 == 0) "Jerod" else "Adam" }
+        val (same, different, all) = SpeakerReport.similarities(phrases, truth, centered = false)
+        assertTrue("$same vs $different", same.mean > different.mean + 0.2f)
+        assertEquals(24 * 23 / 2, all.pairs)
+        assertEquals(same.pairs + different.pairs, all.pairs)
+        val centered = SpeakerReport.similarities(phrases, truth, centered = true)
+        assertTrue("centering pushes different voices apart", centered.second.mean < different.mean)
+        assertEquals("none", SpeakerReport.Spread(0, 0f, 0f, 0f).toString())
+
+        val unscored = SpeakerReport.format(
+            "X",
+            phrases,
+            List(phrases.size) {
+                null
+            },
+            SpeakerReport.Load(24, 100, 96_000, 2, 300, 0.97),
+        )
+        assertTrue(
+            unscored,
+            unscored.contains(
+                "Whole phrases (first 2 long ones): 150 ms per phrase; window vs whole embedding cosine 0.97",
+            ),
+        )
+        assertTrue(unscored, unscored.contains("Clusters by threshold (raw): 0.30→"))
+        assertTrue(unscored, unscored.contains("Similarities centered: same speaker none"))
+    }
 }

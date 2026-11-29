@@ -41,6 +41,8 @@ data class Settings(
     val askedParakeetModel: Boolean = false,
     /** Debug: count Parakeet as ten times slower, to try the speed note on a fast device. */
     val debugSlowParakeet: Boolean = false,
+    /** Debug: center speaker embeddings on the episode's mean in the final speaker pass (#41). */
+    val debugCenterSpeakers: Boolean = false,
     /** Transcribe the next downloaded Up Next episodes while the app is open and idle. */
     val transcribeAhead: Boolean = true,
     /** Language lookups are shown in (BCP-47 code, see `LookupLanguage`). */
@@ -107,6 +109,7 @@ class AppSettings(context: Context) {
             putString(KEY_PARAKEET_MODEL, next.parakeetModel)
             putBoolean(KEY_ASKED_PARAKEET, next.askedParakeetModel)
             putBoolean(KEY_DEBUG_SLOW_PARAKEET, next.debugSlowParakeet)
+            putBoolean(KEY_DEBUG_CENTER_SPEAKERS, next.debugCenterSpeakers)
             putBoolean(KEY_TRANSCRIBE_AHEAD, next.transcribeAhead)
             putString(KEY_LOOKUP_LANGUAGE, next.lookupLanguage)
             putBoolean(KEY_LOOKUP_DIRECT, next.lookupAnswerDirectly)
@@ -138,6 +141,7 @@ class AppSettings(context: Context) {
             parakeetModel = prefs.getString(KEY_PARAKEET_MODEL, null) ?: defaults.parakeetModel,
             askedParakeetModel = prefs.getBoolean(KEY_ASKED_PARAKEET, defaults.askedParakeetModel),
             debugSlowParakeet = prefs.getBoolean(KEY_DEBUG_SLOW_PARAKEET, defaults.debugSlowParakeet),
+            debugCenterSpeakers = prefs.getBoolean(KEY_DEBUG_CENTER_SPEAKERS, defaults.debugCenterSpeakers),
             transcribeAhead = prefs.getBoolean(KEY_TRANSCRIBE_AHEAD, defaults.transcribeAhead),
             lookupLanguage = prefs.getString(KEY_LOOKUP_LANGUAGE, null) ?: defaults.lookupLanguage,
             lookupAnswerDirectly = prefs.getBoolean(KEY_LOOKUP_DIRECT, defaults.lookupAnswerDirectly),
@@ -169,6 +173,7 @@ class AppSettings(context: Context) {
         const val KEY_PARAKEET_MODEL = "parakeetModel"
         const val KEY_ASKED_PARAKEET = "askedParakeetModel"
         const val KEY_DEBUG_SLOW_PARAKEET = "debugSlowParakeet"
+        const val KEY_DEBUG_CENTER_SPEAKERS = "debugCenterSpeakers"
         const val KEY_TRANSCRIBE_AHEAD = "transcribeAhead"
         const val KEY_LOOKUP_LANGUAGE = "lookupLanguage"
         const val KEY_LOOKUP_DIRECT = "lookupAnswerDirectly"
