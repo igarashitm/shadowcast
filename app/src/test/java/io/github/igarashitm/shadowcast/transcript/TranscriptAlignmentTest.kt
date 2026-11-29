@@ -152,4 +152,76 @@ class TranscriptAlignmentTest {
         assertEquals(heard.first().startMs, match.firstAudioMs)
         assertEquals(null, aligner.match(heard.take(4)))
     }
+
+    /** [inner], except that in [fromMs]..[toMs] the audio speaks [words] instead (an ad reading the transcript's text). */
+    private class Override(
+        private val inner: AudioSampler,
+        private val fromMs: Long,
+        private val toMs: Long,
+        private val words: (Long) -> TimedWord?,
+    ) : AudioSampler {
+        override suspend fun words(fromMs: Long, durationMs: Long): List<TimedWord> =
+            inner.words(fromMs, durationMs).mapNotNull { w ->
+                if (w.startMs in
+                    this.fromMs until toMs
+                ) {
+                    words(w.startMs)
+                } else {
+                    w
+                }
+            }
+    }
+
+    @Test
+    fun aPreRollReadingLaterTranscriptTextIsRejected() = runTest {
+        val audio = Audio(listOf(0L to 65_000L))
+        val later = 30 * 60_000L
+        val sampler =
+            Override(audio, 0, 65_000) { t ->
+                transcript.getOrNull(((later + t) / spacing).toInt())?.let { TimedWord(it.text, t) }
+            }
+        val result = TranscriptAligner(transcript, audio.durationMs, sampler, log).align() as Alignment.Aligned
+
+        assertTrue(log.lines.toString(), log.lines.any { it.contains("rejected sample at 0:00 (negative offset") })
+        assertNear(65_000L, result.map.toAudio(0))
+        assertEquals(1, result.map.ads.size)
+        assertNear(0, result.map.ads.single().startMs, 3_000)
+        assertNear(65_000, result.map.ads.single().endMs, 3_000)
+    }
+
+    @Test
+    fun aWeaklyAnchoredOutlierDoesntOverrideItsNeighbours() = runTest {
+        val audio = Audio(emptyList())
+        val mid = audio.durationMs / 2
+        val sampler = Override(audio, mid, mid + TranscriptAligner.SAMPLE_MS) { t ->
+            val k = (t - mid) / spacing
+            if (k < 6) transcript[((mid - 300_000L) / spacing + k).toInt()].let { TimedWord(it.text, t) } else null
+        }
+        val result = TranscriptAligner(transcript, audio.durationMs, sampler, log).align() as Alignment.Aligned
+
+        assertTrue(log.lines.toString(), log.lines.any { it.contains("rejected sample at 20:00 (offset +300.0 s") })
+        assertTrue("${result.map}", result.map.isIdentity)
+    }
+
+    @Test
+    fun impossibleMapsAreNeverApplied() {
+        val device = TimeMap(listOf(TimeMap.Piece(0, -1_790_500), TimeMap.Piece(100_000, 65_200)))
+        assertEquals("a negative offset (-1790500 ms)", device.problem(2_900_000, 3_000_000))
+        val decreasing = TimeMap(listOf(TimeMap.Piece(0, 130_000), TimeMap.Piece(600_000, 65_000)))
+        assertEquals("offsets that decrease", decreasing.problem(2_900_000, 3_100_000))
+        val tooLong = TimeMap(listOf(TimeMap.Piece(0, 400_000)), listOf(AdSpan(0, 400_000)))
+        assertEquals("an end after the audio", tooLong.problem(2_900_000, 3_000_000))
+        val badAd = TimeMap(listOf(TimeMap.Piece(0, 60_000)), listOf(AdSpan(-5_000, 55_000)))
+        assertEquals("an ad outside the audio", badAd.problem(2_900_000, 3_000_000))
+        val good = TimeMap(listOf(TimeMap.Piece(0, 65_200), TimeMap.Piece(700_000, 130_300)), listOf(AdSpan(0, 65_200)))
+        assertEquals(null, good.problem(2_900_000, 3_100_000))
+        assertEquals(null, TimeMap(listOf(TimeMap.Piece(0, -1_000))).problem(2_900_000, 0))
+    }
+
+    @Test
+    fun thePlaybackPositionIsSampledFirst() = runTest {
+        val audio = Audio(listOf(0L to 60_000L))
+        TranscriptAligner(transcript, audio.durationMs, audio, log, firstAtMs = 25 * 60_000L).align()
+        assertTrue(log.lines.toString(), log.lines.first().startsWith("I   sync sample 25:00–25:15"))
+    }
 }

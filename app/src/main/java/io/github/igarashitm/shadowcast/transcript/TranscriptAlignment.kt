@@ -17,6 +17,28 @@ data class TimeMap(val pieces: List<Piece>, val ads: List<AdSpan> = emptyList())
 
     val isIdentity: Boolean get() = ads.isEmpty() && pieces.all { it.offsetMs == 0L }
 
+    /**
+     * Why this map can't be right for a transcript ending at [transcriptEndMs] and audio of
+     * [audioMs], or null when it can be: ads only add audio, so offsets are never negative (beyond
+     * encoder padding) and never decrease, and everything must land inside the audio. A map that
+     * fails is never applied or kept: on the TB336FU one with a -1790 s offset moved the first line
+     * to -29:50.
+     */
+    fun problem(transcriptEndMs: Long, audioMs: Long): String? {
+        pieces.firstOrNull { it.offsetMs < -TranscriptAligner.MAX_NEGATIVE_OFFSET_MS }?.let {
+            return "a negative offset (${it.offsetMs} ms)"
+        }
+        pieces.zipWithNext().firstOrNull { (a, b) ->
+            b.fromMs < a.fromMs || b.offsetMs < a.offsetMs - TranscriptAligner.TOLERANCE_MS
+        }?.let { return "offsets that decrease" }
+        if (toAudio(0) < -TranscriptAligner.MAX_NEGATIVE_OFFSET_MS) return "a start before the audio"
+        if (audioMs > 0 && toAudio(transcriptEndMs) > audioMs + END_TOLERANCE_MS) return "an end after the audio"
+        ads.firstOrNull { it.startMs < 0 || it.endMs < it.startMs || (audioMs > 0 && it.startMs > audioMs) }?.let {
+            return "an ad outside the audio"
+        }
+        return null
+    }
+
     fun toAudio(transcriptMs: Long): Long {
         val piece = pieces.lastOrNull { it.fromMs <= transcriptMs } ?: pieces.firstOrNull()
         return transcriptMs + (piece?.offsetMs ?: 0L)
@@ -46,6 +68,9 @@ data class TimeMap(val pieces: List<Piece>, val ads: List<AdSpan> = emptyList())
 
         /** Words just before an ad's estimated end still count as after it. */
         private const val AD_EDGE_MS = 2_000L
+
+        /** Publisher end times run a little long; this much past the audio's end is still fine. */
+        private const val END_TOLERANCE_MS = 30_000L
     }
 }
 
@@ -78,6 +103,12 @@ sealed interface Alignment {
  *
  * A sample matching nothing is assumed to lie in an ad; when no sample matches at all, the
  * transcript isn't this audio's, and syncing fails.
+ *
+ * Some matches are impossible and are treated as no match ([rejected]): a negative offset (ads
+ * only add audio; [MAX_NEGATIVE_OFFSET_MS] allows for encoder padding), and of two samples whose
+ * offsets decrease along the audio, the one with fewer anchors. On the TB336FU an ad read at 0:00
+ * matched text 30 minutes into the transcript with 3 anchors (offset -1790 s), against later
+ * samples with 34-75.
  */
 class TranscriptAligner(
     transcript: List<TimedWord>,
@@ -86,8 +117,11 @@ class TranscriptAligner(
     private val log: Logger,
     /** Characters for Japanese, words otherwise ([TextUnits], #61). */
     private val units: TextUnits = TextUnits.WORDS,
+    /** Where playback is, sampled first, so the part being listened to is placed early. */
+    private val firstAtMs: Long? = null,
 ) {
     private val index = TextAnchors.index(transcript, units)
+    private val transcriptEndMs = transcript.lastOrNull()?.startMs ?: 0L
     private var recognizedMs = 0L
 
     /** What a stretch of audio matched: the median offset and the audio times of its first and last anchors. */
@@ -97,9 +131,11 @@ class TranscriptAligner(
 
     suspend fun align(): Alignment {
         val samples = sortedMapOf<Long, Sample>()
-        for (at in listOf(0L, durationMs / 2, (durationMs - LAST_SAMPLE_MS).coerceAtLeast(0))) {
+        val playing = listOfNotNull(firstAtMs?.coerceIn(0, (durationMs - SAMPLE_MS).coerceAtLeast(0)))
+        for (at in playing + listOf(0L, durationMs / 2, (durationMs - LAST_SAMPLE_MS).coerceAtLeast(0))) {
             if (at !in samples) samples[at] = sample(at, SAMPLE_MS)
         }
+        rejected(samples)
         while (true) {
             val list = samples.values.toList()
             val split =
@@ -107,6 +143,7 @@ class TranscriptAligner(
                     ?: break
             val mid = (split.first.startMs + split.second.startMs) / 2
             samples[mid] = sample(mid, SAMPLE_MS)
+            rejected(samples)
         }
         val matched = samples.values.filter { it.match != null }
         if (matched.isEmpty()) {
@@ -132,6 +169,9 @@ class TranscriptAligner(
             log.i("  sync: break at ${clock(adStart)}, offset ${seconds(a.offsetMs)} → ${seconds(b.offsetMs)}")
         }
         val map = TimeMap(pieces, ads)
+        map.problem(transcriptEndMs, durationMs)?.let { problem ->
+            return Alignment.Failed("the samples gave an impossible time map ($problem)", recognizedMs).also { log(it) }
+        }
         log.i(
             "  sync: ${ads.size} inserted ${if (ads.size == 1) "stretch" else "stretches"} " +
                 ads.joinToString { "${clock(it.startMs)}–${clock(it.endMs)}" } +
@@ -139,6 +179,30 @@ class TranscriptAligner(
                 "(${if (durationMs > 0) recognizedMs * 100 / durationMs else 0}%)",
         )
         return Alignment.Aligned(map, recognizedMs)
+    }
+
+    /**
+     * Drops matches that break the order: offsets never decrease along the audio, so where two
+     * neighbouring matches do, the one with fewer anchors is wrong and becomes no match.
+     */
+    private fun rejected(samples: MutableMap<Long, Sample>) {
+        while (true) {
+            val matched = samples.values.filter { it.match != null }
+            val (a, b) = matched.zipWithNext().firstOrNull { (a, b) ->
+                requireNotNull(b.match).offsetMs < requireNotNull(a.match).offsetMs - TOLERANCE_MS
+            } ?: return
+            val ma = requireNotNull(a.match)
+            val mb = requireNotNull(b.match)
+            val (weak, strong) = if (ma.anchors < mb.anchors) a to b else b to a
+            val w = requireNotNull(weak.match)
+            log.i(
+                "  sync: rejected sample at ${clock(
+                    weak.startMs,
+                )} (offset ${seconds(w.offsetMs)}, ${w.anchors} anchors, " +
+                    "out of order with ${clock(strong.startMs)}: ${seconds(requireNotNull(strong.match).offsetMs)})",
+            )
+            samples[weak.startMs] = Sample(weak.startMs, null)
+        }
     }
 
     /** No break can lie between [a] and [b]: both matched with the same offset (offsets never decrease). */
@@ -179,14 +243,22 @@ class TranscriptAligner(
         val length = minOf(lengthMs, durationMs - fromMs).coerceAtLeast(0)
         val words = sampler.words(fromMs, length)
         recognizedMs += length
-        val match = match(words)
+        val found = match(words)
         log.i(
             "  sync sample ${clock(fromMs)}–${clock(fromMs + length)}: " +
                 (
-                    match?.let { "offset ${seconds(it.offsetMs)} (${it.anchors} anchors)" }
+                    found?.let { "offset ${seconds(it.offsetMs)} (${it.anchors} anchors)" }
                         ?: "no match (${words.size} words)"
                     ),
         )
+        val match = found?.takeIf { it.offsetMs >= -MAX_NEGATIVE_OFFSET_MS }
+        if (found != null && match == null) {
+            log.i(
+                "  sync: rejected sample at ${clock(
+                    fromMs,
+                )} (negative offset ${seconds(found.offsetMs)}: ads only add audio)",
+            )
+        }
         return Sample(fromMs, match)
     }
 
@@ -220,6 +292,9 @@ class TranscriptAligner(
 
         /** Offsets this close are the same: word times within a recognized phrase are estimates. */
         const val TOLERANCE_MS = 1_500L
+
+        /** How far before the transcript the audio may start (encoder padding), before an offset is impossible. */
+        const val MAX_NEGATIVE_OFFSET_MS = 2_000L
 
         /** Fewer matching trigrams than this could be chance. */
         const val MIN_ANCHORS = 3

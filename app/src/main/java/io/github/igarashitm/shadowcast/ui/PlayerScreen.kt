@@ -111,8 +111,11 @@ private val WORD_FONT_SIZE = 20.sp
 fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () -> Unit, onShowDebug: () -> Unit) {
     val debug by DebugLog.enabled.collectAsStateWithLifecycle()
     // The phrase under the playhead, if any (positions between phrases, e.g. music, have none).
+    // While a publisher transcript is being synced its times are the publisher's, not this
+    // download's (inserted ads shift them), so nothing is highlighted until the sync is done.
+    val holdHighlight = state.sync == SyncState.Syncing && state.source == TranscriptSource.PUBLISHER
     val activeSegment = activeSegmentIndex(state.segments, state.positionMs)
-        .takeIf { it >= 0 && state.positionMs < state.segments[it].endMs } ?: -1
+        .takeIf { !holdHighlight && it >= 0 && state.positionMs < state.segments[it].endMs } ?: -1
     val activeIndex = activeWordIndex(state.words, state.positionMs)
         .takeIf { it >= 0 && state.words[it].segmentIndex == activeSegment } ?: -1
     var menuOpen by remember { mutableStateOf(false) }
@@ -292,7 +295,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 activeSegment = activeSegment,
                 loopSegment = state.loopSegment,
                 selection = state.selection,
-                autoScroll = state.isPlaying && state.selection == null,
+                autoScroll = state.isPlaying && state.selection == null && !holdHighlight,
                 onWordTap = vm::onWordTap,
                 onGapTap = vm::playFrom,
                 onWordLongPress = vm::startSelection,

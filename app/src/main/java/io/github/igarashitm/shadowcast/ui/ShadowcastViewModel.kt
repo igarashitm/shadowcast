@@ -456,7 +456,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val stored = AlignmentCodec.decode(episode.alignment)
         if (stored != null && stored.key == AudioFileKey.of(getApplication(), uri)) {
             val map = stored.map ?: return SyncedView(raw, SyncState.Failed(SYNC_FAILED), null)
-            return SyncedView(map.apply(raw), SyncState.Synced(map.ads.size), map)
+            val problem = map.problem(raw.last().endMs, episode.durationMs)
+            if (problem == null) return SyncedView(map.apply(raw), SyncState.Synced(map.ads.size), map)
+            DebugLog.w("Sync", "Discarding the saved sync of \"${episode.title}\": it has $problem; syncing again")
+            store.update(episode.id) { it.copy(alignment = null) }
         }
         return SyncedView(raw, SyncState.Syncing, null)
     }
@@ -488,12 +491,14 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val durationMs = episode.durationMs.takeIf { it > 0 } ?: AudioDecoder.durationMs(app, uri)
         DebugLog.i("Sync", "Syncing the publisher transcript of \"${episode.title}\" with its audio")
         val language = languageOf(episode)
+        val playing = player?.currentPosition?.takeIf { _state.value.episode?.id == episode.id && it > 0 }
         val result = TranscriptAligner(
             words,
             durationMs,
             TranscriberSampler(transcriber, uri, language),
             Logger.debugLog("Sync"),
             TextUnits.forLanguage(language),
+            firstAtMs = playing,
         ).align()
         val stored = when (result) {
             is Alignment.Aligned -> StoredAlignment(key, result.map)
