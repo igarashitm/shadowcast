@@ -88,13 +88,15 @@ fun LibraryScreen(
     library: LibraryPage,
     onLibraryFilters: (ShowFilters) -> Unit,
     refreshingPodcasts: Boolean,
-    addPodcast: AddPodcastState,
+    addPodcast: AddPodcastState?,
     import: ImportState,
     onOpenFile: (Uri) -> Unit,
     onOpenEpisode: (Episode) -> Unit,
     onDelete: (Episode) -> Unit,
     onOpenPodcast: (Long) -> Unit,
     onSubscribe: (String) -> Unit,
+    onStartAdd: () -> Unit,
+    onSearchInput: (String) -> Unit,
     onSearch: (String) -> Unit,
     onSearchFilters: (ShowFilters) -> Unit,
     onCancelAdd: () -> Unit,
@@ -110,7 +112,6 @@ fun LibraryScreen(
 ) {
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<Episode?>(null) }
-    var adding by rememberSaveable { mutableStateOf(false) }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri ?: return@rememberLauncherForActivityResult
@@ -125,7 +126,7 @@ fun LibraryScreen(
         floatingActionButton = {
             when (tab) {
                 LibraryTab.Podcasts -> if (podcastDetail == null) {
-                    ExtendedFloatingActionButton(onClick = { adding = true }) {
+                    ExtendedFloatingActionButton(onClick = onStartAdd) {
                         Text(stringResource(R.string.library_add_podcast))
                     }
                 }
@@ -167,24 +168,22 @@ fun LibraryScreen(
 
     val opmlPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri ?: return@rememberLauncherForActivityResult
-        adding = false
+        onCancelAdd()
         onImportOpml(uri)
     }
 
     ImportDialog(import, onFinishImport)
 
-    if (adding) {
+    if (addPodcast != null) {
         AddPodcastDialog(
             state = addPodcast,
             subscribedFeeds = podcasts.map { it.podcast.feedUrl }.toSet(),
             onSubscribe = onSubscribe,
+            onInput = onSearchInput,
             onSearch = onSearch,
             onSearchFilters = onSearchFilters,
             onImportOpml = { opmlPicker.launch(OPML_TYPES) },
-            onDismiss = {
-                adding = false
-                onCancelAdd()
-            },
+            onDismiss = onCancelAdd,
         )
     }
 

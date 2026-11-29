@@ -26,6 +26,7 @@ import io.github.igarashitm.shadowcast.feed.LanguageGuess
 import io.github.igarashitm.shadowcast.feed.OpmlFeed
 import io.github.igarashitm.shadowcast.feed.OpmlParser
 import io.github.igarashitm.shadowcast.feed.OpmlWriter
+import io.github.igarashitm.shadowcast.feed.SearchAsYouType
 import io.github.igarashitm.shadowcast.feed.SearchException
 import io.github.igarashitm.shadowcast.feed.SearchPage
 import io.github.igarashitm.shadowcast.feed.SearchResult
@@ -51,13 +52,17 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-sealed interface AddPodcastState {
-    data object Idle : AddPodcastState
-    data object Working : AddPodcastState
-    data object Searching : AddPodcastState
-    data class Results(val page: SearchPage) : AddPodcastState
-    data class Failed(val message: UiText) : AddPodcastState
-}
+/**
+ * The open Add podcast dialog: the search [page] with its filters (shown before the first search
+ * too), whether a search or a subscription is running, and what went wrong last. A failed search
+ * keeps the previous results on screen with the [message].
+ */
+data class AddPodcastState(
+    val page: SearchPage,
+    val searching: Boolean = false,
+    val subscribing: Boolean = false,
+    val message: UiText? = null,
+)
 
 sealed interface ImportState {
     data object Idle : ImportState
@@ -127,9 +132,6 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         getApplication<Application>().container.settings.update { it.withLibraryFilters(filters) }
     }
 
-    private val _add = MutableStateFlow<AddPodcastState>(AddPodcastState.Idle)
-    val add: StateFlow<AddPodcastState> = _add.asStateFlow()
-
     private val _openPodcast = MutableStateFlow<Long?>(null)
 
     /** The podcast whose page is showing, if any. Kept here so it survives rotation. */
@@ -148,62 +150,111 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val catalogOffers = MutableStateFlow<Set<Long>>(emptySet())
     private var addJob: Job? = null
 
+    private val _add = MutableStateFlow<AddPodcastState?>(null)
+
+    /** The Add podcast dialog, or null while it's closed. */
+    val add: StateFlow<AddPodcastState?> = _add.asStateFlow()
+
+    /** The dialog's text as typed, searched as you type ([SearchAsYouType]). */
+    private val searchInput = MutableStateFlow("")
+
+    /** Results by trimmed query while the app runs, so going back to a query doesn't search again. */
+    private val searchCache = HashMap<String, List<SearchResult>>()
+    private var searchJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            SearchAsYouType.queries(searchInput).collect { query -> if (_add.value != null) runSearch(query) }
+        }
+    }
+
+    fun startAdd() {
+        val study = getApplication<Application>().container.settings.current.studyLanguage
+        searchInput.value = ""
+        _add.value = AddPodcastState(
+            SearchPage(
+                query = "",
+                results = emptyList(),
+                languages = emptyMap(),
+                filters = ShowFilters(language = study),
+                studyLanguage = study,
+                nowMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     fun subscribe(address: String) {
         addJob?.cancel()
-        _add.value = AddPodcastState.Working
+        searchJob?.cancel()
+        _add.update { it?.copy(searching = false, subscribing = true, message = null) }
         addJob = viewModelScope.launch {
-            _add.value = try {
+            val failure = try {
                 val podcastId = repository.subscribe(address)
                 if (repository.unplayedCount(podcastId) > KEEP_NEWEST) {
                     catalogOffers.update { it + podcastId }
                 } else {
                     sync.applyAutoDownloads()
                 }
+                _add.value = null
                 openPodcast(podcastId)
-                AddPodcastState.Idle
+                return@launch
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FeedException) {
                 DebugLog.w("Podcasts", "Subscribe failed for $address: ${e.message}")
-                AddPodcastState.Failed(e.reason.toUiText())
+                e.reason.toUiText()
             } catch (e: Exception) {
                 DebugLog.e("Podcasts", "Subscribe failed for $address", e)
-                AddPodcastState.Failed(UiText.of(R.string.library_add_failed, e.javaClass.simpleName))
+                UiText.of(R.string.library_add_failed, e.javaClass.simpleName)
             }
+            _add.update { it?.copy(subscribing = false, message = failure) }
         }
     }
 
-    /** Searches the podcast directory by name; the dialog then lists the results to subscribe to. */
+    /** The dialog's text changed; it is searched once typing pauses. */
+    fun setSearchInput(text: String) {
+        searchInput.value = text
+    }
+
+    /** Enter on search words: searches right away instead of waiting for typing to pause. */
     fun search(query: String) {
-        if (query.isBlank()) return
-        addJob?.cancel()
-        _add.value = AddPodcastState.Searching
-        addJob = viewModelScope.launch {
-            val results = try {
-                podcastSearch.search(query)
+        query.trim().takeIf { it.isNotEmpty() }?.let(::runSearch)
+    }
+
+    /**
+     * Searches the podcast directory for [query], replacing the search in flight, or shows the
+     * cached results. The results on screen stay until the new ones arrive, and stay with a
+     * message if the search fails.
+     */
+    private fun runSearch(query: String) {
+        searchJob?.cancel()
+        val cached = searchCache[query]
+        if (cached == null) _add.update { it?.copy(searching = true) }
+        searchJob = viewModelScope.launch {
+            val results = cached ?: try {
+                podcastSearch.search(query).also { searchCache[query] = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                DebugLog.w("Podcasts", "Search failed", e)
-                _add.value = AddPodcastState.Failed(
-                    (e as? SearchException)?.reason?.toUiText()
-                        ?: e.message?.let(UiText::Raw)
-                        ?: UiText.of(R.string.library_search_failed),
-                )
+                DebugLog.w("Podcasts", "Search for \"$query\" failed", e)
+                val message = (e as? SearchException)?.reason?.toUiText()
+                    ?: UiText.of(R.string.library_search_failed)
+                _add.update { it?.copy(searching = false, message = message) }
                 return@launch
             }
-            val study = getApplication<Application>().container.settings.current.studyLanguage
-            val previous = (_add.value as? AddPodcastState.Results)?.page?.filters
-            val page = SearchPage(
-                query = query.trim(),
-                results = results,
-                languages = languageGuesses.filterKeys { key -> results.any { it.feedUrl == key } },
-                filters = ShowFilters(language = previous?.language ?: study),
-                studyLanguage = study,
-                nowMs = System.currentTimeMillis(),
-                detecting = results.any { it.feedUrl !in languageGuesses },
-            )
-            _add.value = AddPodcastState.Results(page)
+            _add.update { state ->
+                state?.copy(
+                    searching = false,
+                    message = null,
+                    page = state.page.copy(
+                        query = query,
+                        results = results,
+                        languages = languageGuesses.filterKeys { key -> results.any { it.feedUrl == key } },
+                        nowMs = System.currentTimeMillis(),
+                        detecting = results.any { it.feedUrl !in languageGuesses },
+                    ),
+                )
+            }
             identifyLanguages(results)
         }
     }
@@ -225,18 +276,19 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         updatePage { it.copy(detecting = false) }
     }
 
-    /** Changes the search filters; the results stay as they are. */
+    /** Changes the search filters, which apply to the results on screen and to the next searches. */
     fun setSearchFilters(filters: ShowFilters) = updatePage { it.copy(filters = filters) }
 
     private fun updatePage(change: (SearchPage) -> SearchPage) {
-        _add.update { state ->
-            if (state is AddPodcastState.Results) AddPodcastState.Results(change(state.page)) else state
-        }
+        _add.update { state -> state?.copy(page = change(state.page)) }
     }
 
+    /** Closes the dialog, stopping a search or subscription in progress. */
     fun cancelAdd() {
         addJob?.cancel()
-        _add.value = AddPodcastState.Idle
+        searchJob?.cancel()
+        searchInput.value = ""
+        _add.value = null
     }
 
     fun openPodcast(podcastId: Long) {

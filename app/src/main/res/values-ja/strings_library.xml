@@ -170,6 +170,7 @@
     <string name="library_feed_no_feed">サーバーからフィードが届きませんでした。もう一度お試しください。</string>
     <string name="library_search_status">ポッドキャストのディレクトリの応答は %1$d でした。しばらくしてからもう一度お試しください。</string>
     <string name="library_search_unreachable">ポッドキャストのディレクトリに接続できませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="library_search_rate_limited">Apple のポッドキャストディレクトリが検索を一時的に制限しています。1 分ほど待ってから、もう一度入力するか検索を押してください。</string>
     <string name="library_search_unexpected">ポッドキャストのディレクトリから予期しない応答がありました。しばらくしてからもう一度お試しください。</string>
 
     <string name="library_download_cant_connect">エピソードをダウンロードするための接続ができませんでした。接続が戻ると再試行します。</string>
@@ -207,4 +208,24 @@
         <item quantity="other">ほか %d 件が待機中</item>
     </plurals>
     <string name="library_retranscribe_while_open">%1$s（Shadowcast を開いている間）</string>
+    <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
+    <string name="category_arts">アート</string>
+    <string name="category_business">ビジネス</string>
+    <string name="category_comedy">コメディ</string>
+    <string name="category_education">教育</string>
+    <string name="category_fiction">フィクション</string>
+    <string name="category_government">行政</string>
+    <string name="category_health_fitness">健康/フィットネス</string>
+    <string name="category_history">歴史</string>
+    <string name="category_kids_family">キッズ/ファミリー</string>
+    <string name="category_leisure">レジャー</string>
+    <string name="category_music">音楽</string>
+    <string name="category_news">ニュース</string>
+    <string name="category_religion_spirituality">宗教/スピリチュアリティ</string>
+    <string name="category_science">科学</string>
+    <string name="category_society_culture">社会/文化</string>
+    <string name="category_sports">スポーツ</string>
+    <string name="category_technology">テクノロジー</string>
+    <string name="category_true_crime">トゥルークライム</string>
+    <string name="category_tv_film">テレビ/映画</string>
 </resources>

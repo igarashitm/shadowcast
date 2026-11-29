@@ -161,20 +161,26 @@ private fun PodcastListContent(
     }
 }
 
+/**
+ * Adding a podcast: search Apple's directory as you type, with the filters there from the start,
+ * or paste a feed address and subscribe with Enter. Results stay on screen while the next search
+ * runs, and after a failed one with what went wrong.
+ */
 @Composable
 fun AddPodcastDialog(
     state: AddPodcastState,
     subscribedFeeds: Set<String>,
     onSubscribe: (String) -> Unit,
+    onInput: (String) -> Unit,
     onSearch: (String) -> Unit,
     onSearchFilters: (ShowFilters) -> Unit,
     onImportOpml: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
-    val busy = state == AddPodcastState.Working || state == AddPodcastState.Searching
     val isAddress = PodcastSearch.isAddress(input)
     val submit = { if (input.isNotBlank()) (if (isAddress) onSubscribe(input) else onSearch(input)) }
+    val page = state.page
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.library_add_podcast)) },
@@ -182,40 +188,53 @@ fun AddPodcastDialog(
             Column {
                 OutlinedTextField(
                     value = input,
-                    onValueChange = { input = it },
+                    onValueChange = {
+                        input = it
+                        onInput(it)
+                    },
                     label = { Text(stringResource(R.string.library_add_search_label)) },
                     placeholder = { Text(stringResource(R.string.library_add_placeholder)) },
                     singleLine = true,
-                    enabled = !busy,
+                    enabled = !state.subscribing,
                     keyboardOptions = KeyboardOptions(imeAction = if (isAddress) ImeAction.Go else ImeAction.Search),
                     keyboardActions = KeyboardActions(onGo = { submit() }, onSearch = { submit() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                when (state) {
-                    AddPodcastState.Working, AddPodcastState.Searching ->
-                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
-
-                    is AddPodcastState.Failed -> Text(
-                        state.message.asString(),
+                if (state.searching || state.subscribing) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                }
+                state.message?.let {
+                    Text(
+                        it.asString(),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 12.dp),
+                        modifier = Modifier.padding(top = 8.dp),
                     )
-
-                    is AddPodcastState.Results ->
-                        SearchResults(state.page, subscribedFeeds, onSubscribe, onSearchFilters)
-
-                    AddPodcastState.Idle -> Unit
                 }
-                if (state !is AddPodcastState.Results) {
-                    TextButton(onClick = onImportOpml, enabled = !busy, modifier = Modifier.padding(top = 8.dp)) {
+                ShowFilterChips(
+                    page.filters,
+                    page.languageChoices,
+                    page.categories,
+                    onSearchFilters,
+                    detecting = page.detecting,
+                    searchToggles = true,
+                    labelCategories = true,
+                )
+                if (page.query.isNotEmpty()) {
+                    SearchResults(page, subscribedFeeds, onSubscribe, onSearchFilters, searching = state.searching)
+                } else {
+                    TextButton(
+                        onClick = onImportOpml,
+                        enabled = !state.subscribing,
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
                         Text(stringResource(R.string.library_import_opml))
                     }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = submit, enabled = !busy && input.isNotBlank()) {
+            TextButton(onClick = submit, enabled = !state.subscribing && input.isNotBlank()) {
                 Text(stringResource(if (isAddress) R.string.library_subscribe else R.string.library_search))
             }
         },
@@ -229,23 +248,18 @@ private fun SearchResults(
     subscribedFeeds: Set<String>,
     onSubscribe: (String) -> Unit,
     onFilters: (ShowFilters) -> Unit,
+    searching: Boolean,
 ) {
     if (page.results.isEmpty()) {
-        Text(
-            stringResource(R.string.library_no_results, page.query),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(top = 12.dp),
-        )
+        if (!searching) {
+            Text(
+                stringResource(R.string.library_no_results, page.query),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
         return
     }
-    ShowFilterChips(
-        page.filters,
-        page.languageChoices,
-        page.categories,
-        onFilters,
-        detecting = page.detecting,
-        searchToggles = true,
-    )
     if (page.hiddenByFilters) {
         FilteredOut(page.results.size, page.filters, onClear = { onFilters(ShowFilters()) })
         return
@@ -270,7 +284,7 @@ private fun SearchResults(
                     )
                     val details = listOfNotNull(
                         result.author,
-                        result.genres.firstOrNull(),
+                        result.genres.firstOrNull()?.let { categoryLabel(it) },
                         result.episodeCount?.let { episodeCount(it) },
                         if (result.explicit) stringResource(R.string.library_explicit) else null,
                         if (subscribed) stringResource(R.string.library_subscribed) else null,
@@ -288,9 +302,36 @@ private fun SearchResults(
     }
 }
 
+/** Apple's top-level categories in the device's language; others (subcategories) as Apple names them. */
+private val CATEGORY_LABELS = mapOf(
+    "Arts" to R.string.category_arts,
+    "Business" to R.string.category_business,
+    "Comedy" to R.string.category_comedy,
+    "Education" to R.string.category_education,
+    "Fiction" to R.string.category_fiction,
+    "Government" to R.string.category_government,
+    "Health & Fitness" to R.string.category_health_fitness,
+    "History" to R.string.category_history,
+    "Kids & Family" to R.string.category_kids_family,
+    "Leisure" to R.string.category_leisure,
+    "Music" to R.string.category_music,
+    "News" to R.string.category_news,
+    "Religion & Spirituality" to R.string.category_religion_spirituality,
+    "Science" to R.string.category_science,
+    "Society & Culture" to R.string.category_society_culture,
+    "Sports" to R.string.category_sports,
+    "Technology" to R.string.category_technology,
+    "True Crime" to R.string.category_true_crime,
+    "TV & Film" to R.string.category_tv_film,
+)
+
+@Composable
+private fun categoryLabel(category: String): String = CATEGORY_LABELS[category]?.let { stringResource(it) } ?: category
+
 /**
  * Filter chips for a list of shows, shared by search and the library: languages (with All),
- * then the toggles that apply to the list, then [categories]. Each change replaces [filters].
+ * then the toggles that apply to the list, then [categories] ([labelCategories] shows Apple's
+ * top-level ones in the device's language). Each change replaces [filters].
  */
 @Composable
 private fun ShowFilterChips(
@@ -301,6 +342,7 @@ private fun ShowFilterChips(
     detecting: Boolean = false,
     searchToggles: Boolean = false,
     transcriptsToggle: Boolean = false,
+    labelCategories: Boolean = false,
 ) {
     Row(
         Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
@@ -349,7 +391,7 @@ private fun ShowFilterChips(
             FilterChip(
                 selected = filters.category == category,
                 onClick = { onFilters(filters.copy(category = category.takeIf { filters.category != it })) },
-                label = { Text(category) },
+                label = { Text(if (labelCategories) categoryLabel(category) else category) },
             )
         }
     }

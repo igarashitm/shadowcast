@@ -48,6 +48,37 @@ data class ShowFilters(
     companion object {
         const val ACTIVE_DAYS = 90L
 
+        /** Apple Podcasts' top-level categories, by their English names as search results carry them. */
+        val TOP_LEVEL_CATEGORIES = listOf(
+            "Arts",
+            "Business",
+            "Comedy",
+            "Education",
+            "Fiction",
+            "Government",
+            "Health & Fitness",
+            "History",
+            "Kids & Family",
+            "Leisure",
+            "Music",
+            "News",
+            "Religion & Spirituality",
+            "Science",
+            "Society & Culture",
+            "Sports",
+            "Technology",
+            "True Crime",
+            "TV & Film",
+        )
+
+        /**
+         * Search's category chips: every top-level category, always and in the same place, so
+         * filtering before a search works and the row doesn't jump when results come; then the
+         * subcategories found in [shows], most common first.
+         */
+        fun searchCategories(shows: List<ShowFacts>): List<String> =
+            TOP_LEVEL_CATEGORIES + categories(shows).filter { it !in TOP_LEVEL_CATEGORIES }
+
         fun isActive(releasedAt: Long?, nowMs: Long): Boolean =
             releasedAt?.let { nowMs - it <= ACTIVE_DAYS * 24 * 60 * 60 * 1000 } == true
 
@@ -101,8 +132,9 @@ object LanguageGuess {
 fun SearchResult.facts(language: String?) = ShowFacts(language, genres, releasedAt, explicit)
 
 /**
- * A search as the Add podcast dialog shows it: Apple's [results], the language guessed for each
- * (by feed URL; missing while [detecting] or when unknown), and the chosen [filters].
+ * A search as the Add podcast dialog shows it: Apple's [results] for [query] (blank before the
+ * first search), the language guessed for each (by feed URL; missing while [detecting] or when
+ * unknown), and the chosen [filters], which carry over from one search to the next.
  */
 data class SearchPage(
     val query: String,
@@ -117,7 +149,7 @@ data class SearchPage(
 
     val shown: List<SearchResult> get() = filters.apply(results, nowMs) { it.facts(languages[it.feedUrl]) }
 
-    val categories: List<String> get() = ShowFilters.categories(facts)
+    val categories: List<String> get() = ShowFilters.searchCategories(facts)
 
     val languageChoices: List<String> get() = ShowFilters.languages(facts, studyLanguage)
 

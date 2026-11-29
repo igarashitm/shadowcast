@@ -127,9 +127,27 @@ class ShowFiltersTest {
         val page = SearchPage("x", all, languages, ShowFilters(language = "en"), studyLanguage = "en", nowMs = now)
         assertEquals(listOf("en", "ja"), page.languageChoices)
         assertEquals(listOf(news, tech, short), page.shown)
-        assertEquals("News", page.categories.first())
+        assertEquals(ShowFilters.TOP_LEVEL_CATEGORIES, page.categories.take(ShowFilters.TOP_LEVEL_CATEGORIES.size))
         assertFalse(page.hiddenByFilters)
         assertTrue(page.copy(filters = ShowFilters(language = "ja", category = "Technology")).hiddenByFilters)
         assertFalse(page.copy(results = emptyList()).hiddenByFilters)
+    }
+
+    @Test
+    fun searchCategoriesKeepTheTopLevelInPlaceAndAddFoundSubcategoriesByCount() {
+        val top = ShowFilters.TOP_LEVEL_CATEGORIES
+        assertEquals("before any search", top, ShowFilters.searchCategories(emptyList()))
+        assertEquals(19, top.size)
+        val shows = listOf(
+            ShowFacts("en", listOf("Technology", "Tech News")),
+            ShowFacts("en", listOf("News", "Tech News", "Daily News")),
+            ShowFacts("en", listOf("Science", "Daily News")),
+            ShowFacts("en", listOf("Language Learning")),
+            ShowFacts("en", listOf("Daily News")),
+        )
+        assertEquals(
+            top + listOf("Daily News", "Tech News", "Language Learning"),
+            ShowFilters.searchCategories(shows),
+        )
     }
 }

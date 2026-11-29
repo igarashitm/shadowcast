@@ -207,6 +207,7 @@
     <!-- %1$d is the HTTP status code. -->
     <string name="library_search_status">The podcast directory answered %1$d. Try again later.</string>
     <string name="library_search_unreachable">Couldn\'t reach the podcast directory. Check your connection and try again.</string>
+    <string name="library_search_rate_limited">Apple\'s podcast directory is limiting searches for now. Wait a minute, then type again or press Search.</string>
     <string name="library_search_unexpected">The podcast directory sent an unexpected answer. Try again later.</string>
 
     <string name="library_download_cant_connect">Couldn\'t connect to download the episode. It will retry when the connection is back.</string>
@@ -255,4 +256,24 @@
         <item quantity="other">%d more waiting</item>
     </plurals>
     <string name="library_retranscribe_while_open">%1$s (while Shadowcast is open)</string>
+    <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
+    <string name="category_arts">Arts</string>
+    <string name="category_business">Business</string>
+    <string name="category_comedy">Comedy</string>
+    <string name="category_education">Education</string>
+    <string name="category_fiction">Fiction</string>
+    <string name="category_government">Government</string>
+    <string name="category_health_fitness">Health &amp; Fitness</string>
+    <string name="category_history">History</string>
+    <string name="category_kids_family">Kids &amp; Family</string>
+    <string name="category_leisure">Leisure</string>
+    <string name="category_music">Music</string>
+    <string name="category_news">News</string>
+    <string name="category_religion_spirituality">Religion &amp; Spirituality</string>
+    <string name="category_science">Science</string>
+    <string name="category_society_culture">Society &amp; Culture</string>
+    <string name="category_sports">Sports</string>
+    <string name="category_technology">Technology</string>
+    <string name="category_true_crime">True Crime</string>
+    <string name="category_tv_film">TV &amp; Film</string>
 </resources>

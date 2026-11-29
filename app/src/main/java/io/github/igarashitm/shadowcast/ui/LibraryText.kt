@@ -44,8 +44,14 @@ fun FeedError.toUiText(): UiText = when (this) {
 }
 
 fun SearchError.toUiText(): UiText = when (this) {
-    is SearchError.DirectoryStatus -> UiText.of(R.string.library_search_status, code)
+    is SearchError.DirectoryStatus -> if (code == 403 || code == 429) {
+        UiText.of(R.string.library_search_rate_limited)
+    } else {
+        UiText.of(R.string.library_search_status, code)
+    }
+
     SearchError.Unreachable -> UiText.of(R.string.library_search_unreachable)
+
     SearchError.UnexpectedAnswer -> UiText.of(R.string.library_search_unexpected)
 }
 
