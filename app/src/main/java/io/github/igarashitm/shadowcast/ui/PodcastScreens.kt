@@ -131,15 +131,10 @@ private fun PodcastListContent(
     ) {
         items(podcasts, key = { it.podcast.id }) { item ->
             Card(Modifier.fillMaxWidth().clickable { onOpen(item.podcast.id) }) {
-                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.padding(12.dp)) {
                     Artwork(item.podcast.artworkUrl, 56.dp, Modifier.padding(end = 12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(
-                            item.podcast.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Text(item.podcast.title, style = MaterialTheme.typography.titleMedium)
                         val summary = listOfNotNull(
                             item.podcast.author,
                             episodeCount(item.episodeCount),
@@ -272,15 +267,12 @@ private fun SearchResults(
                     .fillMaxWidth()
                     .clickable(enabled = !subscribed) { onSubscribe(result.feedUrl) }
                     .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Artwork(result.artworkUrl, ListArtworkSize, Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         result.title ?: stringResource(R.string.library_untitled),
                         style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     val details = listOfNotNull(
                         result.author,
@@ -293,8 +285,6 @@ private fun SearchResults(
                         details.joinToString(stringResource(R.string.common_separator)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
