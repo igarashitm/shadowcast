@@ -116,6 +116,9 @@ android {
         checkDependencies = false
         // Version-bump nags are handled by Renovate, not lint.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+        // Every interface string needs its Japanese (#64), and a Japanese string its English: a
+        // feature can't ship with text only one of them has.
+        error += setOf("MissingTranslation", "ExtraTranslation")
     }
 }
 
