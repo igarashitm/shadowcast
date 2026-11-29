@@ -96,6 +96,8 @@ android {
         // Compress native libraries in the APK (about 160 MB uncompressed with ONNX Runtime and ML Kit
         // Translation for two ABIs); Android extracts them at install time.
         jniLibs.useLegacyPackaging = true
+        // Kuromoji's two jars (#61) carry the same licence, notice and contributors files; keep one of each.
+        resources.pickFirsts += listOf("META-INF/LICENSE.md", "META-INF/NOTICE.md", "META-INF/CONTRIBUTORS.md")
         // Splitting by ABI turns abiFilters off, so leave out the ABIs some libraries also ship.
         if (splitByAbi) jniLibs.excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**")
     }
@@ -220,6 +222,8 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
+    // Japanese word segmentation (#61): Kuromoji with its IPADIC dictionary, pure Java.
+    implementation(libs.kuromoji.ipadic)
     implementation(libs.okhttp)
     implementation(libs.androidx.work.runtime)
     implementation(libs.coil.compose)

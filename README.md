@@ -107,7 +107,7 @@ The build downloads the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) And
 
 Third-party models, downloaded on first use and never bundled (credits in *Settings › About › Model credits*): the default speaker model is WeSpeaker ResNet34-LM, trained on VoxCeleb (CC BY 4.0), as converted by sherpa-onnx; the speech models are NVIDIA's Parakeet TDT 0.6B v2 and Parakeet TDT 110M (CC BY 4.0), as int8 ONNX conversions by sherpa-onnx.
 
-Bundled data: `app/src/main/assets/common-words.txt`, the common English words that keep name correction away from ordinary words, comes from [SCOWL](http://wordlist.aspell.net/) 2020.12.07 (sizes 10 to 35, English and American) by Kevin Atkinson, under its permissive licence, whose notice ships beside it as `common-words-LICENSE.txt`.
+Bundled data: `app/src/main/assets/common-words.txt`, the common English words that keep name correction away from ordinary words, comes from [SCOWL](http://wordlist.aspell.net/) 2020.12.07 (sizes 10 to 35, English and American) by Kevin Atkinson, under its permissive licence, whose notice ships beside it as `common-words-LICENSE.txt`. Japanese words are found with [Kuromoji](https://github.com/atilika/kuromoji) (Apache-2.0) and its bundled mecab-ipadic dictionary (NAIST; its licence asks that the no-warranty notice travel with it, so it ships as `kuromoji-ipadic-NOTICE.md` in the app's assets).
 
 Unit test coverage (JaCoCo) is tracked on [Codecov](https://app.codecov.io/gh/igarashitm/shadowcast); the HTML report of each run is under its **coverage** artifact.
 

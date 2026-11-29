@@ -1,5 +1,9 @@
 package io.github.igarashitm.shadowcast.transcript
 
+import io.github.igarashitm.shadowcast.language.Languages
+import io.github.igarashitm.shadowcast.language.Sentences
+import io.github.igarashitm.shadowcast.language.Words
+
 /**
  * Times an untimed publisher transcript (#57) by the on-device recognition of the same audio:
  * the publisher's words are human-made and complete, the recognized ones carry the times.
@@ -13,6 +17,10 @@ package io.github.igarashitm.shadowcast.transcript
  *
  * The publisher's paragraphs become the phrases shown, split at sentence ends so the phrase loop
  * and shadowing get speakable pieces, with the paragraph's speaker.
+ *
+ * Japanese (#61) is anchored by characters ([TextUnits.CHARACTERS]), since words carry no spaces
+ * and the recognizer and the publisher may cut them differently; the publisher's paragraphs are
+ * cut into words by [Words], and sentences end at 。？！ outside quotations ([Sentences]).
  */
 object UntimedAlignment {
     sealed interface Result {
@@ -40,13 +48,18 @@ object UntimedAlignment {
 
     private data class Word(val text: String, val paragraph: Int)
 
-    fun align(paragraphs: List<TranscriptParagraph>, recognized: List<TranscriptSegment>): Result {
+    fun align(
+        paragraphs: List<TranscriptParagraph>,
+        recognized: List<TranscriptSegment>,
+        language: String = Languages.ENGLISH,
+    ): Result {
         val words = paragraphs.withIndex().flatMap { (p, paragraph) ->
-            paragraph.text.split(Regex("\\s+")).filter { it.isNotBlank() }.map { Word(it, p) }
+            Words.split(paragraph.text, language).map { Word(it, p) }
         }
-        val reference = TextAnchors.tokens(words.map { TimedWord(it.text, 0) })
+        val units = TextUnits.forLanguage(language)
+        val reference = TextAnchors.tokens(words.map { TimedWord(it.text, 0) }, units)
         val index = TextAnchors.Index(reference)
-        val hyp = TextAnchors.tokens(recognized.flatMap { it.words }.map { TimedWord(it.text, it.startMs) })
+        val hyp = TextAnchors.tokens(recognized.flatMap { it.words }.map { TimedWord(it.text, it.startMs) }, units)
         val chain = index.chain(hyp)
         if (chain.size < MIN_ANCHORS) {
             return Result.Failed("only ${chain.size} passages of the publisher's text matched the recognized speech")
@@ -205,13 +218,16 @@ object UntimedAlignment {
     ): List<TranscriptSegment> {
         val pieces = mutableListOf<List<Int>>()
         var current = mutableListOf<Int>()
+        var depth = 0
         for ((i, word) in words.withIndex()) {
             if (current.isNotEmpty() && words[current.last()].paragraph != word.paragraph) {
                 pieces += current
                 current = mutableListOf()
+                depth = 0
             }
             current += i
-            val sentenceEnd = word.text.trimEnd('"', '”', '\'', ')').lastOrNull()?.let { it in ".?!" } == true
+            depth = Sentences.depthAfter(depth, word.text)
+            val sentenceEnd = Sentences.ends(word.text, depth)
             if ((sentenceEnd && current.size >= MAX_PHRASE_WORDS / 3) || current.size >= MAX_PHRASE_WORDS) {
                 pieces += current
                 current = mutableListOf()

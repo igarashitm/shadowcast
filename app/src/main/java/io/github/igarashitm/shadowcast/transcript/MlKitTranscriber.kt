@@ -20,6 +20,7 @@ import io.github.igarashitm.shadowcast.audio.Wav
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.language.Languages
+import io.github.igarashitm.shadowcast.language.Words
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 import java.io.File
@@ -58,7 +59,7 @@ class MlKitTranscriber(
         val locale = Languages.recognizerLocale(language)
         DebugLog.i(TAG, "Transcribe $audio from ${resume.fromMs} ms (segment ${resume.nextSegmentIndex}) in $locale")
         val (client, mode) = openRecognizer(locale)
-        val recognizer = Recognizer(client, mode, locale)
+        val recognizer = Recognizer(client, mode, locale) { Words.spaced(it, language) }
         try {
             ensureModel(client, mode)
             val durationMs = AudioDecoder.durationMs(context, audio)
@@ -105,10 +106,14 @@ class MlKitTranscriber(
     }
 
     /** The current ML Kit client, replaced when one is left broken by a busy model. */
-    private inner class Recognizer(var client: SpeechRecognizer, val mode: Mode, val locale: Locale) :
-        PhraseRecognizer {
+    private inner class Recognizer(
+        var client: SpeechRecognizer,
+        val mode: Mode,
+        val locale: Locale,
+        val spaced: (String) -> String,
+    ) : PhraseRecognizer {
         override suspend fun recognize(phrase: Phrase, padMs: Long): RecognitionResult =
-            recognizeOnce(client, phrase, padMs)
+            recognizeOnce(client, phrase, padMs, spaced)
 
         override suspend fun reset() {
             runCatching { client.close() }
@@ -198,9 +203,15 @@ class MlKitTranscriber(
 
     /**
      * Recognizes one phrase in ONE_SHOT mode. The phrase is written as a small WAV file because
-     * files are the documented ONE_SHOT input (decoded by ML Kit itself).
+     * files are the documented ONE_SHOT input (decoded by ML Kit itself). [spaced] puts spaces
+     * between the words of languages written without them (Japanese, #61).
      */
-    private suspend fun recognizeOnce(recognizer: SpeechRecognizer, phrase: Phrase, padMs: Long): RecognitionResult {
+    private suspend fun recognizeOnce(
+        recognizer: SpeechRecognizer,
+        phrase: Phrase,
+        padMs: Long,
+        spaced: (String) -> String,
+    ): RecognitionResult {
         val pad = ShortArray((padMs * Resampler.TARGET_SAMPLE_RATE / 1000).toInt())
         val file = withContext(Dispatchers.IO) {
             File(context.cacheDir, "phrase.wav").apply { writeBytes(Wav.encode(pad + phrase.samples + pad)) }
@@ -229,15 +240,16 @@ class MlKitTranscriber(
                         responses += r.javaClass.simpleName
                         when (r) {
                             is SpeechRecognizerResponse.PartialTextResponse -> {
-                                currentPartial = r.text
-                                val count = finalizedWords + WordTimingEstimator.tokenize(r.text).size
+                                currentPartial = spaced(r.text)
+                                val count = finalizedWords + WordTimingEstimator.tokenize(currentPartial).size
                                 progress += RecognitionProgress(now - firstResponseAt, count)
                             }
 
                             is SpeechRecognizerResponse.FinalTextResponse -> {
-                                text.append(r.text).append(' ')
+                                val final = spaced(r.text)
+                                text.append(final).append(' ')
                                 currentPartial = ""
-                                finalizedWords += WordTimingEstimator.tokenize(r.text).size
+                                finalizedWords += WordTimingEstimator.tokenize(final).size
                                 progress += RecognitionProgress(now - firstResponseAt, finalizedWords)
                             }
 

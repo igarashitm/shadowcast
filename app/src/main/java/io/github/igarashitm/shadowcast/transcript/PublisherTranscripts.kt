@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.transcript
 
+import io.github.igarashitm.shadowcast.language.Languages
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -9,16 +10,17 @@ import okhttp3.Request
 /** Downloads a transcript the publisher links from the feed and turns it into segments. */
 class PublisherTranscripts(private val client: OkHttpClient) {
     /** Loads the transcript at [url]; throws [IOException] with a readable message when it can't be used. */
-    suspend fun load(url: String, type: String): Loaded = withContext(Dispatchers.IO) {
-        val format = PublisherTranscript.formatOf(type) ?: throw IOException("Unsupported transcript type $type")
-        val text = fetch(url)
-        val segments = try {
-            PublisherTranscript.toSegments(format, PublisherTranscript.parse(format, text))
-        } catch (e: Exception) {
-            throw IOException("Couldn't read the ${format.label} transcript: ${e.message}", e)
+    suspend fun load(url: String, type: String, language: String = Languages.ENGLISH): Loaded =
+        withContext(Dispatchers.IO) {
+            val format = PublisherTranscript.formatOf(type) ?: throw IOException("Unsupported transcript type $type")
+            val text = fetch(url)
+            val segments = try {
+                PublisherTranscript.toSegments(format, PublisherTranscript.parse(format, text), language)
+            } catch (e: Exception) {
+                throw IOException("Couldn't read the ${format.label} transcript: ${e.message}", e)
+            }
+            Loaded(segments, PublisherTranscript.engine(format))
         }
-        Loaded(segments, PublisherTranscript.engine(format))
-    }
 
     /** Loads an untimed (HTML or plain text) transcript at [url] as paragraphs ([TextTranscript]). */
     suspend fun loadText(url: String, type: String): List<TranscriptParagraph> = withContext(Dispatchers.IO) {

@@ -3,6 +3,8 @@ package io.github.igarashitm.shadowcast.transcript
 import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.feed.TranscriptLink
 import io.github.igarashitm.shadowcast.language.Languages
+import io.github.igarashitm.shadowcast.language.Sentences
+import io.github.igarashitm.shadowcast.language.Words
 import org.json.JSONObject
 
 /** One timed line of a publisher transcript: a subtitle cue, or a JSON segment (often one word). */
@@ -55,9 +57,13 @@ object PublisherTranscript {
         Format.VTT, Format.SRT -> parseSubtitles(text)
     }
 
-    /** Builds transcript segments from [cues]; throws if there's nothing usable. */
-    fun toSegments(format: Format, cues: List<Cue>): List<TranscriptSegment> {
+    /**
+     * Builds transcript segments from [cues] in [language]; throws if there's nothing usable.
+     * Japanese cues get spaces between their words ([Words.spaced], #61).
+     */
+    fun toSegments(format: Format, cues: List<Cue>, language: String = Languages.ENGLISH): List<TranscriptSegment> {
         val sorted = cues.filter { it.text.isNotBlank() }.sortedBy { it.startMs }
+            .map { if (Words.unspaced(language)) it.copy(text = Words.spaced(it.text, language)) else it }
         require(sorted.isNotEmpty()) { "The transcript has no timed text" }
         val groups = if (format == Format.JSON) sentences(sorted) else sorted.map { listOf(it) }
         val segments = ArrayList<TranscriptSegment>()
@@ -100,7 +106,7 @@ object PublisherTranscript {
             }
             current += cue
             words += WordTimingEstimator.tokenize(cue.text).size
-            if (cue.text.trimEnd().lastOrNull() in SENTENCE_END) {
+            if (Sentences.ends(cue.text.trimEnd())) {
                 groups += current
                 current = ArrayList()
                 words = 0
@@ -163,7 +169,6 @@ object PublisherTranscript {
     private const val PUBLISHER = "Publisher"
     private const val SENTENCE_PAUSE_MS = 1_200L
     private const val MAX_SENTENCE_WORDS = 30
-    private val SENTENCE_END = setOf('.', '?', '!')
     private val VOICE = Regex("<v(?:\\.[^ >]*)?\\s+([^>]+)>")
     private val TAG = Regex("<[^>]*>")
 

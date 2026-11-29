@@ -32,8 +32,10 @@ import io.github.igarashitm.shadowcast.data.TranscribeAhead
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.feed.FeedText
+import io.github.igarashitm.shadowcast.language.JapaneseWords
 import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.language.Languages
+import io.github.igarashitm.shadowcast.language.Words
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
 import io.github.igarashitm.shadowcast.lookup.IcuWordBreaker
@@ -46,6 +48,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.LookupUpdate
 import io.github.igarashitm.shadowcast.lookup.TextApp
 import io.github.igarashitm.shadowcast.lookup.TextApps
+import io.github.igarashitm.shadowcast.lookup.WordBreaker
 import io.github.igarashitm.shadowcast.lookup.withWords
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
@@ -68,6 +71,7 @@ import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.SourceFacts
 import io.github.igarashitm.shadowcast.transcript.StoredAlignment
+import io.github.igarashitm.shadowcast.transcript.TextUnits
 import io.github.igarashitm.shadowcast.transcript.TimeMap
 import io.github.igarashitm.shadowcast.transcript.TimedWord
 import io.github.igarashitm.shadowcast.transcript.Transcriber
@@ -487,8 +491,14 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val words = raw.flatMap { it.words }.map { TimedWord(it.text, it.startMs) }
         val durationMs = episode.durationMs.takeIf { it > 0 } ?: AudioDecoder.durationMs(app, uri)
         DebugLog.i("Sync", "Syncing the publisher transcript of \"${episode.title}\" with its audio")
-        val result = TranscriptAligner(words, durationMs, TranscriberSampler(transcriber, uri), Logger.debugLog("Sync"))
-            .align()
+        val language = languageOf(episode)
+        val result = TranscriptAligner(
+            words,
+            durationMs,
+            TranscriberSampler(transcriber, uri, language),
+            Logger.debugLog("Sync"),
+            TextUnits.forLanguage(language),
+        ).align()
         val stored = when (result) {
             is Alignment.Aligned -> StoredAlignment(key, result.map)
             is Alignment.Failed -> StoredAlignment(key, null, result.reason)
@@ -564,7 +574,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     continue
                 }
-                val text = translator.translate(TranslationPlan.text(segment), sourceLanguage, language.code)
+                val text = translator.translate(
+                    TranslationPlan.text(segment, Words.separator(sourceLanguage)),
+                    sourceLanguage,
+                    language.code,
+                )
                 store.appendTranslation(id, language.code, segment.index, text, source)
                 setTranslation(language) {
                     it?.copy(texts = it.texts + (segment.index to text), status = TranslationStatus.Translating)
@@ -612,6 +626,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         )
         val language = languageOf(episode)
         if (language != Languages.ENGLISH) DebugLog.i("Library", "\"${episode.title}\" is in $language")
+        if (Words.unspaced(language)) viewModelScope.launch(Dispatchers.Default) { JapaneseWords.warmUp() }
         _state.update {
             PlayerState(
                 episode = episode,
@@ -687,7 +702,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             null
         }
         if (paragraphs != null) {
-            when (val result = UntimedAlignment.align(paragraphs, store.loadTranscript(id))) {
+            when (val result = UntimedAlignment.align(paragraphs, store.loadTranscript(id), languageOf(episode))) {
                 is UntimedAlignment.Result.Timed -> {
                     store.replaceTranscript(id, result.segments, TranscriptSource.PUBLISHER)
                     val key = episode.uri?.let { AudioFileKey.of(getApplication(), it) }.orEmpty()
@@ -830,7 +845,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         pendingPublisherLoad = false
         _state.update { it.copy(status = TranscriptStatus.LoadingPublisherTranscript) }
         val loaded = try {
-            publisherTranscripts.load(url, type)
+            publisherTranscripts.load(url, type, languageOf(episode))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1402,11 +1417,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         val range = s.selection ?: return
         val selected = s.words.subList(range.first, range.last + 1)
-        val expression = selected.joinToString(" ") { it.text }.trim(*LookupStack.TRIM_CHARS)
+        val separator = Words.separator(s.language)
+        val expression = selected.joinToString(separator) { it.text }.trim(*LookupStack.TRIM_CHARS)
         val firstSegment = (selected.first().segmentIndex - 1).coerceAtLeast(0)
         val lastSegment = (selected.last().segmentIndex + 1).coerceAtMost(s.segments.lastIndex)
-        val context = (firstSegment..lastSegment).joinToString(" ") { i ->
-            s.segments[i].words.joinToString(" ") { it.text }
+        val context = (firstSegment..lastSegment).joinToString(separator) { i ->
+            s.segments[i].words.joinToString(separator) { it.text }
         }
 
         val about = s.episode?.let { e ->
@@ -1423,6 +1439,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 about,
                 source = LookupLanguage.of(_state.value.language),
                 answer = language,
+                forms = if (s.language ==
+                    Languages.JAPANESE
+                ) {
+                    JapaneseWords.words(expression).flatMap { it.forms }
+                } else {
+                    emptyList()
+                },
             )
         lookUp(request) { LookupStack.of(it) }
         viewModelScope.launch {
@@ -1498,7 +1521,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                             LookupStatus.DownloadingTranslation(update.language.englishName)
 
                         is LookupUpdate.Answer -> LookupStatus.Answer(
-                            if (update.done) update.lines.withWords(IcuWordBreaker) else update.lines,
+                            if (update.done) update.lines.withWords(WORD_BREAKER) else update.lines,
                             update.done,
                         )
 
@@ -1721,6 +1744,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         const val TIMING_PUBLISHER =
             "Timing the publisher transcript with the audio; showing the on-device one meanwhile."
         const val SYNC_FAILED = "Couldn't sync this transcript with the audio; tap Transcribe on device instead."
+
+        /** Words in lookup answers: the transcript's Japanese words for Japanese (#61), ICU's otherwise. */
+        val WORD_BREAKER = WordBreaker { text, language ->
+            if (Words.unspaced(language)) JapaneseWords.ranges(text) else IcuWordBreaker.words(text, language)
+        }
 
         /** The debug switch's "ten times slower", for trying the speed note on a fast device. */
         const val DEBUG_SLOW_FACTOR = 10.0

@@ -84,8 +84,10 @@ class TranscriptAligner(
     private val durationMs: Long,
     private val sampler: AudioSampler,
     private val log: Logger,
+    /** Characters for Japanese, words otherwise ([TextUnits], #61). */
+    private val units: TextUnits = TextUnits.WORDS,
 ) {
-    private val index = TextAnchors.index(transcript)
+    private val index = TextAnchors.index(transcript, units)
     private var recognizedMs = 0L
 
     /** What a stretch of audio matched: the median offset and the audio times of its first and last anchors. */
@@ -190,7 +192,7 @@ class TranscriptAligner(
 
     /** Where recognized [words] sit in the transcript, if enough of them line up. */
     fun match(words: List<TimedWord>): Match? {
-        val hyp = TextAnchors.tokens(words)
+        val hyp = TextAnchors.tokens(words, units)
         val chain = index.chain(hyp)
         if (chain.size < MIN_ANCHORS) return null
         val offsets = chain.map { hyp[it.hyp].startMs - index.tokens[it.ref].startMs }.sorted()

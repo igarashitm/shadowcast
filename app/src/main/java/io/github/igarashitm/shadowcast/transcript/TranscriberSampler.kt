@@ -3,6 +3,7 @@ package io.github.igarashitm.shadowcast.transcript
 import android.content.Context
 import android.net.Uri
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.language.Languages
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -14,12 +15,16 @@ import kotlinx.coroutines.withContext
  * transcribes from the requested position, with the usual retries and through the shared model
  * gate, and stops once the range is covered. A failure counts as hearing nothing there.
  */
-class TranscriberSampler(private val transcriber: Transcriber, private val audio: Uri) : AudioSampler {
+class TranscriberSampler(
+    private val transcriber: Transcriber,
+    private val audio: Uri,
+    private val language: String = Languages.ENGLISH,
+) : AudioSampler {
     override suspend fun words(fromMs: Long, durationMs: Long): List<TimedWord> {
         val endMs = fromMs + durationMs
         val words = mutableListOf<TimedWord>()
         try {
-            transcriber.transcribe(audio, ResumePoint(fromMs, 0, 0)).transformWhile { update ->
+            transcriber.transcribe(audio, ResumePoint(fromMs, 0, 0), language = language).transformWhile { update ->
                 emit(update)
                 !(update is TranscriptionUpdate.Progress && update.processedMs >= endMs)
             }.collect { update ->

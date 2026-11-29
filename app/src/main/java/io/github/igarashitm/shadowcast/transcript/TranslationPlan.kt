@@ -19,6 +19,7 @@ object TranslationPlan {
             ?.index
     }
 
-    /** The text sent for translation: the phrase's words joined back into a sentence. */
-    fun text(segment: TranscriptSegment): String = segment.words.joinToString(" ") { it.text }
+    /** The text sent for translation: the phrase's words joined back into a sentence ([separator] "" for Japanese). */
+    fun text(segment: TranscriptSegment, separator: String = " "): String =
+        segment.words.joinToString(separator) { it.text }
 }

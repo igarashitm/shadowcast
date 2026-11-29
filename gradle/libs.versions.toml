@@ -7,6 +7,7 @@ lifecycle = "2.10.0"
 media3 = "1.8.0"
 coroutines = "1.11.0"
 junit = "4.13.2"
+kuromoji = "0.9.0"
 mlkitGenaiSpeech = "1.0.0-alpha2"
 mlkitGenaiPrompt = "1.0.0-beta5"
 mlkitTranslate = "17.0.3"
@@ -42,6 +43,7 @@ mlkit-language-id = { group = "com.google.mlkit", name = "language-id", version.
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+kuromoji-ipadic = { group = "com.atilika.kuromoji", name = "kuromoji-ipadic", version.ref = "kuromoji" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }

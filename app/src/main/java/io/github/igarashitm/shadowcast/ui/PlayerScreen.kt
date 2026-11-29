@@ -81,6 +81,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,6 +90,7 @@ import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.language.Languages
+import io.github.igarashitm.shadowcast.language.Words
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.TextApp
 import io.github.igarashitm.shadowcast.lookup.TextApps
@@ -253,7 +255,8 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
             Column {
                 state.selection?.let { range ->
                     SelectionBar(
-                        text = state.words.subList(range.first, range.last + 1).joinToString(" ") { it.text },
+                        text = state.words.subList(range.first, range.last + 1)
+                            .joinToString(Words.separator(state.language)) { it.text },
                         onExplain = vm::explainSelection,
                         onCancel = vm::clearSelection,
                     )
@@ -300,6 +303,7 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 onSelectionDrag = vm::dragSelection,
                 translations = state.translation?.texts.orEmpty(),
                 onRenameSpeaker = vm::renameSpeaker,
+                unspaced = Words.unspaced(state.language),
                 autoSpeakers = state.autoSpeakers,
                 onRejectSpeaker = vm::rejectSpeakerName,
                 adsBefore = state.adsBefore,
@@ -523,6 +527,7 @@ private fun Transcript(
     onSelectionDrag: (Int) -> Unit,
     translations: Map<Int, String>,
     onRenameSpeaker: (from: String, to: String) -> Unit,
+    unspaced: Boolean,
     autoSpeakers: Set<String>,
     onRejectSpeaker: (String) -> Unit,
     adsBefore: Map<Int, AdSpan>,
@@ -584,6 +589,7 @@ private fun Transcript(
                 layout = layout,
                 translation = translations[segment.index],
                 adBefore = adsBefore[segment.index],
+                unspaced = unspaced,
             )
         }
     }
@@ -605,6 +611,7 @@ private fun SegmentRow(
     layout: WordLayout,
     translation: String?,
     adBefore: AdSpan?,
+    unspaced: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -658,8 +665,11 @@ private fun SegmentRow(
             )
             return@Column
         }
+        // Words are laid out as boxes, so lines break only between words. Japanese has no spaces
+        // and its punctuation is part of the word before it (JapaneseWords), which keeps 、。 off the
+        // start of a line without a line breaker.
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (unspaced) 0.dp else 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             for (word in segment.words) {
@@ -682,6 +692,7 @@ private fun SegmentRow(
                     foreground = foreground,
                     onClick = { onWordTap(word) },
                     onLongClick = { onWordLongPress(word) },
+                    horizontalPadding = if (unspaced) 1.dp else 3.dp,
                     modifier = Modifier.onGloballyPositioned { layout.place(word.index, it.boundsInWindow()) },
                 )
                 DisposableEffect(word.index) { onDispose { layout.remove(word.index) } }
@@ -827,6 +838,7 @@ private fun TranscriptWordText(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 3.dp,
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -834,7 +846,7 @@ private fun TranscriptWordText(
             .clip(RoundedCornerShape(6.dp))
             .background(background)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 3.dp, vertical = 1.dp),
+            .padding(horizontal = horizontalPadding, vertical = 1.dp),
     ) {
         Text(
             text = text,

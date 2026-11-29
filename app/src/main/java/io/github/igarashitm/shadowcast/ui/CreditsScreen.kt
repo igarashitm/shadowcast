@@ -43,6 +43,15 @@ val MODEL_CREDITS = listOf(
         source = "huggingface.co/" + AsrModels.PARAKEET_SMALL.repo,
     ),
     ModelCredit(
+        title = "Kuromoji with mecab-ipadic",
+        use = "Japanese words in transcripts and lookups (bundled)",
+        credit = "Kuromoji by Atilika Inc. and contributors (Apache-2.0), with the mecab-ipadic-2.7.0 dictionary by " +
+            "the Nara Institute of Science and Technology, whose entries largely come from ICOT Free Software. " +
+            "Provided without any warranty.",
+        licence = "Apache-2.0 (Kuromoji) · mecab-ipadic licence (NAIST, ICOT), notice in the app's assets",
+        source = "github.com/atilika/kuromoji",
+    ),
+    ModelCredit(
         title = SpeakerModels.DEFAULT.name,
         use = "Speaker labels",
         credit = SpeakerModels.DEFAULT.attribution,
@@ -64,7 +73,8 @@ fun CreditsScreen(onBack: () -> Unit) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
             Text(
-                "Shadowcast downloads these models when you turn on what needs them. They run on your device.",
+                "Shadowcast downloads these models when you turn on what needs them, apart from the bundled " +
+                    "Japanese dictionary. They run on your device.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(16.dp),
             )

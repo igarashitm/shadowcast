@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.lookup
 
 import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.language.LanguageFeatures
+import io.github.igarashitm.shadowcast.language.WordForm
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -20,6 +21,11 @@ data class LookupRequest(
     val about: String?,
     val source: LookupLanguage,
     val answer: LookupLanguage,
+    /**
+     * The expression's morphemes with dictionary forms and readings, for Japanese (#61): what a
+     * dictionary lookup and readings in the popup need (#62). Empty for other languages.
+     */
+    val forms: List<WordForm> = emptyList(),
 )
 
 /**
