@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.asr
 
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
 import androidx.core.content.edit
 import io.github.igarashitm.shadowcast.debug.DebugLog
@@ -45,9 +46,35 @@ class ParakeetSetup(
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
     init {
-        guard.checkPreviousRun()
+        guard.forgetUncheckedCounts()
+        guard.checkPreviousRun(previousExits())
         fallBackAfterCrashes()
     }
+
+    /**
+     * Why recent processes of this app ended, newest first, from Android's records (API 30+),
+     * with memory figures in the description so the log shows whether a model ran out of memory.
+     */
+    private fun previousExits(): List<ProcessExit> = runCatching {
+        val manager = context.getSystemService(ActivityManager::class.java)
+        manager.getHistoricalProcessExitReasons(context.packageName, 0, MAX_EXITS).map { info ->
+            ProcessExit(
+                kind = when (info.reason) {
+                    ApplicationExitInfo.REASON_CRASH -> ProcessExit.Kind.CRASH
+                    ApplicationExitInfo.REASON_CRASH_NATIVE -> ProcessExit.Kind.NATIVE_CRASH
+                    ApplicationExitInfo.REASON_ANR -> ProcessExit.Kind.ANR
+                    ApplicationExitInfo.REASON_LOW_MEMORY -> ProcessExit.Kind.LOW_MEMORY
+                    ApplicationExitInfo.REASON_SIGNALED -> ProcessExit.Kind.SIGNALED
+                    ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> ProcessExit.Kind.EXCESSIVE_RESOURCE_USE
+                    else -> ProcessExit.Kind.OTHER
+                },
+                timestampMs = info.timestamp,
+                foreground = info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_PERCEPTIBLE,
+                description = "reason ${info.reason}, status ${info.status}, importance ${info.importance}, " +
+                    "pss ${info.pss} kB, rss ${info.rss} kB, ${info.description.orEmpty()}",
+            )
+        }
+    }.onFailure { DebugLog.w(TAG, "Couldn't read why the previous process ended", it) }.getOrDefault(emptyList())
 
     val chosen: AsrModel? get() = AsrModels.of(settings.current.parakeetModel)
 
@@ -124,5 +151,6 @@ class ParakeetSetup(
 
     private companion object {
         const val TAG = "Asr"
+        const val MAX_EXITS = 5
     }
 }

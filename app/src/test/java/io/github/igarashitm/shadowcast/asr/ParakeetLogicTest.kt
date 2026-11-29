@@ -169,29 +169,61 @@ class ParakeetLogicTest {
     }
 
     @Test
-    fun twoCrashesWithTheLargeModelSwitchToTheSmallOne() {
+    fun onlyRealFailuresWithTheModelLoadedCount() {
         val marks = Marks()
         val log = Lines()
-        val guard = CrashGuard(marks, log)
+        var now = 1_000L
+        val guard = CrashGuard(marks, log) { now }
         val large = AsrModels.PARAKEET_LARGE
+        fun exit(kind: ProcessExit.Kind, foreground: Boolean = true) = ProcessExit(kind, now + 10, foreground, "test")
+        fun run(vararg exits: ProcessExit) {
+            guard.loading(large)
+            CrashGuard(marks, log) { now }.checkPreviousRun(exits.toList())
+            now += 1_000
+        }
 
-        guard.checkPreviousRun()
+        guard.checkPreviousRun(emptyList())
+        run(exit(ProcessExit.Kind.OTHER))
+        run(exit(ProcessExit.Kind.LOW_MEMORY, foreground = false))
+        run()
+        run(ProcessExit(ProcessExit.Kind.CRASH, 0, true, "before the model loaded"))
         guard.loading(large)
         guard.released()
-        guard.checkPreviousRun()
-        assertNull(guard.fallBack(large))
+        guard.checkPreviousRun(listOf(exit(ProcessExit.Kind.CRASH)))
+        assertNull("swipes, updates, background kills and ends without a record don't count", guard.fallBack(large))
 
-        guard.loading(large)
-        CrashGuard(marks, log).checkPreviousRun()
+        run(exit(ProcessExit.Kind.NATIVE_CRASH))
         assertNull(guard.fallBack(large))
-        guard.loading(large)
-        CrashGuard(marks, log).checkPreviousRun()
+        run(exit(ProcessExit.Kind.LOW_MEMORY, foreground = true))
         assertEquals(AsrModels.PARAKEET_SMALL, guard.fallBack(large))
         assertNull(guard.fallBack(AsrModels.PARAKEET_SMALL))
-        assertTrue(log.lines.contains("W The app stopped while parakeet-tdt-0.6b-v2 was loaded or running (2 times)"))
+        assertTrue(
+            log.lines.contains(
+                "W The app failed while parakeet-tdt-0.6b-v2 was loaded or running (2 times): LOW_MEMORY",
+            ),
+        )
+        assertTrue(log.lines.any { it.startsWith("Not counted as a failure of parakeet-tdt-0.6b-v2: no exit record") })
+        assertTrue(
+            log.lines.any {
+                it.startsWith("Previous process ended with parakeet-tdt-0.6b-v2 loaded: LOW_MEMORY")
+            },
+        )
 
         guard.reset(large)
         assertNull(guard.fallBack(large))
+    }
+
+    @Test
+    fun countsFromBeforeExitReasonsAreForgottenOnce() {
+        val marks = Marks()
+        val log = Lines()
+        marks.putInt("crashes.parakeet-tdt-0.6b-v2", 2)
+        val guard = CrashGuard(marks, log)
+        guard.forgetUncheckedCounts()
+        assertNull(guard.fallBack(AsrModels.PARAKEET_LARGE))
+        marks.putInt("crashes.parakeet-tdt-0.6b-v2", 2)
+        guard.forgetUncheckedCounts()
+        assertEquals("only once", AsrModels.PARAKEET_SMALL, guard.fallBack(AsrModels.PARAKEET_LARGE))
     }
 
     @Test
