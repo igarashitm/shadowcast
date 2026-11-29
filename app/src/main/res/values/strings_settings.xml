@@ -143,4 +143,19 @@
     <string name="settings_hands_free_twice_summary">Hear the phrase again before the pause.</string>
     <string name="settings_hands_free_tone">Tone at each pause</string>
     <string name="settings_hands_free_tone_summary">A short, quiet beep, so the pause is clearly on purpose.</string>
+    <string name="settings_section_sync">Sync (experimental)</string>
+    <string name="settings_sync_summary">Keeps subscriptions, played episodes, positions and Up Next in step between your devices through one file you keep in Google Drive (or another storage app). Create it on one device and choose the same file on the others. The app reads and writes only that file and makes no network request for it; the storage app moves it, and the file is visible there. Downloads, transcripts and settings aren\'t synced.</string>
+    <string name="settings_sync_file">Sync file: %1$s</string>
+    <string name="settings_sync_file_unknown">chosen</string>
+    <string name="settings_sync_last">Last synced %1$s</string>
+    <string name="settings_sync_never">Not synced yet</string>
+    <string name="settings_sync_now">Sync now</string>
+    <string name="settings_sync_stop">Stop syncing</string>
+    <string name="settings_sync_create">Create sync file</string>
+    <string name="settings_sync_choose">Choose existing file</string>
+    <string name="settings_sync_choose_other">Choose another file</string>
+    <string name="settings_sync_error_access">Lost access to the sync file. Choose it again with Choose another file.</string>
+    <string name="settings_sync_error_gone">The sync file was deleted or moved. Choose it again, or create a new one.</string>
+    <string name="settings_sync_error_format">That file isn\'t a Shadowcast sync file, or a newer version of the app wrote it. Update the app or choose another file.</string>
+    <string name="settings_sync_error_failed">Sync failed. Try Sync now again; the Debug screen\'s log has the details.</string>
 </resources>

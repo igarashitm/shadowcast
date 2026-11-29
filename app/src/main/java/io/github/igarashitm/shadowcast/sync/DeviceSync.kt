@@ -1,0 +1,326 @@
+package io.github.igarashitm.shadowcast.sync
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.OpenableColumns
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import io.github.igarashitm.shadowcast.data.EpisodeSort
+import io.github.igarashitm.shadowcast.data.EpisodeStore
+import io.github.igarashitm.shadowcast.data.PodcastRepository
+import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
+import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.playback.NowPlaying
+import io.github.igarashitm.shadowcast.settings.AppSettings
+import java.io.File
+import java.io.FileNotFoundException
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** Why the last sync failed, for Settings to explain. */
+enum class SyncError {
+    /** The app can no longer open the file (permission revoked, or the storage app removed). */
+    LostAccess,
+
+    /** The file was deleted or moved away. */
+    FileGone,
+
+    /** The file isn't a sync file, or a newer app version wrote it. */
+    NotASyncFile,
+
+    /** Anything else; the debug log has the details. */
+    Failed,
+}
+
+/** What Settings and the Debug screen show about sync. */
+data class SyncStatus(
+    val fileName: String? = null,
+    val running: Boolean = false,
+    val lastSyncAt: Long? = null,
+    val lastError: SyncError? = null,
+    /** Each device's section as the last read saw it, newest first, and when that read was. */
+    val lastRead: List<SectionSeen> = emptyList(),
+    val lastReadAt: Long? = null,
+)
+
+/**
+ * Syncs subscriptions, played marks, positions and Up Next through the sync file the user picked
+ * (#70, experimental): read every device's section, merge ([SyncMerge]), apply to the database,
+ * write this device's section back ([SharedFileStorage]). The app makes no network request for
+ * it; the storage app (usually Drive) moves the file. Nothing happens while no file is chosen.
+ *
+ * Between syncs it keeps the last merge and the library as it was right after, which is how
+ * [SyncMerge.stamp] tells this device's own changes from ones it received.
+ */
+class DeviceSync(
+    private val context: Context,
+    private val database: ShadowcastDatabase,
+    private val podcasts: PodcastRepository,
+    private val episodes: EpisodeStore,
+    private val settings: AppSettings,
+    private val nowPlaying: NowPlaying,
+    private val scope: CoroutineScope,
+) {
+    private val prefs = context.getSharedPreferences("sync", Context.MODE_PRIVATE)
+    private val dir = File(context.filesDir, "sync")
+    private val mergedFile = File(dir, "merged.json")
+    private val lastFile = File(dir, "last.json")
+    private val mutex = Mutex()
+    private var pending: Job? = null
+
+    private val _status = MutableStateFlow(
+        SyncStatus(
+            lastSyncAt = prefs.getLong(KEY_LAST_SYNC, 0).takeIf { it > 0 },
+            lastError = prefs.getString(KEY_LAST_ERROR, null)?.let { name ->
+                SyncError.entries.firstOrNull {
+                    it.name ==
+                        name
+                }
+            },
+        ),
+    )
+    val status: StateFlow<SyncStatus> = _status.asStateFlow()
+
+    private val deviceId: String
+        get() = prefs.getString(KEY_DEVICE, null) ?: UUID.randomUUID().toString().replace("-", "").take(16)
+            .also { prefs.edit { putString(KEY_DEVICE, it) } }
+
+    private val label: String get() = "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+
+    init {
+        settings.current.syncFile.ifEmpty { null }?.let { uri ->
+            scope.launch(Dispatchers.IO) { _status.update { it.copy(fileName = displayName(uri)) } }
+        }
+    }
+
+    /**
+     * Syncs after [delayMs], replacing a sync requested earlier that hasn't started; does nothing
+     * without a sync file. Several requests in a row (pauses, foreground) make one sync.
+     */
+    fun request(reason: String, delayMs: Long = 0) {
+        if (settings.current.syncFile.isEmpty()) return
+        pending?.cancel()
+        pending = scope.launch {
+            delay(delayMs)
+            scope.launch { syncNow(reason) }
+        }
+    }
+
+    /** Uses the document at [uri] (read and write permission already taken) and syncs with it. */
+    fun useFile(uri: String) {
+        if (settings.current.syncFile != uri) {
+            mergedFile.delete()
+            lastFile.delete()
+        }
+        settings.update { it.copy(syncFile = uri) }
+        SyncWorker.schedule(context, enabled = true)
+        scope.launch(Dispatchers.IO) { _status.update { it.copy(fileName = displayName(uri), lastError = null) } }
+        DebugLog.i(TAG, "Sync file chosen")
+        request("sync file chosen")
+    }
+
+    /** Stops syncing; the file stays where it is, and the app gives up its access to it. */
+    fun stop() {
+        val uri = settings.current.syncFile.ifEmpty { null } ?: return
+        pending?.cancel()
+        settings.update { it.copy(syncFile = "") }
+        SyncWorker.schedule(context, enabled = false)
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                uri.toUri(),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }
+        mergedFile.delete()
+        lastFile.delete()
+        prefs.edit {
+            remove(KEY_LAST_SYNC)
+            remove(KEY_LAST_ERROR)
+        }
+        _status.value = SyncStatus()
+        DebugLog.i(TAG, "Sync stopped")
+    }
+
+    /** Syncs now, after any sync already running. Returns whether it succeeded. */
+    suspend fun syncNow(reason: String): Boolean = mutex.withLock {
+        val uri = settings.current.syncFile.ifEmpty { null } ?: return@withLock false
+        _status.update { it.copy(running = true) }
+        val error = try {
+            withContext(NonCancellable + Dispatchers.IO) { sync(uri, reason) }
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
+            DebugLog.w(TAG, "Lost access to the sync file", e)
+            SyncError.LostAccess
+        } catch (e: FileNotFoundException) {
+            DebugLog.w(TAG, "The sync file is gone", e)
+            SyncError.FileGone
+        } catch (e: SyncFormatException) {
+            DebugLog.w(TAG, "Not a sync file: ${e.message}")
+            SyncError.NotASyncFile
+        } catch (e: Exception) {
+            DebugLog.e(TAG, "Sync failed", e)
+            SyncError.Failed
+        }
+        val now = System.currentTimeMillis()
+        prefs.edit {
+            if (error == null) putLong(KEY_LAST_SYNC, now)
+            if (error == null) remove(KEY_LAST_ERROR) else putString(KEY_LAST_ERROR, error.name)
+        }
+        _status.update {
+            it.copy(running = false, lastError = error, lastSyncAt = if (error == null) now else it.lastSyncAt)
+        }
+        error == null
+    }
+
+    private suspend fun sync(uri: String, reason: String) {
+        val storage = SharedFileStorage(load = { read(uri) }, save = { write(uri, it) })
+        val started = System.currentTimeMillis()
+        val device = deviceId
+        val sections = storage.read()
+        val seen = SectionSeen.of(sections, started)
+        _status.update { it.copy(lastRead = seen, lastReadAt = started) }
+        DebugLog.i(
+            TAG,
+            "Read the sync file ($reason): " + seen.joinToString("; ") { it.describe() }.ifEmpty { "no devices yet" },
+        )
+        val previous = mergedFile.takeIf { it.exists() }?.readText()?.let(SyncFormat::decode)
+        val last = lastFile.takeIf { it.exists() }?.readText()?.let(SyncFormat::decodeLocal)
+        val local = snapshot()
+        val own = SyncMerge.stamp(previous, last, local, device, started)
+        var merged = SyncMerge.merge(listOf(own) + sections.filter { it.device != device }, device, started)
+            .copy(label = label, writes = (previous?.writes ?: 0) + 1)
+
+        val subscriptions = SyncMerge.plan(merged, local, loadedKey(local))
+        merged = applySubscriptions(subscriptions, merged)
+        val afterSubscribing = if (subscriptions.subscribe.isEmpty()) local else snapshot()
+        val plan = SyncMerge.plan(merged, afterSubscribing, loadedKey(afterSubscribing))
+        apply(plan)
+
+        dir.mkdirs()
+        mergedFile.writeText(SyncFormat.encode(merged))
+        lastFile.writeText(SyncFormat.encodeLocal(snapshot()))
+        storage.write(merged)
+        DebugLog.i(
+            TAG,
+            "Wrote section #${merged.writes} (${merged.podcasts.size} podcasts, ${merged.episodes.size} episodes); " +
+                "applied ${subscriptions.subscribe.size} subscribed, ${subscriptions.unsubscribe.size} unsubscribed, " +
+                "${plan.podcasts.size} podcast settings, ${plan.episodes.size} episodes" +
+                if (plan.upNext != null) ", Up Next order" else "",
+        )
+    }
+
+    /** The library as sync sees it: subscriptions, podcast episodes by feed key, and Up Next. */
+    private suspend fun snapshot(): LocalState {
+        val podcastRows = database.podcasts().listAll()
+        val urls = podcastRows.associate { it.id to it.feedUrl }
+        val keys = HashMap<String, EpisodeKey>()
+        val localEpisodes = HashMap<EpisodeKey, LocalEpisode>()
+        for (e in database.episodes().listPodcastEpisodes()) {
+            val url = e.podcastId?.let(urls::get) ?: continue
+            val key = EpisodeKey(url, e.feedKey ?: continue)
+            keys[e.id] = key
+            localEpisodes[key] = LocalEpisode(e.playedAt != null, e.positionMs, e.playedAt, e.lastOpenedAt)
+        }
+        return LocalState(
+            podcasts = podcastRows.associate {
+                it.feedUrl to LocalPodcast(
+                    sort = it.episodeSort.name,
+                    autoDownload = AutoDownload(it.autoDownload, it.keepLatest),
+                    language = it.languageOverride,
+                    subscribedAt = it.subscribedAt,
+                )
+            },
+            episodes = localEpisodes,
+            upNext = database.episodes().queueIds().mapNotNull(keys::get),
+        ).also { episodeIds = keys.entries.associate { (id, key) -> key to id } }
+    }
+
+    /** Episode ids by sync key, from the latest [snapshot]. */
+    private var episodeIds: Map<EpisodeKey, String> = emptyMap()
+
+    private fun loadedKey(local: LocalState): EpisodeKey? {
+        val id = nowPlaying.loadedId.value ?: return null
+        return episodeIds.entries.firstOrNull { it.value == id }?.key?.takeIf { it in local.episodes }
+    }
+
+    /** Subscribes and unsubscribes as [plan] says; a feed now at another address is marked moved in [merged]. */
+    private suspend fun applySubscriptions(plan: SyncPlan, merged: SyncFile): SyncFile {
+        var result = merged
+        for (url in plan.subscribe) {
+            try {
+                val id = podcasts.subscribe(url)
+                val now = database.podcasts().get(id)?.feedUrl
+                if (now != null && now != url) {
+                    result = result.copy(
+                        podcasts = result.podcasts + (url to result.podcasts.getValue(url).copy(movedTo = now)),
+                    )
+                }
+                DebugLog.i(TAG, "Subscribed to $url from another device")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w(TAG, "Couldn't subscribe to $url from another device; trying again next sync", e)
+            }
+        }
+        for (url in plan.unsubscribe) {
+            val id = database.podcasts().findByFeedUrl(url)?.id ?: continue
+            podcasts.unsubscribe(id)
+            DebugLog.i(TAG, "Unsubscribed from $url on another device")
+        }
+        return result
+    }
+
+    private suspend fun apply(plan: SyncPlan) {
+        for (change in plan.podcasts) {
+            val id = database.podcasts().findByFeedUrl(change.feedUrl)?.id ?: continue
+            change.sort?.let { name ->
+                EpisodeSort.entries.firstOrNull { it.name == name }?.let { podcasts.setEpisodeSort(id, it) }
+            }
+            change.autoDownload?.let { podcasts.setAutoDownload(id, it.enabled, it.keepLatest) }
+            change.language?.let { podcasts.setLanguage(id, it.value) }
+        }
+        for (change in plan.episodes) {
+            val id = episodeIds[change.key] ?: continue
+            episodes.applySynced(id, change.played, change.positionMs)
+        }
+        plan.upNext?.let { order -> episodes.replaceQueue(order.mapNotNull(episodeIds::get)) }
+    }
+
+    private fun read(uri: String): String = context.contentResolver.openInputStream(uri.toUri())?.use { input ->
+        input.bufferedReader().readText()
+    } ?: throw FileNotFoundException("The sync file can't be opened")
+
+    private fun write(uri: String, text: String) {
+        val output = context.contentResolver.openOutputStream(uri.toUri(), "wt")
+            ?: throw FileNotFoundException("The sync file can't be written")
+        output.use { it.write(text.toByteArray()) }
+    }
+
+    private fun displayName(uri: String): String? = runCatching {
+        context.contentResolver.query(uri.toUri(), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
+
+    private companion object {
+        const val TAG = "Sync"
+        const val KEY_DEVICE = "deviceId"
+        const val KEY_LAST_SYNC = "lastSyncAt"
+        const val KEY_LAST_ERROR = "lastError"
+    }
+}

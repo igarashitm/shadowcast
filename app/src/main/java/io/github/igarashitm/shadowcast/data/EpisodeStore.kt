@@ -162,6 +162,36 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
         }
     }
 
+    /**
+     * Sets Up Next to exactly [ids] in this order (#70: another device's order), leaving out ids
+     * that aren't episodes here.
+     */
+    suspend fun replaceQueue(ids: List<String>) = withLock {
+        db.withTransaction {
+            val known = ids.filter { dao.get(it) != null }
+            for (id in dao.queueIds() - known.toSet()) dao.dequeue(id)
+            known.forEachIndexed { i, id -> dao.setQueuePosition(id, i + 1L) }
+        }
+    }
+
+    /**
+     * Takes another device's played mark and position (#70). Unlike [setPlayed], marking played
+     * keeps the position the other device had, and a played episode leaves Up Next as usual.
+     */
+    suspend fun applySynced(id: String, played: Boolean?, positionMs: Long?) {
+        update(id) { episode ->
+            episode.copy(
+                playedAt = when (played) {
+                    true -> episode.playedAt ?: System.currentTimeMillis()
+                    false -> null
+                    null -> episode.playedAt
+                },
+                positionMs = positionMs ?: episode.positionMs,
+            )
+        }
+        if (played == true) dequeue(id)
+    }
+
     suspend fun nextInQueue(currentId: String): Episode? = withLock { dao.nextInQueue(currentId)?.toEpisode() }
 
     /** Marks the episode played if it isn't already, e.g. when playback reaches the end. */

@@ -59,6 +59,7 @@ fun ShadowcastApp(
     val openEpisodePage by podcastsVm.openEpisode.collectAsStateWithLifecycle()
     val refreshingPodcasts by podcastsVm.refreshingAll.collectAsStateWithLifecycle()
     val settings by settingsVm.settings.collectAsStateWithLifecycle()
+    val syncStatus by settingsVm.syncStatus.collectAsStateWithLifecycle()
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
     var libraryTab by rememberSaveable { mutableStateOf(LibraryTab.Podcasts) }
@@ -202,6 +203,7 @@ fun ShadowcastApp(
                             onCancel = llmBenchmarkVm::cancel,
                         ),
                         onOpenLlmBenchmark = llmBenchmarkVm::refresh,
+                        sync = syncStatus.takeIf { settings.syncFile.isNotEmpty() },
                     )
                 }
 
@@ -249,6 +251,13 @@ fun ShadowcastApp(
                             onCancel = settingsVm::cancelRetranscription,
                         ),
                         onBack = { showSettings = false },
+                        sync = SyncSettingsState(
+                            enabled = settings.syncFile.isNotEmpty(),
+                            status = syncStatus,
+                            onUseFile = settingsVm::useSyncFile,
+                            onSyncNow = settingsVm::syncNow,
+                            onStop = settingsVm::stopSync,
+                        ),
                         onDeviceModels = OnDeviceModelsState(
                             states = llmStates,
                             advice = settingsVm.llmAdvice,

@@ -217,6 +217,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _add.value = null
                 openPodcast(podcastId)
+                getApplication<Application>().container.deviceSync.request("subscribed")
                 return@launch
             } catch (e: CancellationException) {
                 throw e
@@ -668,6 +669,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         getApplication<Application>().container.appScope.launch {
             try {
                 repository.unsubscribe(podcastId)
+                getApplication<Application>().container.deviceSync.request("unsubscribed")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

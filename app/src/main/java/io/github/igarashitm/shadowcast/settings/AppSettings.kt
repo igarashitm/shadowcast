@@ -94,6 +94,8 @@ data class Settings(
      * to false before the first release.
      */
     val debugMenu: Boolean = true,
+    /** The sync file's document URI (#70, experimental), or empty while sync is off. */
+    val syncFile: String = "",
 ) {
     /** The library filters as [ShowFilters]. */
     val libraryFilters: ShowFilters
@@ -161,6 +163,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             putString(KEY_LIBRARY_CATEGORY, next.libraryCategory)
             putBoolean(KEY_LIBRARY_TRANSCRIPTS, next.libraryTranscripts)
             putBoolean(KEY_DEBUG_MENU, next.debugMenu)
+            putString(KEY_SYNC_FILE, next.syncFile)
         }
         _settings.value = next
     }
@@ -211,6 +214,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             libraryCategory = prefs.getString(KEY_LIBRARY_CATEGORY, null) ?: defaults.libraryCategory,
             libraryTranscripts = prefs.getBoolean(KEY_LIBRARY_TRANSCRIPTS, defaults.libraryTranscripts),
             debugMenu = prefs.getBoolean(KEY_DEBUG_MENU, defaults.debugMenu),
+            syncFile = prefs.getString(KEY_SYNC_FILE, null) ?: defaults.syncFile,
         )
     }
 
@@ -249,5 +253,6 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_LIBRARY_CATEGORY = "libraryCategory"
         const val KEY_LIBRARY_TRANSCRIPTS = "libraryTranscripts"
         const val KEY_DEBUG_MENU = "debugMenu"
+        const val KEY_SYNC_FILE = "syncFile"
     }
 }

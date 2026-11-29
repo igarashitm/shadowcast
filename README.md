@@ -14,6 +14,7 @@ Planned work is on the [Shadowcast board](https://github.com/users/igarashitm/pr
 
 - **Podcasts**: search the Apple Podcasts directory by name (filter the results by language, guessed on the device and set to the language you study by default, by category, active in the last 3 months, or without explicit shows) and subscribe in one tap, paste an RSS or Atom feed address, or import an OPML export from another podcast app (Podcast Addict, Snipd, …); each podcast's page shows its description, categories and website and lists its episodes, and each episode has a page with its show notes (links open in the browser; images and scripts are never loaded) and chapters. Feeds are checked in the background, and each podcast keeps its newest unplayed episodes downloaded (3 by default, on Wi-Fi). Tap any other episode to download it (in the background, resumable) into `Android/media/io.github.igarashitm.shadowcast/<podcast>/`; downloaded episodes play and transcribe like local files. Episodes are marked played near the end, or by hand. The Podcasts tab filters your subscriptions the same way, by the feed's language, its categories, or *Has transcripts*, and remembers the choice.
 - **Settings**: export subscriptions as OPML, refresh interval, Wi-Fi only, a storage limit for automatic downloads, removing played downloads after a day or a week, the transcription *Engine* (Automatic, Parakeet or ML Kit Basic) and its Parakeet model, *Use Gemini Nano for lookups if available* (off behaves like a device without it), and *About › Model credits*.
+- **Sync between devices (experimental)**: subscriptions, played marks, positions and Up Next through one file in Google Drive (or another storage app) that every device picks in *Settings › Sync*; see Privacy below.
 - **Up Next**: new downloads join a queue (at the end, at the front, or not at all, per podcast) that plays through in order when an episode ends; a phrase loop keeps you where you are. Drag to reorder, or use *Play next* on any episode; played episodes leave it. The player has Details, Transcript and Up Next pages (swipe or tap the tabs). A mini player keeps the current episode at hand while browsing, and on app start offers the one play would resume (paused where you left it).
 - **Recent**: recently opened episodes and audio files with playback position and transcript progress; reopening resumes where you left off.
 - **Background transcription**, on the device: [ML Kit GenAI Speech Recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android) with Gemini Nano ("Advanced") where AICore supports it; elsewhere NVIDIA's [Parakeet TDT](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), once you download a model (the first transcription offers *High accuracy*, 0.6B, 661 MB, or *Standard*, 110M, 137 MB, recommending one for the device); ML Kit's classic model ("Basic") until then or when chosen in Settings. In the benchmark on a MediaTek tablet ([#40](https://github.com/igarashitm/shadowcast/issues/40)) Parakeet had a word error rate of about 10% against Basic's 18%, and ran 2.5 to 10 times faster. Saved as it goes, and resumed if interrupted. While the app is open and idle, the next two downloaded Up Next episodes are transcribed ahead, so their transcripts are usually ready when they start. To redo several transcripts, e.g. after switching engines, use *Re-transcribe downloaded episodes* on a podcast's page or *Re-transcribe* in Settings (by the engine that made them); they are queued the same way, the episode you're playing goes first, and Cancel stops the ones still waiting.
@@ -56,6 +57,19 @@ When ML Kit reports "no speech" for a phrase, Shadowcast keeps any partial text 
 Listening practice should not mean being tracked, so everything about *you* stays on the device:
 transcription, word lookups, your library, playback history and subscriptions. There is no
 account, no analytics, no crash reporting, no ads and no Shadowcast server.
+
+**Sync between devices (experimental, off by default, [#70](https://github.com/igarashitm/shadowcast/issues/70)).**
+If you choose a sync file in *Settings › Sync*, Shadowcast copies part of your library into that
+one file: the feed addresses you subscribe to (and ones you unsubscribed from) with each podcast's
+episode order, automatic downloads and language; for every episode you played or started, the
+feed's episode identifier (GUID or audio address), whether it is played and its position; the Up
+Next order; and, per device, its model name, a random device id, a write counter and when it last
+wrote. Opened local files, downloads, transcripts, lookups and app settings stay on the device.
+The app reads and writes only that file, through Android's document picker, and makes no network
+request for sync: the storage app you picked it in (usually Google Drive) moves the file between
+devices, and the file is visible there like any other. Stop syncing in Settings to forget it; the
+file stays where it is until you delete it. Whether sync keeps this design or moves to Drive's hidden
+app data folder depends on a hand-off test that is still to be done.
 
 Playing podcasts does need the network, though. These are the only connections the app makes;
 each is a direct request to the podcast publisher's or directory's own servers:

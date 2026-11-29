@@ -67,6 +67,7 @@ fun SettingsScreen(
     retranscription: EngineRetranscription,
     onBack: () -> Unit,
     onDeviceModels: OnDeviceModelsState? = null,
+    sync: SyncSettingsState? = null,
 ) {
     var showCredits by remember { mutableStateOf(false) }
     if (showCredits) {
@@ -375,6 +376,11 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (sync != null) {
+                HorizontalDivider()
+                SectionTitle(stringResource(R.string.settings_section_sync))
+                SyncSection(sync)
             }
             HorizontalDivider()
             SectionTitle(stringResource(R.string.settings_section_about))

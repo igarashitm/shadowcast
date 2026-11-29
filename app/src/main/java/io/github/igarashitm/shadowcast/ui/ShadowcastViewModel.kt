@@ -1227,6 +1227,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setForeground(isForeground: Boolean) {
         foreground.value = isForeground
+        if (isForeground) getApplication<Application>().container.deviceSync.request("app in the foreground")
     }
 
     /**

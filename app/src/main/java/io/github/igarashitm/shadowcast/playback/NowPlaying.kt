@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 class NowPlaying {
     val view = MutableStateFlow<PlayingPhrases?>(null)
+
+    /** The episode in the player (playing or paused), whose position a sync leaves alone (#70). */
+    val loadedId = MutableStateFlow<String?>(null)
     val stored = MutableStateFlow<PlayingPhrases?>(null)
 
     /** The phrase loop is on in the player (#66: it takes precedence over hands-free shadowing). */

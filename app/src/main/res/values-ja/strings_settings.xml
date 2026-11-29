@@ -128,4 +128,19 @@
     <string name="settings_hands_free_twice_summary">一時停止の前にもう一度フレーズを聞きます。</string>
     <string name="settings_hands_free_tone">一時停止のたびに音を鳴らす</string>
     <string name="settings_hands_free_tone_summary">短く小さな音で、意図的な一時停止だとわかります。</string>
+    <string name="settings_section_sync">同期 (試験的)</string>
+    <string name="settings_sync_summary">購読、再生済み、再生位置、「次に再生」を、Google ドライブ (または他のストレージアプリ) に置いた 1 つのファイルで端末間でそろえます。1 台でファイルを作成し、他の端末で同じファイルを選んでください。アプリはそのファイルだけを読み書きし、同期のための通信はしません。ファイルはストレージアプリが運び、そこで見えます。ダウンロード、文字起こし、設定は同期しません。</string>
+    <string name="settings_sync_file">同期ファイル: %1$s</string>
+    <string name="settings_sync_file_unknown">選択済み</string>
+    <string name="settings_sync_last">最終同期 %1$s</string>
+    <string name="settings_sync_never">まだ同期していません</string>
+    <string name="settings_sync_now">今すぐ同期</string>
+    <string name="settings_sync_stop">同期をやめる</string>
+    <string name="settings_sync_create">同期ファイルを作成</string>
+    <string name="settings_sync_choose">既存のファイルを選ぶ</string>
+    <string name="settings_sync_choose_other">別のファイルを選ぶ</string>
+    <string name="settings_sync_error_access">同期ファイルにアクセスできなくなりました。「別のファイルを選ぶ」で選び直してください。</string>
+    <string name="settings_sync_error_gone">同期ファイルが削除されたか移動しました。選び直すか、新しく作成してください。</string>
+    <string name="settings_sync_error_format">Shadowcast の同期ファイルではないか、新しいバージョンのアプリが書いたファイルです。アプリを更新するか、別のファイルを選んでください。</string>
+    <string name="settings_sync_error_failed">同期に失敗しました。もう一度「今すぐ同期」を試してください。詳細はデバッグ画面のログにあります。</string>
 </resources>

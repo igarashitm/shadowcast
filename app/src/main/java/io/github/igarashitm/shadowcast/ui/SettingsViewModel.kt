@@ -19,6 +19,7 @@ import io.github.igarashitm.shadowcast.dictionary.DictionaryUpdateWorker
 import io.github.igarashitm.shadowcast.settings.Settings
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import io.github.igarashitm.shadowcast.speaker.ModelState
+import io.github.igarashitm.shadowcast.sync.SyncStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,6 +35,19 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     val settings: StateFlow<Settings> = store.settings
 
     private val speakerModels = app.container.speakerModels
+
+    private val deviceSync = app.container.deviceSync
+
+    /** Sync between devices (#70): the file and how the last sync went. */
+    val syncStatus: StateFlow<SyncStatus> = deviceSync.status
+
+    fun useSyncFile(uri: Uri) = deviceSync.useFile(uri.toString())
+
+    fun syncNow() {
+        app.container.appScope.launch { deviceSync.syncNow("Sync now") }
+    }
+
+    fun stopSync() = deviceSync.stop()
 
     private val transcribed = app.container.episodes.observeTranscribed()
         .map { list -> list.map { it.retranscribeCandidate() } }

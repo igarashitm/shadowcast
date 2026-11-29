@@ -42,6 +42,8 @@ component_management:
         - "!app/src/main/java/io/github/igarashitm/shadowcast/lookup/MlKitTranslator.kt"
         - "!app/src/main/java/io/github/igarashitm/shadowcast/speaker/SherpaSpeakerEmbedder.kt"
         - "!app/src/main/java/io/github/igarashitm/shadowcast/ai/ModelDownload.kt"
+        - "!app/src/main/java/io/github/igarashitm/shadowcast/sync/DeviceSync.kt"
+        - "!app/src/main/java/io/github/igarashitm/shadowcast/sync/SyncWorker.kt"
       statuses:
         - type: patch
           target: 80%
@@ -79,6 +81,8 @@ component_management:
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/AsrModelStore.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/ParakeetEngine.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/ParakeetSetup.kt
+        - app/src/main/java/io/github/igarashitm/shadowcast/sync/DeviceSync.kt
+        - app/src/main/java/io/github/igarashitm/shadowcast/sync/SyncWorker.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/ParakeetTranscriber.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/EngineTranscriber.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/AsrBenchmarkRunner.kt

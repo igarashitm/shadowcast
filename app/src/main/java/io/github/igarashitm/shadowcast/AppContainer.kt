@@ -36,6 +36,8 @@ import io.github.igarashitm.shadowcast.playback.NowPlaying
 import io.github.igarashitm.shadowcast.settings.AppSettings
 import io.github.igarashitm.shadowcast.speaker.SherpaSpeakerEmbedder
 import io.github.igarashitm.shadowcast.speaker.SpeakerModelStore
+import io.github.igarashitm.shadowcast.sync.DeviceSync
+import io.github.igarashitm.shadowcast.sync.SyncWorker
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscripts
 import java.io.File
 import java.io.IOException
@@ -109,6 +111,9 @@ class AppContainer(app: Application) {
     }
 
     val sync: LibrarySync by lazy { LibrarySync(database, podcasts, downloads, settings) }
+
+    /** Sync between devices through a shared file (#70, experimental); idle while none is chosen. */
+    val deviceSync: DeviceSync by lazy { DeviceSync(app, database, podcasts, episodes, settings, nowPlaying, appScope) }
 }
 
 class ShadowcastApplication :
@@ -129,6 +134,7 @@ class ShadowcastApplication :
         RefreshWorker.refreshIfStale(this, settings)
         container.parakeet
         DictionaryUpdateWorker.schedule(this, settings.dictionaryAutoUpdate)
+        SyncWorker.schedule(this, enabled = settings.syncFile.isNotEmpty())
     }
 
     /** Leaving the app's screens frees the Parakeet model's memory when nothing is transcribing. */

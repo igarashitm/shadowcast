@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.sync.SyncStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +60,7 @@ fun DebugScreen(
     llmBenchmark: LlmBenchmarkState? = null,
     llmBenchmarkActions: LlmBenchmarkActions? = null,
     onOpenLlmBenchmark: () -> Unit = {},
+    sync: SyncStatus? = null,
 ) {
     var showBenchmark by remember { mutableStateOf(false) }
     if (showBenchmark && benchmark != null) {
@@ -147,6 +149,16 @@ fun DebugScreen(
                     },
                     modifier = Modifier.padding(bottom = 4.dp),
                 ) { Text("LLM lookup benchmark…") }
+            }
+            sync?.lastReadAt?.let { readAt ->
+                Text(
+                    "Sync file, last read ${Formats.dateTime(
+                        readAt,
+                    )} (each device's latest write, as old as it was then):\n" +
+                        sync.lastRead.joinToString("\n") { "· " + it.describe() }.ifEmpty { "· no devices yet" },
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
             }
             Text(
                 "${lines.size} lines · long-press to select text",

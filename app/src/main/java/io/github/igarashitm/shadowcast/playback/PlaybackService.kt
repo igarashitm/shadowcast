@@ -107,6 +107,7 @@ class PlaybackService : MediaLibraryService() {
             s.release()
         }
         session = null
+        application.container.nowPlaying.loadedId.value = null
         scope.cancel()
         super.onDestroy()
     }
@@ -204,11 +205,15 @@ class PlaybackService : MediaLibraryService() {
         private var current: MediaItem? = null
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isPlaying) save(player)
+            if (!isPlaying) {
+                save(player)
+                application.container.deviceSync.request("paused", delayMs = SYNC_AFTER_PAUSE_MS)
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             current = mediaItem
+            application.container.nowPlaying.loadedId.value = mediaItem?.mediaId?.ifEmpty { null }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -234,6 +239,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        /** A pause is synced after this long (#70), so a few pauses in a row make one write. */
+        const val SYNC_AFTER_PAUSE_MS = 5_000L
+
         /** Toggles hands-free shadowing (#66); controllers send it, the service flips the setting. */
         val TOGGLE_SHADOWING = SessionCommand("io.github.igarashitm.shadowcast.TOGGLE_SHADOWING", Bundle.EMPTY)
 
