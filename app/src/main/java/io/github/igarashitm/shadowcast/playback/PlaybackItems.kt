@@ -9,8 +9,7 @@ import io.github.igarashitm.shadowcast.data.Episode
 /** Media items for the playback service; the media id is the episode id, which the service saves by. */
 object PlaybackItems {
     /** The notification loads artwork itself, outside our HTTP client, so upgrade http here too. */
-    private fun artworkUri(url: String): Uri =
-        url.replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://").toUri()
+    fun artworkUri(url: String): Uri = url.replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "https://").toUri()
 
     fun of(episode: Episode): MediaItem? {
         val uri = episode.uri ?: return null

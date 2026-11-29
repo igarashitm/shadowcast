@@ -209,4 +209,6 @@
     <string name="player_hands_free">Hands-free shadowing</string>
     <string name="player_hands_free_on">Hands-free shadowing: on</string>
     <string name="player_hands_free_off">Hands-free shadowing: off</string>
+    <string name="player_browse_downloads">Downloads</string>
+    <string name="player_repeat_phrase">Repeat phrase</string>
 </resources>

@@ -15,6 +15,10 @@ object PhraseNavigation {
         return if (positionMs - segments[i].startMs > RESTART_WINDOW_MS || i == 0) i else i - 1
     }
 
+    /** The phrase playing at [positionMs], to repeat it (#48), or null between phrases. */
+    fun current(segments: List<TranscriptSegment>, positionMs: Long): Int? =
+        activeSegmentIndex(segments, positionMs).takeIf { it >= 0 }
+
     fun next(segments: List<TranscriptSegment>, positionMs: Long): Int? {
         val i = activeSegmentIndex(segments, positionMs)
         return (i + 1).takeIf { it < segments.size }

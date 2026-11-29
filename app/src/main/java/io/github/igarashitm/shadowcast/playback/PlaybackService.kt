@@ -11,13 +11,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
-import androidx.media3.session.SessionError
-import androidx.media3.session.SessionResult
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
 import io.github.igarashitm.shadowcast.MainActivity
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.container
@@ -42,9 +38,9 @@ import kotlinx.coroutines.launch
  * screen is gone. Each media item's id is the episode id.
  */
 @OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
+class PlaybackService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private var session: MediaSession? = null
+    private var session: MediaLibrarySession? = null
     private var shadowing: ShadowingController? = null
 
     override fun onCreate() {
@@ -69,7 +65,7 @@ class PlaybackService : MediaSessionService() {
         player.addListener(stored)
         stored.watch(player.currentMediaItem?.mediaId)
 
-        session = MediaSession.Builder(this, player)
+        session = MediaLibrarySession.Builder(this, player, LibraryCallback(this, application.container, scope))
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this,
@@ -78,7 +74,6 @@ class PlaybackService : MediaSessionService() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )
-            .setCallback(SessionCallback())
             .setMediaButtonPreferences(buttons(settings.current.shadowing))
             .build()
         scope.launch {
@@ -95,7 +90,7 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     /** Swiping the app away keeps playback going, but a paused or empty player shouldn't linger. */
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -117,8 +112,9 @@ class PlaybackService : MediaSessionService() {
     }
 
     /**
-     * The notification's (and Auto's or Wear's, #48) buttons: phrase back and forward, 3 s back,
-     * and hands-free shadowing (#66) on or off, a session command so it works without the app.
+     * The notification's, Android Auto's and Wear OS's buttons (#48): phrase back and forward, repeat
+     * the phrase, hands-free shadowing (#66) on or off, and 3 s back; custom ones are session
+     * commands, so they work without the app.
      */
     private fun buttons(shadowingOn: Boolean): List<CommandButton> = listOf(
         button(
@@ -133,7 +129,14 @@ class PlaybackService : MediaSessionService() {
             Player.COMMAND_SEEK_TO_NEXT,
             CommandButton.SLOT_FORWARD,
         ),
-        CommandButton.Builder(if (shadowingOn) CommandButton.ICON_REPEAT_ONE else CommandButton.ICON_REPEAT_OFF)
+        CommandButton.Builder(CommandButton.ICON_REPEAT_ONE)
+            .setDisplayName(getString(R.string.player_repeat_phrase))
+            .setSessionCommand(REPEAT_PHRASE)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build(),
+        CommandButton.Builder(
+            if (shadowingOn) CommandButton.ICON_CHECK_CIRCLE_FILLED else CommandButton.ICON_CHECK_CIRCLE_UNFILLED,
+        )
             .setDisplayName(
                 getString(if (shadowingOn) R.string.player_hands_free_on else R.string.player_hands_free_off),
             )
@@ -147,31 +150,6 @@ class PlaybackService : MediaSessionService() {
             CommandButton.SLOT_OVERFLOW,
         ),
     )
-
-    /** Lets controllers (the notification, the app, later Auto and Wear) toggle hands-free shadowing. */
-    private inner class SessionCallback : MediaSession.Callback {
-        override fun onConnect(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-        ): MediaSession.ConnectionResult = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-            .setAvailableSessionCommands(
-                MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(TOGGLE_SHADOWING).build(),
-            )
-            .build()
-
-        override fun onCustomCommand(
-            session: MediaSession,
-            controller: MediaSession.ControllerInfo,
-            customCommand: SessionCommand,
-            args: Bundle,
-        ): ListenableFuture<SessionResult> {
-            if (customCommand.customAction != TOGGLE_SHADOWING.customAction) {
-                return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
-            }
-            application.container.settings.update { it.copy(shadowing = !it.shadowing) }
-            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
-        }
-    }
 
     private fun button(icon: Int, name: String, command: Int, slot: Int) = CommandButton.Builder(icon)
         .setDisplayName(name)
@@ -258,6 +236,9 @@ class PlaybackService : MediaSessionService() {
     companion object {
         /** Toggles hands-free shadowing (#66); controllers send it, the service flips the setting. */
         val TOGGLE_SHADOWING = SessionCommand("io.github.igarashitm.shadowcast.TOGGLE_SHADOWING", Bundle.EMPTY)
+
+        /** Plays the current phrase again from its start (#48), for car and watch screens. */
+        val REPEAT_PHRASE = SessionCommand("io.github.igarashitm.shadowcast.REPEAT_PHRASE", Bundle.EMPTY)
 
         private const val REWIND_MS = 3_000L
         private const val FORWARD_MS = 10_000L

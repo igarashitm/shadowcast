@@ -148,4 +148,6 @@
     <string name="player_hands_free">ハンズフリーのシャドーイング</string>
     <string name="player_hands_free_on">ハンズフリーのシャドーイング: オン</string>
     <string name="player_hands_free_off">ハンズフリーのシャドーイング: オフ</string>
+    <string name="player_browse_downloads">ダウンロード済み</string>
+    <string name="player_repeat_phrase">フレーズをもう一度</string>
 </resources>
