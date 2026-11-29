@@ -39,12 +39,17 @@ data class PodcastRecord(
 data class EpisodeRecord(val played: Stamped<Boolean>? = null, val position: Stamped<Long>? = null)
 
 /**
- * One device's sync file (`device-<id>.json`): everything it knows, with the stamps of the latest
- * changes from any device. Only [device] writes it; the others read it and merge ([SyncMerge]).
+ * One device's part of the sync data: everything it knows, with the stamps of the latest changes
+ * from any device. Only [device] writes it; the others read it and merge ([SyncMerge]). Where it
+ * is kept is the storage's business ([SyncStorage]): a section of one shared file, or a file per
+ * device. [label] names the device for people (its model), and [writes] counts its writes, so a
+ * reader can tell whether it saw the latest one.
  */
 data class SyncFile(
     val device: String,
     val writtenAt: Long,
+    val label: String = "",
+    val writes: Long = 0,
     val podcasts: Map<String, PodcastRecord> = emptyMap(),
     val episodes: Map<EpisodeKey, EpisodeRecord> = emptyMap(),
     val upNext: Stamped<List<EpisodeKey>>? = null,

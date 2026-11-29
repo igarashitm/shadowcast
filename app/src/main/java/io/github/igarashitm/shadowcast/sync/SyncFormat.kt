@@ -16,10 +16,12 @@ class SyncFormatException(message: String, cause: Throwable? = null) : IOExcepti
 object SyncFormat {
     const val VERSION = 1
 
-    fun encode(file: SyncFile): String = JSONObject()
+    private fun section(file: SyncFile): JSONObject = JSONObject()
         .put("format", VERSION)
         .put("device", file.device)
         .put("writtenAt", file.writtenAt)
+        .put("label", file.label)
+        .put("writes", file.writes)
         .put(
             "podcasts",
             JSONArray(
@@ -50,35 +52,53 @@ object SyncFormat {
             ),
         )
         .putOpt("upNext", file.upNext?.let { s -> stamped(s) { list -> JSONArray(list.map(::key)) } })
-        .toString()
 
-    fun decode(text: String): SyncFile = parse(text) { json ->
-        SyncFile(
-            device = json.getString("device"),
-            writtenAt = json.getLong("writtenAt"),
-            podcasts = json.objects("podcasts").associate { p ->
-                p.getString("feedUrl") to PodcastRecord(
-                    subscribed = p.stamped("subscribed") { v, k -> v.getBoolean(k) }
-                        ?: throw JSONException("podcast without subscribed"),
-                    sort = p.stamped("sort") { v, k -> v.getString(k) },
-                    autoDownload = p.stamped("autoDownload") { v, k ->
-                        v.getJSONObject(k).let { AutoDownload(it.getBoolean("enabled"), it.getInt("keepLatest")) }
-                    },
-                    language = p.stamped("language") { v, k -> if (v.isNull(k)) null else v.getString(k) },
-                    movedTo = p.optString("movedTo").ifEmpty { null },
-                )
-            },
-            episodes = json.objects("episodes").associate { e ->
-                key(e) to EpisodeRecord(
-                    played = e.stamped("played") { v, k -> v.getBoolean(k) },
-                    position = e.stamped("position") { v, k -> v.getLong(k) },
-                )
-            },
-            upNext = json.stamped("upNext") { v, k ->
-                v.getJSONArray(k).let { array -> (0 until array.length()).map { key(array.getJSONObject(it)) } }
-            },
-        )
+    fun encode(file: SyncFile): String = section(file).toString()
+
+    fun decode(text: String): SyncFile = parse(text, ::section)
+
+    /**
+     * The shared sync file of the picker storage: one section per device, each as [encode] writes
+     * a device's own file. An empty file (just created) has no sections.
+     */
+    fun encodeShared(files: List<SyncFile>): String = JSONObject()
+        .put("format", VERSION)
+        .put("app", "Shadowcast sync (experimental)")
+        .put("devices", JSONArray(files.sortedBy { it.device }.map(::section)))
+        .toString(1)
+
+    fun decodeShared(text: String): List<SyncFile> {
+        if (text.isBlank()) return emptyList()
+        return parse(text) { json -> json.objects("devices").map(::section) }
     }
+
+    private fun section(json: JSONObject): SyncFile = SyncFile(
+        device = json.getString("device"),
+        writtenAt = json.getLong("writtenAt"),
+        label = json.optString("label"),
+        writes = json.optLong("writes"),
+        podcasts = json.objects("podcasts").associate { p ->
+            p.getString("feedUrl") to PodcastRecord(
+                subscribed = p.stamped("subscribed") { v, k -> v.getBoolean(k) }
+                    ?: throw JSONException("podcast without subscribed"),
+                sort = p.stamped("sort") { v, k -> v.getString(k) },
+                autoDownload = p.stamped("autoDownload") { v, k ->
+                    v.getJSONObject(k).let { AutoDownload(it.getBoolean("enabled"), it.getInt("keepLatest")) }
+                },
+                language = p.stamped("language") { v, k -> if (v.isNull(k)) null else v.getString(k) },
+                movedTo = p.optString("movedTo").ifEmpty { null },
+            )
+        },
+        episodes = json.objects("episodes").associate { e ->
+            key(e) to EpisodeRecord(
+                played = e.stamped("played") { v, k -> v.getBoolean(k) },
+                position = e.stamped("position") { v, k -> v.getLong(k) },
+            )
+        },
+        upNext = json.stamped("upNext") { v, k ->
+            v.getJSONArray(k).let { array -> (0 until array.length()).map { key(array.getJSONObject(it)) } }
+        },
+    )
 
     fun encodeLocal(state: LocalState): String = JSONObject()
         .put("format", VERSION)

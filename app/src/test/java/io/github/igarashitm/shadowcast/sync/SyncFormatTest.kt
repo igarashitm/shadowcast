@@ -12,6 +12,8 @@ class SyncFormatTest {
         val file = SyncFile(
             device = "d1",
             writtenAt = 123,
+            label = "Pixel 8",
+            writes = 42,
             podcasts = mapOf(
                 "https://example.com/feed.xml" to PodcastRecord(
                     subscribed = Stamped(true, 1, "d1"),
@@ -29,6 +31,8 @@ class SyncFormatTest {
         )
         assertEquals(file, SyncFormat.decode(SyncFormat.encode(file)))
         assertEquals(SyncFile("d", 1), SyncFormat.decode(SyncFormat.encode(SyncFile("d", 1))))
+        val shared = listOf(file, SyncFile("d0", 5, "Lenovo TB336FU", 3))
+        assertEquals(shared.sortedBy { it.device }, SyncFormat.decodeShared(SyncFormat.encodeShared(shared)))
     }
 
     @Test

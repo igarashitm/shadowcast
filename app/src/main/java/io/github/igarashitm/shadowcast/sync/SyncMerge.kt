@@ -70,7 +70,7 @@ object SyncMerge {
         } else {
             claim(previous?.upNext, local.upNext, last?.upNext)
         }
-        return SyncFile(device, now, podcasts, episodes, upNext)
+        return SyncFile(device, now, podcasts = podcasts, episodes = episodes, upNext = upNext)
     }
 
     /**
@@ -107,7 +107,7 @@ object SyncMerge {
             }
             upNext = newest(upNext, file.upNext)
         }
-        return SyncFile(device, now, podcasts, episodes, upNext)
+        return SyncFile(device, now, podcasts = podcasts, episodes = episodes, upNext = upNext)
     }
 
     /**
