@@ -1,13 +1,17 @@
 package io.github.igarashitm.shadowcast.benchmark
 
 import java.io.File
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LlmLookupBenchmarkTest {
-    private val items = LlmLookupBenchmark.parse(File("src/test/resources/llm-benchmark/lookups.json").readText())
+    private val items = LlmLookupBenchmark.parse(File("src/test/resources/llm-benchmark/llm-lookups.json").readText())
 
     @Test
     fun theSetHasTwentyEnglishAndTenJapaneseLookups() {
@@ -52,5 +56,62 @@ class LlmLookupBenchmarkTest {
         )
         assertTrue(text, text.contains("== en-01 \"get the hang of\": first token 900 ms, 41 tokens, 10.0 tokens/s"))
         assertTrue(text, text.contains("   Failed: out of memory"))
+    }
+
+    @Test
+    fun askTimesTheFirstPieceAndTheRest() = runBlocking {
+        var clock = 0L
+        val llm = object : LoadedLlm {
+            override fun answer(prompt: String): Flow<String> = flow {
+                clock += 800
+                for (piece in listOf("Meaning", ":", " to", " learn")) {
+                    emit(piece)
+                    clock += 100
+                }
+            }
+
+            override fun close() = Unit
+        }
+        val answer = LlmLookupBenchmark.ask(llm, items[0]) { clock }
+        assertEquals(800L, answer.firstTokenMs)
+        assertEquals(4, answer.tokens)
+        assertEquals(400L, answer.generationMs)
+        assertEquals("Meaning: to learn", answer.text)
+        assertEquals(7.5, answer.tokensPerSecond ?: 0.0, 1e-9)
+    }
+
+    @Test
+    fun aFailedAnswerKeepsWhatCameBefore() = runBlocking {
+        val llm = object : LoadedLlm {
+            override fun answer(prompt: String): Flow<String> = flow {
+                emit("Half")
+                error("out of memory")
+            }
+
+            override fun close() = Unit
+        }
+        val answer = LlmLookupBenchmark.ask(llm, items[0])
+        assertEquals("out of memory", answer.error)
+        assertEquals("Half", answer.text)
+        val empty = object : LoadedLlm {
+            override fun answer(prompt: String): Flow<String> = flowOf()
+
+            override fun close() = Unit
+        }
+        assertNull(LlmLookupBenchmark.ask(empty, items[0]).firstTokenMs)
+    }
+
+    @Test
+    fun theCatalogueIsPinned() {
+        for (model in LlmModels.ALL) {
+            assertTrue(model.id, Regex("[0-9a-f]{40}").matches(model.revision))
+            assertTrue(model.id, Regex("[0-9a-f]{64}").matches(model.sha256))
+            assertTrue(
+                model.url,
+                model.url.startsWith("https://huggingface.co/${model.repo}/resolve/${model.revision}/"),
+            )
+            assertEquals("Apache-2.0", model.licence)
+        }
+        assertEquals("486 MB, Apache-2.0", LlmModels.of("qwen3.5-0.8b")?.summary)
     }
 }

@@ -2,7 +2,6 @@ package io.github.igarashitm.shadowcast.benchmark
 
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.AsrModelStore
@@ -16,7 +15,6 @@ import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -243,13 +241,9 @@ class AsrBenchmarkRunner(
     }
 
     /** The app's resident memory now (VmRSS), or null when /proc can't be read. */
-    private fun residentBytes(): Long? = runCatching {
-        File("/proc/self/status").readLines().firstOrNull { it.startsWith("VmRSS:") }
-            ?.split(Regex("\\s+"))?.getOrNull(1)?.toLong()?.times(1024)
-    }.getOrNull()
+    private fun residentBytes(): Long? = ProcessStats.residentBytes()
 
-    private fun device(): String = "${Build.MANUFACTURER} ${Build.MODEL} (${Build.SOC_MODEL}), Android " +
-        "${Build.VERSION.RELEASE}, ${Runtime.getRuntime().availableProcessors()} cores, ${Build.SUPPORTED_ABIS.first()}"
+    private fun device(): String = ProcessStats.device()
 
     private companion object {
         const val SAMPLES_PER_MS = 16

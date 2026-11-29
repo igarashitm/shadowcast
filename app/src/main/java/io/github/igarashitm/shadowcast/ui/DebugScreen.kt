@@ -56,10 +56,17 @@ fun DebugScreen(
     benchmark: BenchmarkState?,
     benchmarkActions: BenchmarkActions,
     onOpenBenchmark: () -> Unit,
+    llmBenchmark: LlmBenchmarkState? = null,
+    llmBenchmarkActions: LlmBenchmarkActions? = null,
+    onOpenLlmBenchmark: () -> Unit = {},
 ) {
     var showBenchmark by remember { mutableStateOf(false) }
     if (showBenchmark && benchmark != null) {
         AsrBenchmarkDialog(benchmark, benchmarkActions, onDismiss = { showBenchmark = false })
+    }
+    var showLlmBenchmark by remember { mutableStateOf(false) }
+    if (showLlmBenchmark && llmBenchmark != null && llmBenchmarkActions != null) {
+        LlmBenchmarkDialog(llmBenchmark, llmBenchmarkActions, onDismiss = { showLlmBenchmark = false })
     }
     val context = LocalContext.current
     val lines by DebugLog.lines.collectAsStateWithLifecycle()
@@ -131,6 +138,15 @@ fun DebugScreen(
                     ) { Text("ASR benchmark…") }
                     OutlinedButton(onClick = onSpeakerReport) { Text("Speaker report") }
                 }
+            }
+            if (llmBenchmark != null) {
+                OutlinedButton(
+                    onClick = {
+                        onOpenLlmBenchmark()
+                        showLlmBenchmark = true
+                    },
+                    modifier = Modifier.padding(bottom = 4.dp),
+                ) { Text("LLM lookup benchmark…") }
             }
             Text(
                 "${lines.size} lines · long-press to select text",

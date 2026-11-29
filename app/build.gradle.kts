@@ -105,6 +105,8 @@ android {
     sourceSets {
         // Debug builds bundle the synthetic test podcast (scripts/test-podcast) for on-device benchmarks.
         getByName("debug").assets.directories += "src/test/resources/test-podcast"
+        // And the LLM lookup benchmark's fixed lookups (#43).
+        getByName("debug").assets.directories += "src/test/resources/llm-benchmark"
     }
 
     lint {
@@ -202,6 +204,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    // The debug LLM lookup benchmark's runtime (#43); release builds have none.
+    debugImplementation(libs.litertlm.android)
 
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.common)

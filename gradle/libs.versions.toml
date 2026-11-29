@@ -13,6 +13,7 @@ mlkitGenaiSpeech = "1.0.0-alpha2"
 mlkitGenaiPrompt = "1.0.0-beta5"
 mlkitTranslate = "17.0.3"
 mlkitLanguageId = "17.0.6"
+litertlm = "0.20.0"
 orgJson = "20240303"
 spotless = "8.12.0"
 ksp = "2.3.14"
@@ -41,6 +42,7 @@ mlkit-genai-speech-recognition = { group = "com.google.mlkit", name = "genai-spe
 mlkit-genai-prompt = { group = "com.google.mlkit", name = "genai-prompt", version.ref = "mlkitGenaiPrompt" }
 mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref = "mlkitTranslate" }
 mlkit-language-id = { group = "com.google.mlkit", name = "language-id", version.ref = "mlkitLanguageId" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

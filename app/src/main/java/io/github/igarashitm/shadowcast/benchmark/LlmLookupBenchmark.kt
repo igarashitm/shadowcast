@@ -3,6 +3,7 @@ package io.github.igarashitm.shadowcast.benchmark
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupPrompt
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 /**
@@ -20,7 +21,10 @@ object LlmLookupBenchmark {
         val senses: List<String>,
     )
 
-    /** The set in `llm-benchmark/lookups.json`. */
+    /** Where the set is: `app/src/test/resources/llm-benchmark`, bundled in debug builds' assets. */
+    const val ASSET = "llm-lookups.json"
+
+    /** The set in [ASSET]. */
     fun parse(json: String): List<Item> {
         val array = JSONObject(json).getJSONArray("lookups")
         return (0 until array.length()).map { i ->
@@ -60,6 +64,32 @@ object LlmLookupBenchmark {
         } else {
             null
         }
+    }
+
+    /**
+     * Asks [llm] about [item] and times it: until the first streamed piece, then the rest. Pieces
+     * count as tokens (LiteRT-LM streams about one per decoded token).
+     */
+    suspend fun ask(llm: LoadedLlm, item: Item, now: () -> Long = System::currentTimeMillis): Answer {
+        val started = now()
+        var first: Long? = null
+        var pieces = 0
+        val text = StringBuilder()
+        val error = try {
+            llm.answer(prompt(item)).collect { piece ->
+                if (first == null) first = now()
+                pieces++
+                text.append(piece)
+            }
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message ?: e.javaClass.simpleName
+        }
+        val end = now()
+        val firstAt = first
+        return Answer(item, firstAt?.minus(started), pieces, firstAt?.let { end - it } ?: 0, text.toString(), error)
     }
 
     data class Run(

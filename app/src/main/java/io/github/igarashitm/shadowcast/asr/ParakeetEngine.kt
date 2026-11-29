@@ -64,6 +64,17 @@ class ParakeetEngine(
         }
     }
 
+    /**
+     * Unloads the model now, so another large model fits in memory (the LLM lookup benchmark,
+     * #43); false while a transcription uses it.
+     */
+    suspend fun unloadNow(why: String): Boolean = lock.withLock {
+        if (users > 0) return@withLock false
+        idle?.cancel()
+        unloadLocked(why)
+        true
+    }
+
     /** Frees the memory when the app's screens are gone, unless a transcription still runs. */
     fun onBackground() {
         scope.launch { lock.withLock { if (users == 0) unloadLocked("the app went to the background") } }

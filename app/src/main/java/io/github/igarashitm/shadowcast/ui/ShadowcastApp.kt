@@ -45,6 +45,7 @@ fun ShadowcastApp(
     podcastsVm: PodcastsViewModel = viewModel(),
     settingsVm: SettingsViewModel = viewModel(),
     benchmarkVm: BenchmarkViewModel = viewModel(),
+    llmBenchmarkVm: LlmBenchmarkViewModel = viewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val library by vm.library.collectAsStateWithLifecycle()
@@ -63,6 +64,7 @@ fun ShadowcastApp(
     val transcribingAhead by vm.transcribingAhead.collectAsStateWithLifecycle()
     val retranscriptionStatus by vm.retranscription.collectAsStateWithLifecycle()
     val benchmarkState by benchmarkVm.state.collectAsStateWithLifecycle()
+    val llmBenchmarkState by llmBenchmarkVm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         DebugLog.i("Downloads", "Notification permission ${if (it) "granted" else "denied"}")
@@ -124,6 +126,17 @@ fun ShadowcastApp(
                             onCancel = benchmarkVm::cancel,
                         ),
                         onOpenBenchmark = benchmarkVm::refresh,
+                        llmBenchmark = llmBenchmarkState.takeIf { llmBenchmarkVm.available },
+                        llmBenchmarkActions = LlmBenchmarkActions(
+                            onModel = llmBenchmarkVm::selectModel,
+                            onGpu = llmBenchmarkVm::setGpu,
+                            onLanguage = llmBenchmarkVm::setLanguage,
+                            onDownload = llmBenchmarkVm::download,
+                            onDelete = llmBenchmarkVm::delete,
+                            onRun = llmBenchmarkVm::run,
+                            onCancel = llmBenchmarkVm::cancel,
+                        ),
+                        onOpenLlmBenchmark = llmBenchmarkVm::refresh,
                     )
                 }
 

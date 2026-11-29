@@ -36,6 +36,12 @@
       "automerge": false
     },
     {
+      "description": "LiteRT-LM (the debug LLM benchmark, #43) changes its Kotlin API between minor versions and sets a minimum Kotlin version.",
+      "matchPackageNames": ["com.google.ai.edge.litertlm:**"],
+      "groupName": "LiteRT-LM",
+      "automerge": false
+    },
+    {
       "matchPackageNames": ["androidx.**"],
       "groupName": "AndroidX"
     },
