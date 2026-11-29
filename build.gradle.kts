@@ -11,12 +11,12 @@ plugins {
 spotless {
     kotlin {
         target("**/*.kt")
-        targetExclude("**/build/**")
+        targetExclude("**/build/**", ".claude/**")
         ktlint().setEditorConfigPath("$rootDir/.editorconfig")
     }
     kotlinGradle {
         target("**/*.gradle.kts")
-        targetExclude("**/build/**")
+        targetExclude("**/build/**", ".claude/**")
         ktlint().setEditorConfigPath("$rootDir/.editorconfig")
     }
 }
