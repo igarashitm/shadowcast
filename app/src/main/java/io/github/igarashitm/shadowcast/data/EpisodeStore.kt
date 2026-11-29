@@ -51,6 +51,9 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     /** Episodes the user has opened, most recent first. */
     suspend fun list(): List<Episode> = withLock { dao.listOpened().map { it.toEpisode() } }
 
+    /** The episode opened most recently, for resuming playback after a reboot (#67). */
+    suspend fun lastOpened(): Episode? = withLock { dao.lastOpened()?.toEpisode() }
+
     suspend fun get(id: String): Episode? = withLock { dao.get(id)?.toEpisode() }
 
     /** [id] as it changes (its transcription progress, sync, chosen source), for the playback service (#66). */

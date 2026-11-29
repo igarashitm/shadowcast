@@ -89,6 +89,18 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <!--
+            Media buttons (a Bluetooth headset's play, the media notification after a reboot) when
+            the service isn't running: Media3 starts it and asks for the episode to resume (#67,
+            LibraryCallback.onPlaybackResumption).
+        -->
+        <receiver
+            android:name="androidx.media3.session.MediaButtonReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
         <!-- WorkManager's foreground service, given the type its download workers declare. -->
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

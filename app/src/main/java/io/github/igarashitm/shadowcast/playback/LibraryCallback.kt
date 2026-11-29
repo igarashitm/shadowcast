@@ -22,6 +22,7 @@ import io.github.igarashitm.shadowcast.AppContainer
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.LibraryTree
+import io.github.igarashitm.shadowcast.data.PlaybackResumption
 import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.transcript.PhraseNavigation
@@ -178,6 +179,30 @@ class LibraryCallback(
         }
         DebugLog.i(TAG, "${controller.packageName} plays \"${first.title}\"")
         MediaSession.MediaItemsWithStartPosition(resolved, 0, start)
+    }
+
+    /**
+     * A media button or System UI's resume card with nothing loaded (#67): the last episode where it
+     * was left ([PlaybackResumption]). [isForPlayback] false only asks what would play, to show it.
+     * Nothing to resume fails the future, which Media3 treats as the button doing nothing.
+     */
+    override fun onPlaybackResumption(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        isForPlayback: Boolean,
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = async {
+        val resume = PlaybackResumption.of(container.episodes.lastOpened()) { it.uri != null }
+        val item = resume?.let { PlaybackItems.of(it.episode) }
+        if (resume == null || item == null) {
+            DebugLog.i(TAG, "Nothing to resume for ${controller.packageName}")
+            throw UnsupportedOperationException("Nothing to resume")
+        }
+        DebugLog.i(
+            TAG,
+            "${controller.packageName} resumes \"${resume.episode.title}\" at ${resume.startMs} ms" +
+                if (isForPlayback) "" else " (preview)",
+        )
+        MediaSession.MediaItemsWithStartPosition(listOf(item), 0, resume.startMs)
     }
 
     override fun onAddMediaItems(
