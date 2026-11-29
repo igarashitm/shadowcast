@@ -208,6 +208,9 @@
         <item quantity="other">ほか %d 件が待機中</item>
     </plurals>
     <string name="library_retranscribe_while_open">%1$s（Shadowcast を開いている間）</string>
+    <string name="library_preview_back">‹ 検索結果</string>
+    <string name="library_open">開く</string>
+    <string name="library_preview_latest">最新のエピソード</string>
     <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
     <string name="category_arts">アート</string>
     <string name="category_business">ビジネス</string>

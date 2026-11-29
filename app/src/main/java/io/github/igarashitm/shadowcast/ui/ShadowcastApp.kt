@@ -303,6 +303,12 @@ fun ShadowcastApp(
                     onSearch = podcastsVm::search,
                     onSearchFilters = podcastsVm::setSearchFilters,
                     onCancelAdd = podcastsVm::cancelAdd,
+                    preview = PreviewActions(
+                        onOpen = podcastsVm::openPreview,
+                        onBack = podcastsVm::closePreview,
+                        onSubscribe = podcastsVm::subscribe,
+                        onOpenSubscribed = podcastsVm::openSubscribed,
+                    ),
                     onRefreshPodcasts = podcastsVm::refreshAll,
                     onShowSettings = { showSettings = true },
                     onShowDebug = onShowDebug,

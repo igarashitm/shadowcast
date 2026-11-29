@@ -11,6 +11,7 @@ import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeFilter
 import io.github.igarashitm.shadowcast.data.EpisodeListing
 import io.github.igarashitm.shadowcast.data.EpisodeSort
+import io.github.igarashitm.shadowcast.data.FetchedFeed
 import io.github.igarashitm.shadowcast.data.LibraryPage
 import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.Retranscribe
@@ -26,6 +27,7 @@ import io.github.igarashitm.shadowcast.feed.LanguageGuess
 import io.github.igarashitm.shadowcast.feed.OpmlFeed
 import io.github.igarashitm.shadowcast.feed.OpmlParser
 import io.github.igarashitm.shadowcast.feed.OpmlWriter
+import io.github.igarashitm.shadowcast.feed.PodcastPreview
 import io.github.igarashitm.shadowcast.feed.SearchAsYouType
 import io.github.igarashitm.shadowcast.feed.SearchException
 import io.github.igarashitm.shadowcast.feed.SearchPage
@@ -62,6 +64,19 @@ data class AddPodcastState(
     val searching: Boolean = false,
     val subscribing: Boolean = false,
     val message: UiText? = null,
+    /** A search result's page before subscribing, on top of the results; null shows the results. */
+    val preview: PreviewState? = null,
+)
+
+/**
+ * The preview of [result]'s feed: loading until [preview] or [error] arrives. [subscribedId] is
+ * set when the podcast is already subscribed, so the page offers Open instead of Subscribe.
+ */
+data class PreviewState(
+    val result: SearchResult,
+    val preview: PodcastPreview? = null,
+    val error: UiText? = null,
+    val subscribedId: Long? = null,
 )
 
 sealed interface ImportState {
@@ -161,6 +176,10 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     /** Results by trimmed query while the app runs, so going back to a query doesn't search again. */
     private val searchCache = HashMap<String, List<SearchResult>>()
     private var searchJob: Job? = null
+    private var previewJob: Job? = null
+
+    /** The feed fetched for the open preview, which subscribing to it reuses. */
+    private var previewFeed: FetchedFeed? = null
 
     init {
         viewModelScope.launch {
@@ -187,9 +206,10 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         addJob?.cancel()
         searchJob?.cancel()
         _add.update { it?.copy(searching = false, subscribing = true, message = null) }
+        val fetched = previewFeed
         addJob = viewModelScope.launch {
             val failure = try {
-                val podcastId = repository.subscribe(address)
+                val podcastId = repository.subscribe(address, fetched)
                 if (repository.unplayedCount(podcastId) > KEEP_NEWEST) {
                     catalogOffers.update { it + podcastId }
                 } else {
@@ -283,10 +303,61 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         _add.update { state -> state?.copy(page = change(state.page)) }
     }
 
+    /**
+     * Shows [result]'s page before subscribing: its feed is fetched and parsed but not saved, and
+     * the results, query and filters wait underneath for Back.
+     */
+    fun openPreview(result: SearchResult) {
+        previewJob?.cancel()
+        previewFeed = null
+        _add.update { it?.copy(preview = PreviewState(result), message = null) }
+        previewJob = viewModelScope.launch {
+            val subscribed = repository.subscribedId(result.feedUrl)
+            _add.update { it?.copy(preview = it.preview?.copy(subscribedId = subscribed)) }
+            val next = try {
+                val fetched = repository.fetchForPreview(result.feedUrl)
+                previewFeed = fetched
+                PreviewState(
+                    result,
+                    PodcastPreview.of(fetched.result.feed),
+                    subscribedId = subscribed ?: repository.subscribedId(fetched.url, fetched.result.movedTo),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: FeedException) {
+                DebugLog.w("Podcasts", "Preview failed for ${result.feedUrl}: ${e.message}")
+                PreviewState(result, error = e.reason.toUiText(), subscribedId = subscribed)
+            } catch (e: Exception) {
+                DebugLog.e("Podcasts", "Preview failed for ${result.feedUrl}", e)
+                PreviewState(
+                    result,
+                    error = UiText.of(R.string.library_add_failed, e.javaClass.simpleName),
+                    subscribedId = subscribed,
+                )
+            }
+            _add.update { state -> state?.takeIf { it.preview?.result == result }?.copy(preview = next) ?: state }
+        }
+    }
+
+    /** Back from a preview to the search results as they were. */
+    fun closePreview() {
+        previewJob?.cancel()
+        previewFeed = null
+        _add.update { it?.copy(preview = null, subscribing = false) }
+    }
+
+    /** Opens an already subscribed podcast from its preview. */
+    fun openSubscribed(podcastId: Long) {
+        cancelAdd()
+        openPodcast(podcastId)
+    }
+
     /** Closes the dialog, stopping a search or subscription in progress. */
     fun cancelAdd() {
         addJob?.cancel()
         searchJob?.cancel()
+        previewJob?.cancel()
+        previewFeed = null
         searchInput.value = ""
         _add.value = null
     }

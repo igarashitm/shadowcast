@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -67,6 +69,7 @@ import io.github.igarashitm.shadowcast.feed.FeedText
 import io.github.igarashitm.shadowcast.feed.FeedUrls
 import io.github.igarashitm.shadowcast.feed.PodcastSearch
 import io.github.igarashitm.shadowcast.feed.SearchPage
+import io.github.igarashitm.shadowcast.feed.SearchResult
 import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.feed.ShowNotes
 import io.github.igarashitm.shadowcast.language.Languages
@@ -171,11 +174,18 @@ fun AddPodcastDialog(
     onSearchFilters: (ShowFilters) -> Unit,
     onImportOpml: () -> Unit,
     onDismiss: () -> Unit,
+    preview: PreviewActions,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     val isAddress = PodcastSearch.isAddress(input)
     val submit = { if (input.isNotBlank()) (if (isAddress) onSubscribe(input) else onSearch(input)) }
     val page = state.page
+    val resultsState = rememberLazyListState()
+    val shown = state.preview
+    if (shown != null) {
+        PreviewDialog(shown, subscribing = state.subscribing, message = state.message, actions = preview)
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.library_add_podcast)) },
@@ -216,7 +226,14 @@ fun AddPodcastDialog(
                     labelCategories = true,
                 )
                 if (page.query.isNotEmpty()) {
-                    SearchResults(page, subscribedFeeds, onSubscribe, onSearchFilters, searching = state.searching)
+                    SearchResults(
+                        page,
+                        subscribedFeeds,
+                        preview.onOpen,
+                        onSearchFilters,
+                        searching = state.searching,
+                        listState = resultsState,
+                    )
                 } else {
                     TextButton(
                         onClick = onImportOpml,
@@ -241,9 +258,10 @@ fun AddPodcastDialog(
 private fun SearchResults(
     page: SearchPage,
     subscribedFeeds: Set<String>,
-    onSubscribe: (String) -> Unit,
+    onPreview: (SearchResult) -> Unit,
     onFilters: (ShowFilters) -> Unit,
     searching: Boolean,
+    listState: LazyListState,
 ) {
     if (page.results.isEmpty()) {
         if (!searching) {
@@ -259,13 +277,13 @@ private fun SearchResults(
         FilteredOut(page.results.size, page.filters, onClear = { onFilters(ShowFilters()) })
         return
     }
-    LazyColumn(Modifier.padding(top = 8.dp).heightIn(max = 360.dp)) {
+    LazyColumn(Modifier.padding(top = 8.dp).heightIn(max = 360.dp), state = listState) {
         items(page.shown, key = { it.feedUrl }) { result ->
             val subscribed = FeedUrls.normalize(result.feedUrl) in subscribedFeeds
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !subscribed) { onSubscribe(result.feedUrl) }
+                    .clickable { onPreview(result) }
                     .padding(vertical = 6.dp),
             ) {
                 Artwork(result.artworkUrl, ListArtworkSize, Modifier.padding(end = 12.dp))
@@ -288,6 +306,129 @@ private fun SearchResults(
                     )
                 }
             }
+        }
+    }
+}
+
+/** What a search result's preview page can do. */
+class PreviewActions(
+    val onOpen: (SearchResult) -> Unit,
+    val onBack: () -> Unit,
+    val onSubscribe: (String) -> Unit,
+    val onOpenSubscribed: (Long) -> Unit,
+)
+
+/**
+ * A search result's page before subscribing, read-only: the show from its feed and its latest
+ * episodes. Back (the button or the system gesture) returns to the results as they were.
+ */
+@Composable
+private fun PreviewDialog(state: PreviewState, subscribing: Boolean, message: UiText?, actions: PreviewActions) {
+    val result = state.result
+    val preview = state.preview
+    AlertDialog(
+        onDismissRequest = actions.onBack,
+        title = {
+            Text(preview?.title ?: result.title ?: stringResource(R.string.library_untitled))
+        },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                item(key = "header") { PreviewHeader(state, subscribing, message) }
+                if (preview != null && preview.latest.isNotEmpty()) {
+                    item(key = "latest") {
+                        Text(
+                            stringResource(R.string.library_preview_latest),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                        )
+                    }
+                    items(preview.latest) { episode ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Text(episode.title, style = MaterialTheme.typography.bodyMedium)
+                            val details = listOfNotNull(
+                                episode.publishedAt?.let(::formatDate),
+                                episode.durationMs?.takeIf { it > 0 }?.let(::formatTime),
+                            )
+                            if (details.isNotEmpty()) {
+                                Text(
+                                    details.joinToString(stringResource(R.string.common_separator)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val subscribedId = state.subscribedId
+            if (subscribedId != null) {
+                TextButton(onClick = { actions.onOpenSubscribed(subscribedId) }) {
+                    Text(stringResource(R.string.library_open))
+                }
+            } else {
+                TextButton(onClick = { actions.onSubscribe(result.feedUrl) }, enabled = !subscribing) {
+                    Text(stringResource(R.string.library_subscribe))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = actions.onBack) { Text(stringResource(R.string.library_preview_back)) }
+        },
+    )
+}
+
+@Composable
+private fun PreviewHeader(state: PreviewState, subscribing: Boolean, message: UiText?) {
+    val result = state.result
+    val preview = state.preview
+    Column {
+        Row {
+            Artwork(preview?.artworkUrl ?: result.artworkUrl, 96.dp, Modifier.padding(end = 16.dp))
+            Column {
+                (preview?.author ?: result.author)?.let {
+                    Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                }
+                if (preview?.hasTranscripts == true) {
+                    Text(
+                        stringResource(R.string.library_has_transcripts),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier
+                            .padding(vertical = 2.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.tertiaryContainer)
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+                val details = listOfNotNull(
+                    result.genres.firstOrNull()?.let { categoryLabel(it) },
+                    preview?.episodeCount?.let { episodeCount(it) },
+                    if (state.subscribedId != null) stringResource(R.string.library_subscribed) else null,
+                )
+                Text(
+                    details.joinToString(stringResource(R.string.common_separator)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if ((preview == null && state.error == null) || subscribing) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+        }
+        (state.error ?: message)?.let {
+            Text(
+                it.asString(),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        val notes = remember(preview?.description) { ShowNotes.parse(preview?.description) }
+        if (notes.isNotEmpty()) {
+            ShowNotesText(notes, Modifier.padding(top = 8.dp), maxLines = COLLAPSED_NOTES_LINES * 2)
         }
     }
 }

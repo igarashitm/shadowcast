@@ -42,11 +42,12 @@ class PodcastRepository(
      * Subscribes to the feed at [address] (anything [FeedUrls.normalize] accepts) and returns the
      * podcast's id. Subscribing again to the same feed returns the existing podcast.
      */
-    suspend fun subscribe(address: String): Long {
+    suspend fun subscribe(address: String, fetchedFeed: FetchedFeed? = null): Long {
         val url = FeedUrls.normalize(address)
             ?: throw FeedException(FeedError.NotAnAddress)
         podcasts.findByFeedUrl(url)?.let { return it.id }
-        val fetched = fetcher.fetch(url) as? FetchResult.Fetched
+        val fetched = fetchedFeed?.takeIf { it.url == url }?.result
+            ?: fetcher.fetch(url) as? FetchResult.Fetched
             ?: throw FeedException(FeedError.NoFeed)
         val feedUrl = fetched.movedTo ?: url
         podcasts.findByFeedUrl(feedUrl)?.let { return it.id }
@@ -101,6 +102,20 @@ class PodcastRepository(
 
     suspend fun unplayedCount(podcastId: Long): Int = episodeDao.unplayedCount(podcastId)
 
+    /**
+     * Fetches and parses the feed at [address] without saving anything, for the preview before
+     * subscribing; [subscribe] takes the result so the feed isn't fetched twice.
+     */
+    suspend fun fetchForPreview(address: String): FetchedFeed {
+        val url = FeedUrls.normalize(address) ?: throw FeedException(FeedError.NotAnAddress)
+        val fetched = fetcher.fetch(url) as? FetchResult.Fetched ?: throw FeedException(FeedError.NoFeed)
+        return FetchedFeed(url, fetched)
+    }
+
+    /** The subscribed podcast with the feed at [address] (or the address it moved to), if any. */
+    suspend fun subscribedId(address: String, movedTo: String? = null): Long? =
+        listOfNotNull(FeedUrls.normalize(address), movedTo).firstNotNullOfOrNull { podcasts.findByFeedUrl(it)?.id }
+
     suspend fun isSubscribed(address: String): Boolean =
         FeedUrls.normalize(address)?.let { podcasts.findByFeedUrl(it) } != null
 
@@ -144,3 +159,6 @@ class PodcastRepository(
         id
     }
 }
+
+/** A feed fetched from [url] (normalized) but not saved, as [PodcastRepository.fetchForPreview] returns it. */
+class FetchedFeed(val url: String, val result: FetchResult.Fetched)

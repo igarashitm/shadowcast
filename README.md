@@ -62,7 +62,7 @@ each is a direct request to the podcast publisher's or directory's own servers:
 
 | What | Where it goes | What is sent | Status |
 |---|---|---|---|
-| Feed refresh ([#11](https://github.com/igarashitm/shadowcast/issues/11), [#12](https://github.com/igarashitm/shadowcast/issues/12)) | The feed URL you subscribed to | A plain HTTP GET for the feed, with its ETag / Last-Modified when refreshing | In use: subscribing, pull-to-refresh, background refresh (every 6 hours by default) |
+| Feed refresh ([#11](https://github.com/igarashitm/shadowcast/issues/11), [#12](https://github.com/igarashitm/shadowcast/issues/12)) | The feed URL you subscribed to or previewed | A plain HTTP GET for the feed, with its ETag / Last-Modified when refreshing | In use: previewing a search result in *Add podcast* (fetched and parsed, not saved; subscribing right after reuses it), subscribing, pull-to-refresh, background refresh (every 6 hours by default) |
 | Episode download ([#13](https://github.com/igarashitm/shadowcast/issues/13)) | The audio URL in the feed (often a hosting or analytics redirect chosen by the publisher) | A plain HTTP GET for the file (a Range request when resuming) | In use: manual and automatic downloads (Wi-Fi only by default) |
 | Publisher transcript ([#21](https://github.com/igarashitm/shadowcast/issues/21)) | The `podcast:transcript` URL in the feed | A plain HTTP GET for the file | In use: the first time an episode whose feed links a timed (WebVTT, SRT or JSON) transcript is opened |
 | Chapters ([#26](https://github.com/igarashitm/shadowcast/issues/26)) | The `podcast:chapters` URL in the feed | A plain HTTP GET for the JSON file | In use: when an episode page whose feed lists chapters is opened |

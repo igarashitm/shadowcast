@@ -256,6 +256,9 @@
         <item quantity="other">%d more waiting</item>
     </plurals>
     <string name="library_retranscribe_while_open">%1$s (while Shadowcast is open)</string>
+    <string name="library_preview_back">‹ Results</string>
+    <string name="library_open">Open</string>
+    <string name="library_preview_latest">Latest episodes</string>
     <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
     <string name="category_arts">Arts</string>
     <string name="category_business">Business</string>
