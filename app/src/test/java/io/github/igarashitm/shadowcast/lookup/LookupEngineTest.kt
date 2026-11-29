@@ -269,15 +269,20 @@ class LookupEngineTest {
     }
 
     @Test
-    fun withGeminiNanoTheEntryComesFirstThenSitsUnderTheExplanation() = runTest {
+    fun withGeminiNanoTheEntryStaysOnTopAndTheExplanationStreamsInUnderIt() = runTest {
         val updates = dictionaryEngine(
             FakeModel(),
             result = entry(LookupLanguage.ENGLISH),
         ).lookUp(request(LookupLanguage.ENGLISH)).toList()
         assertEquals("get the hang of · verb", (updates.first() as LookupUpdate.Answer).shown().first())
         val last = updates.last() as LookupUpdate.Answer
-        assertEquals("Meaning: to learn how to do something.", last.shown().first())
-        assertTrue(last.shown().contains("1: (idiomatic) To begin to understand."))
+        assertEquals("get the hang of · verb", last.shown().first())
+        val shown = last.shown()
+        assertTrue(
+            shown.toString(),
+            shown.indexOf("1: (idiomatic) To begin to understand.") <
+                shown.indexOf("Meaning: to learn how to do something."),
+        )
     }
 
     @Test

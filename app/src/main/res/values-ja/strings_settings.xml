@@ -107,4 +107,12 @@
     <string name="settings_credits_use_jmdict">日本語の単語検索を英語で説明（ダウンロード）</string>
     <string name="settings_credits_use_kuromoji">文字起こしと単語検索での日本語の単語分割（同梱）</string>
     <string name="settings_credits_use_speakers">話者ラベル</string>
+    <string name="settings_on_device_llm_title">端末内のモデルで説明する（ベータ）</string>
+    <string name="settings_on_device_llm_summary">Gemini Nano を使えない端末で、ダウンロードしたオープンモデルが辞書をもとに文脈に合わせて単語を説明します。処理に時間がかかり、回答中は文字起こしが一時停止します。</string>
+    <string name="settings_llm_model_recommended">%1$s（おすすめ）</string>
+    <string name="settings_llm_model_detail">ダウンロード %1$s · %2$s</string>
+    <string name="settings_llm_advice_fits">この端末へのおすすめです。</string>
+    <string name="settings_llm_advice_low_memory">この端末のメモリに合わせたおすすめです。大きいモデルにはメモリが足りません。</string>
+    <string name="settings_llm_advice_slow">大きいモデルはこの端末では遅すぎたため、こちらをおすすめします。</string>
+    <string name="settings_credits_use_llm">単語検索の説明（端末内のモデル、ベータ）</string>
 </resources>

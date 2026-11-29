@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.ui
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.Application
 import android.content.ComponentName
 import android.content.pm.PackageManager
@@ -16,6 +17,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.igarashitm.shadowcast.R
+import io.github.igarashitm.shadowcast.ai.LlmChoice
 import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.asr.EngineTranscriber
@@ -44,6 +46,7 @@ import io.github.igarashitm.shadowcast.lookup.DictionaryOffer
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
 import io.github.igarashitm.shadowcast.lookup.IcuWordBreaker
+import io.github.igarashitm.shadowcast.lookup.LanguageModel
 import io.github.igarashitm.shadowcast.lookup.LookupAudio
 import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupEngine
@@ -60,6 +63,7 @@ import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
 import io.github.igarashitm.shadowcast.speaker.ClusterSettings
 import io.github.igarashitm.shadowcast.speaker.EpisodeSpeakers
+import io.github.igarashitm.shadowcast.speaker.ModelState
 import io.github.igarashitm.shadowcast.speaker.PodcastVoices
 import io.github.igarashitm.shadowcast.speaker.SherpaSpeakerEmbedder
 import io.github.igarashitm.shadowcast.speaker.SpeakerFinal
@@ -192,6 +196,8 @@ data class PlayerState(
     val engineNote: EngineNote? = null,
     /** The dictionary pack the first lookup offers to download (#50, #65), until accepted or dismissed. */
     val dictionaryOffer: DictionaryPackInfo? = null,
+    /** The on-device lookup model the card offers to download (#43), until accepted or declined. */
+    val llmOffer: LlmChoice.Offer? = null,
     /** About hearing the word (#65): e.g. no voice installed for its language. */
     val lookupNote: LookupNote? = null,
     /** Speaker names the app put on itself (publisher transcript, remembered voice), which the user can reject. */
@@ -267,8 +273,17 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         },
         onOffer = ::offerParakeetModel,
     )
+    private val gemini = GeminiNano()
+
     private val lookups = LookupEngine(
-        Explainer(GeminiNano(), modelGate, enabled = { settings.current.useGeminiNano }),
+        Explainer(
+            gemini,
+            modelGate,
+            enabled = { settings.current.useGeminiNano },
+            local = { language ->
+                app.container.onDeviceLookup.forLookup(language.code, settings.current.onDeviceLlm, chosenLlm())
+            },
+        ),
         app.container.translator,
         dictionary = app.container.dictionaries,
     )
@@ -1434,6 +1449,85 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(dictionaryOffer = null) }
     }
 
+    /** On-device lookup models' download states, for the card's offer (#43). */
+    val llmStates: StateFlow<Map<String, ModelState>> = app.container.llmModels.states
+
+    /**
+     * Downloads the model the card offered (#43). A first-use offer also makes it the chosen
+     * general model; then the word on the card is looked up again, now explained by it.
+     */
+    fun acceptLlmOffer() {
+        val offer = _state.value.llmOffer ?: return
+        if (offer is LlmChoice.Offer.FirstUse && settings.current.onDeviceLlmModel.isEmpty()) {
+            settings.update { it.copy(onDeviceLlmModel = offer.model.id) }
+        }
+        val container = getApplication<Application>().container
+        container.appScope.launch {
+            try {
+                container.llmModels.download(offer.model)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w("Lookup", "Couldn't download ${offer.model.name}", e)
+                return@launch
+            }
+            withContext(Dispatchers.Main) {
+                _state.update { it.copy(llmOffer = null) }
+                val stack = _state.value.lookup ?: return@withContext
+                lookUp(stack.top.request) { card -> stack.back()?.push(card) ?: LookupStack.of(card) }
+            }
+        }
+    }
+
+    /** Declines the card's model offer for good: the first-use one, or the one for its language. */
+    fun dismissLlmOffer() {
+        val offer = _state.value.llmOffer ?: return
+        val key = when (offer) {
+            is LlmChoice.Offer.FirstUse -> LlmChoice.FIRST_USE
+            is LlmChoice.Offer.BetterFor -> offer.language
+        }
+        settings.update { it.copy(declinedLlmOffers = it.declinedLlmOffers + key) }
+        _state.update { it.copy(llmOffer = null) }
+    }
+
+    private val totalMemory: Long by lazy {
+        val info = ActivityManager.MemoryInfo()
+        getApplication<Application>().getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+        info.totalMem
+    }
+
+    /** The general on-device model: the user's choice, or the one advised for this device. */
+    private fun chosenLlm(): String = settings.current.onDeviceLlmModel.ifEmpty {
+        LlmChoice.advise(totalMemory).model.id
+    }
+
+    /**
+     * Offers an on-device model on the card (#43) when the beta is on and Gemini Nano won't
+     * explain this lookup: the general model at first use, then a better one for the lookup's
+     * language if the catalogue has one. Never a silent switch.
+     */
+    private fun offerLlm(request: LookupRequest) {
+        val s = settings.current
+        if (!s.onDeviceLlm) return
+        viewModelScope.launch {
+            val geminiAnswers = s.useGeminiNano &&
+                runCatching { gemini.availability() }.getOrNull().let {
+                    it != null &&
+                        it != LanguageModel.Availability.UNAVAILABLE
+                }
+            if (geminiAnswers) return@launch
+            val installed = getApplication<Application>().container.llmModels.installed()
+            val offer = LlmChoice.offer(
+                request.source.code,
+                s.onDeviceLlmModel.ifEmpty { null },
+                LlmChoice.advise(totalMemory).model,
+                installed,
+                s.declinedLlmOffers,
+            )
+            _state.update { it.copy(llmOffer = offer) }
+        }
+    }
+
     fun togglePlay() {
         val player = player ?: return
         if (player.isPlaying) player.pause() else player.play()
@@ -1617,6 +1711,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         _state.update { it.copy(lookupNote = null) }
+        offerLlm(request)
         lookupJob?.cancel()
         _state.update { it.copy(lookup = place(LookupCard(request, LookupStatus.Loading))) }
         lookupJob = viewModelScope.launch {

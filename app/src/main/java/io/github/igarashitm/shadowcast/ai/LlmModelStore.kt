@@ -1,0 +1,74 @@
+package io.github.igarashitm.shadowcast.ai
+
+import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.download.AudioDownloader
+import io.github.igarashitm.shadowcast.speaker.ModelFailure
+import io.github.igarashitm.shadowcast.speaker.ModelState
+import io.github.igarashitm.shadowcast.speaker.SpeakerModelStore
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+
+/**
+ * On-device lookup models (#43) in [dir]: downloaded on request from their pinned Hugging Face
+ * file, checked against its size and SHA-256, and deleted on request. Lookups, Settings and the
+ * debug benchmark share it, so a model downloaded for one is there for the others.
+ */
+class LlmModelStore(private val dir: File, private val downloader: AudioDownloader) {
+    private val _states = MutableStateFlow(LlmModels.ALL.associate { it.id to stateOnDisk(it) })
+
+    val states: StateFlow<Map<String, ModelState>> = _states.asStateFlow()
+
+    fun file(model: LlmModel) = File(dir, model.file)
+
+    fun isDownloaded(model: LlmModel): Boolean = file(model).length() == model.bytes
+
+    fun installed(): Set<String> = LlmModels.ALL.filter(::isDownloaded).map { it.id }.toSet()
+
+    suspend fun download(model: LlmModel, progress: (Long, Long) -> Unit = { _, _ -> }) {
+        set(model, ModelState.Downloading(0, model.bytes))
+        try {
+            val out = file(model)
+            if (out.length() != model.bytes) {
+                downloader.download(model.url, out, minFreeBytes = model.bytes * 2) { bytes, _ ->
+                    progress(bytes, model.bytes)
+                    set(model, ModelState.Downloading(bytes, model.bytes))
+                }
+            }
+            val sha = withContext(Dispatchers.IO) { SpeakerModelStore.sha256(out) }
+            if (out.length() != model.bytes || sha != model.sha256) {
+                out.delete()
+                throw IOException("${model.file} is damaged (size or SHA-256 doesn't match)")
+            }
+            DebugLog.i(TAG, "Downloaded ${model.name} (${model.summary})")
+            set(model, ModelState.Ready(out))
+        } catch (e: CancellationException) {
+            set(model, stateOnDisk(model))
+            throw e
+        } catch (e: Exception) {
+            set(model, ModelState.Failed(ModelFailure.Download(model.name, e.message ?: e.javaClass.simpleName)))
+            throw e
+        }
+    }
+
+    fun delete(model: LlmModel) {
+        file(model).delete()
+        set(model, ModelState.Missing)
+        DebugLog.i(TAG, "Deleted ${model.name}")
+    }
+
+    private fun stateOnDisk(model: LlmModel): ModelState =
+        if (isDownloaded(model)) ModelState.Ready(file(model)) else ModelState.Missing
+
+    private fun set(model: LlmModel, state: ModelState) = _states.update { it + (model.id to state) }
+
+    private companion object {
+        const val TAG = "Llm"
+    }
+}

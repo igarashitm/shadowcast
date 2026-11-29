@@ -148,6 +148,7 @@ fun ShadowcastApp(
                     val transcriptEngines by settingsVm.transcriptEngines.collectAsStateWithLifecycle()
                     val asrModelStates by settingsVm.asrModels.collectAsStateWithLifecycle()
                     val dictionaryStates by settingsVm.dictionaryStates.collectAsStateWithLifecycle()
+                    val llmStates by settingsVm.llmStates.collectAsStateWithLifecycle()
                     val dictionaryReleases by settingsVm.dictionaryReleases.collectAsStateWithLifecycle()
                     SettingsScreen(
                         settings = settings,
@@ -183,6 +184,13 @@ fun ShadowcastApp(
                             onCancel = settingsVm::cancelRetranscription,
                         ),
                         onBack = { showSettings = false },
+                        onDeviceModels = OnDeviceModelsState(
+                            states = llmStates,
+                            advice = settingsVm.llmAdvice,
+                            onChoose = settingsVm::chooseLlm,
+                            onDownload = settingsVm::downloadLlm,
+                            onDelete = settingsVm::deleteLlm,
+                        ),
                     )
                 }
 

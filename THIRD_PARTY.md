@@ -38,7 +38,7 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | `org.jetbrains.kotlinx:kotlinx-coroutines-test` | tests | Apache-2.0 | [kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines) |
 | `com.atilika.kuromoji:kuromoji-ipadic` | app | Apache-2.0; mecab-ipadic under the NAIST licence (notice in app/src/main/assets/kuromoji-ipadic-NOTICE.md) | [Kuromoji (IPADIC)](https://github.com/atilika/kuromoji) |
 | `net.sf.kxml:kxml2` | tests | MIT | [kXML 2](https://kxml.sourceforge.net/) |
-| `com.google.ai.edge.litertlm:litertlm-android` | debug builds | Apache-2.0 | [LiteRT-LM (with LiteRT, Gson, kotlin-reflect)](https://github.com/google-ai-edge/LiteRT-LM) |
+| `com.google.ai.edge.litertlm:litertlm-android` | app | Apache-2.0 | [LiteRT-LM (with LiteRT, Gson, kotlin-reflect)](https://github.com/google-ai-edge/LiteRT-LM) |
 | `com.google.mlkit:genai-prompt` | app | ML Kit Terms of Service | [Google ML Kit (GenAI Speech Recognition, GenAI Prompt, Translation, Language ID)](https://developers.google.com/ml-kit/terms) |
 | `com.google.mlkit:genai-speech-recognition` | app | ML Kit Terms of Service | [Google ML Kit (GenAI Speech Recognition, GenAI Prompt, Translation, Language ID)](https://developers.google.com/ml-kit/terms) |
 | `com.google.mlkit:language-id` | app | ML Kit Terms of Service | [Google ML Kit (GenAI Speech Recognition, GenAI Prompt, Translation, Language ID)](https://developers.google.com/ml-kit/terms) |
@@ -97,11 +97,11 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | [SenseVoice small (zh/en/ja/ko/yue)](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09) | FunASR Model License 1.1 | debug ASR benchmark |
 | [ReazonSpeech k2 v2 Zipformer (ja)](https://huggingface.co/reazon-research/reazonspeech-k2-v2) | Apache-2.0 | debug ASR benchmark |
 | [Parakeet TDT-CTC 0.6B ja (CTC)](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8) | CC-BY-4.0 (NVIDIA) | debug ASR benchmark |
-| [Qwen3.5 0.8B (4/8-bit)](https://huggingface.co/litert-community/Qwen3.5-0.8B) | Apache-2.0 | debug LLM lookup benchmark |
+| [Qwen3.5 0.8B (4/8-bit)](https://huggingface.co/litert-community/Qwen3.5-0.8B) | Apache-2.0 | app (on-device lookups, beta) and debug benchmark |
 | [Qwen3 0.6B (4-bit)](https://huggingface.co/litert-community/Qwen3-0.6B) | Apache-2.0 | debug LLM lookup benchmark |
 | [Qwen3 1.7B (4-bit)](https://huggingface.co/litert-community/Qwen3-1.7B) | Apache-2.0 | debug LLM lookup benchmark |
 | [Qwen2.5 1.5B Instruct (8-bit)](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct) | Apache-2.0 | debug LLM lookup benchmark |
-| [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | Apache-2.0 | debug LLM lookup benchmark |
+| [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | Apache-2.0 | app (on-device lookups, beta) and debug benchmark |
 
 ## Debug-only data
 

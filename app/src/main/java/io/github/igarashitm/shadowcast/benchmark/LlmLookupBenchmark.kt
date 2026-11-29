@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.benchmark
 
+import io.github.igarashitm.shadowcast.ai.LoadedLlm
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupPrompt
 import java.util.Locale

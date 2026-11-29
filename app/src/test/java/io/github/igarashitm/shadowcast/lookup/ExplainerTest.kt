@@ -129,4 +129,67 @@ class ExplainerTest {
         assertTrue(model.prompts.isEmpty())
         assertEquals(0, model.downloads)
     }
+
+    @Test
+    fun withoutGeminiNanoADownloadedOnDeviceModelExplainsWithTheSameGroundedPrompt() = runTest {
+        val gemini = FakeModel(LanguageModel.Availability.UNAVAILABLE)
+        val local = FakeModel(answer = { flowOf("Meaning: ", "to learn by doing") })
+        var askedFor: LookupLanguage? = null
+        val updates = Explainer(gemini, ModelGate(), log, local = { language ->
+            askedFor = language
+            local
+        }).explain(
+            "hang",
+            "get the hang of it",
+            source = LookupLanguage.JAPANESE,
+            senses = listOf("to learn how"),
+        ).toList()
+        assertEquals(ExplainUpdate.Text("Meaning: to learn by doing"), updates.last())
+        assertTrue(gemini.prompts.isEmpty())
+        assertEquals(LookupLanguage.JAPANESE, askedFor)
+        assertTrue(local.prompts.single(), local.prompts.single().contains("1. to learn how"))
+    }
+
+    @Test
+    fun geminiTurnedOffAlsoUsesTheOnDeviceModel() = runTest {
+        val local = FakeModel()
+        val updates = Explainer(FakeModel(), ModelGate(), log, enabled = {
+            false
+        }, local = { local }).explain("hang", "get the hang").toList()
+        assertEquals(ExplainUpdate.Text("Meaning: to understand"), updates.last())
+        assertEquals(1, local.prompts.size)
+    }
+
+    @Test
+    fun geminiNanoStaysFirstAndNoModelMeansUnavailableAsBefore() = runTest {
+        val gemini = FakeModel()
+        val local = FakeModel()
+        Explainer(gemini, ModelGate(), log, local = { local }).explain("hang", "get the hang").toList()
+        assertEquals(1, gemini.prompts.size)
+        assertTrue(local.prompts.isEmpty())
+        val none = Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), ModelGate(), log, local = { null })
+            .explain("hang", "get the hang").toList()
+        assertEquals(ExplainUpdate.Unavailable(LookupMessage.GeminiUnavailable), none.single())
+    }
+
+    @Test
+    fun theOnDeviceModelAnswersInsideTheModelGateSoTranscriptionWaits() = runTest {
+        val gate = ModelGate()
+        var gateHeldWhileAnswering = false
+        val local = object : LanguageModel {
+            override suspend fun availability() = LanguageModel.Availability.AVAILABLE
+
+            override suspend fun download(): String? = null
+
+            override fun generate(prompt: String): Flow<String> = flow {
+                gateHeldWhileAnswering = gate.mutex.isLocked
+                emit("Meaning: x")
+            }
+        }
+        Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), gate, log, local = {
+            local
+        }).explain("hang", "get the hang").toList()
+        assertTrue(gateHeldWhileAnswering)
+        assertTrue(!gate.mutex.isLocked)
+    }
 }

@@ -45,6 +45,15 @@ data class Settings(
     val dictionaryAutoUpdate: Boolean = true,
     /** The first lookup offered a dictionary download; don't offer it again (Settings has it). */
     val offeredDictionary: Boolean = false,
+    /**
+     * Explain lookups with a downloaded open model where Gemini Nano isn't available (#43, beta).
+     * Off until the owner settles the default model from the device benchmark.
+     */
+    val onDeviceLlm: Boolean = false,
+    /** The general on-device model the user chose (`LlmModel.id`), or empty for the device's advice. */
+    val onDeviceLlmModel: String = "",
+    /** Model offers the user declined on the lookup card: "*" for the first one, or language codes. */
+    val declinedLlmOffers: Set<String> = emptySet(),
     /** Debug: center speaker embeddings on the episode's mean in the final speaker pass (#41). */
     val debugCenterSpeakers: Boolean = false,
     /** Transcribe the next downloaded Up Next episodes while the app is open and idle. */
@@ -116,6 +125,9 @@ class AppSettings(context: Context) {
             putBoolean(KEY_DEBUG_CENTER_SPEAKERS, next.debugCenterSpeakers)
             putBoolean(KEY_DICTIONARY_AUTO_UPDATE, next.dictionaryAutoUpdate)
             putBoolean(KEY_OFFERED_DICTIONARY, next.offeredDictionary)
+            putBoolean(KEY_ON_DEVICE_LLM, next.onDeviceLlm)
+            putString(KEY_ON_DEVICE_LLM_MODEL, next.onDeviceLlmModel)
+            putStringSet(KEY_DECLINED_LLM_OFFERS, next.declinedLlmOffers)
             putBoolean(KEY_TRANSCRIBE_AHEAD, next.transcribeAhead)
             putString(KEY_LOOKUP_LANGUAGE, next.lookupLanguage)
             putBoolean(KEY_LOOKUP_DIRECT, next.lookupAnswerDirectly)
@@ -150,6 +162,12 @@ class AppSettings(context: Context) {
             debugCenterSpeakers = prefs.getBoolean(KEY_DEBUG_CENTER_SPEAKERS, defaults.debugCenterSpeakers),
             dictionaryAutoUpdate = prefs.getBoolean(KEY_DICTIONARY_AUTO_UPDATE, defaults.dictionaryAutoUpdate),
             offeredDictionary = prefs.getBoolean(KEY_OFFERED_DICTIONARY, defaults.offeredDictionary),
+            onDeviceLlm = prefs.getBoolean(KEY_ON_DEVICE_LLM, defaults.onDeviceLlm),
+            onDeviceLlmModel = prefs.getString(KEY_ON_DEVICE_LLM_MODEL, null) ?: defaults.onDeviceLlmModel,
+            declinedLlmOffers = prefs.getStringSet(
+                KEY_DECLINED_LLM_OFFERS,
+                null,
+            )?.toSet() ?: defaults.declinedLlmOffers,
             transcribeAhead = prefs.getBoolean(KEY_TRANSCRIBE_AHEAD, defaults.transcribeAhead),
             lookupLanguage = prefs.getString(KEY_LOOKUP_LANGUAGE, null) ?: defaults.lookupLanguage,
             lookupAnswerDirectly = prefs.getBoolean(KEY_LOOKUP_DIRECT, defaults.lookupAnswerDirectly),
@@ -184,6 +202,9 @@ class AppSettings(context: Context) {
         const val KEY_DEBUG_CENTER_SPEAKERS = "debugCenterSpeakers"
         const val KEY_DICTIONARY_AUTO_UPDATE = "dictionaryAutoUpdate"
         const val KEY_OFFERED_DICTIONARY = "offeredDictionary"
+        const val KEY_ON_DEVICE_LLM = "onDeviceLlm"
+        const val KEY_ON_DEVICE_LLM_MODEL = "onDeviceLlmModel"
+        const val KEY_DECLINED_LLM_OFFERS = "declinedLlmOffers"
         const val KEY_TRANSCRIBE_AHEAD = "transcribeAhead"
         const val KEY_LOOKUP_LANGUAGE = "lookupLanguage"
         const val KEY_LOOKUP_DIRECT = "lookupAnswerDirectly"

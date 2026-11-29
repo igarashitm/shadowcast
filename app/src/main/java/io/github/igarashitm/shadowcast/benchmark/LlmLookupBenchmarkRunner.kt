@@ -1,13 +1,14 @@
 package io.github.igarashitm.shadowcast.benchmark
 
 import android.content.Context
+import io.github.igarashitm.shadowcast.ai.LlmModel
+import io.github.igarashitm.shadowcast.ai.LlmModelStore
+import io.github.igarashitm.shadowcast.ai.LlmModels
+import io.github.igarashitm.shadowcast.ai.LlmRuntime
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.asr.ParakeetEngine
 import io.github.igarashitm.shadowcast.debug.DebugLog
-import io.github.igarashitm.shadowcast.download.AudioDownloader
-import io.github.igarashitm.shadowcast.speaker.SpeakerModelStore
 import java.io.File
-import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -16,41 +17,27 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Runs the LLM lookup benchmark (#43) on a device: downloads a candidate ([LlmModels]) on request,
+ * Runs the LLM lookup benchmark (#43) on a device: downloads a candidate ([LlmModels]) on request
+ * into the store lookups use,
  * frees Parakeet's memory, takes the [ModelGate] so transcription waits, loads the model with the
  * debug build's runtime, asks the fixed lookups and samples the app's memory meanwhile.
  */
 class LlmLookupBenchmarkRunner(
     private val context: Context,
-    private val dir: File,
-    private val downloader: AudioDownloader,
+    private val store: LlmModelStore,
     private val gate: ModelGate,
     private val parakeet: ParakeetEngine,
     private val runtime: LlmRuntime?,
 ) {
     val hasRuntime: Boolean get() = runtime != null
 
-    private fun file(model: LlmModel) = File(dir, model.file)
+    private fun file(model: LlmModel) = store.file(model)
 
-    fun isDownloaded(model: LlmModel): Boolean = file(model).length() == model.bytes
+    fun isDownloaded(model: LlmModel): Boolean = store.isDownloaded(model)
 
-    suspend fun download(model: LlmModel, progress: (Long, Long) -> Unit) {
-        val out = file(model)
-        if (out.length() != model.bytes) {
-            downloader.download(model.url, out, minFreeBytes = model.bytes * 2) { bytes, _ ->
-                progress(bytes, model.bytes)
-            }
-        }
-        val sha = withContext(Dispatchers.IO) { SpeakerModelStore.sha256(out) }
-        if (out.length() != model.bytes || sha != model.sha256) {
-            out.delete()
-            throw IOException("${model.file} is damaged (size or SHA-256 doesn't match)")
-        }
-    }
+    suspend fun download(model: LlmModel, progress: (Long, Long) -> Unit) = store.download(model, progress)
 
-    fun delete(model: LlmModel) {
-        file(model).delete()
-    }
+    fun delete(model: LlmModel) = store.delete(model)
 
     fun items(): List<LlmLookupBenchmark.Item> =
         LlmLookupBenchmark.parse(context.assets.open(LlmLookupBenchmark.ASSET).bufferedReader().use { it.readText() })

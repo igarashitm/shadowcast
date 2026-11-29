@@ -82,9 +82,9 @@ class LookupEngine(
     private val dictionary: DictionarySource = DictionarySource { null },
 ) {
     /**
-     * Answers [request]. A dictionary entry (#50) comes first, at once, and stays on the card:
-     * under Gemini Nano's explanation in context when there is one, and in place of "unavailable"
-     * when there isn't.
+     * Answers [request]. A dictionary entry (#50) comes first, at once, and stays on top of the
+     * card: the explanation in context (Gemini Nano's, or an on-device model's, #43) streams in
+     * under it, and the entry stands in place of "unavailable" when there is none.
      */
     fun lookUp(request: LookupRequest, answerDirectly: Boolean = false): Flow<LookupUpdate> = flow {
         val found = findEntry(request)
@@ -120,7 +120,7 @@ class LookupEngine(
                     explanation = it.text
                     emit(
                         LookupUpdate.Answer(
-                            noted(request, lines(explanation, explanationLanguage, request.source)) + entry.orEmpty(),
+                            entry.orEmpty() + noted(request, lines(explanation, explanationLanguage, request.source)),
                             done = false,
                         ),
                     )
@@ -138,7 +138,7 @@ class LookupEngine(
         } else {
             lines(explanation, explanationLanguage, request.source)
         }
-        emit(LookupUpdate.Answer(noted(request, answer) + entry.orEmpty(), done = true))
+        emit(LookupUpdate.Answer(entry.orEmpty() + noted(request, answer), done = true))
     }
 
     /** [update] with the dictionary [entry] first; an entry turns "unavailable" into an answer. */

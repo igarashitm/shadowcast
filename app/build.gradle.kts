@@ -207,8 +207,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     debugImplementation(libs.androidx.compose.ui.tooling)
-    // The debug LLM lookup benchmark's runtime (#43); release builds have none.
-    debugImplementation(libs.litertlm.android)
+    // On-device LLM for lookups without Gemini Nano, and the debug benchmark (#43).
+    implementation(libs.litertlm.android)
 
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.common)

@@ -1,4 +1,4 @@
-package io.github.igarashitm.shadowcast.benchmark
+package io.github.igarashitm.shadowcast.ai
 
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
@@ -12,9 +12,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
 /**
- * Google's LiteRT-LM (Apache-2.0), chosen for the benchmark in #43: one Maven dependency with a
- * Kotlin API and CPU and GPU backends, no NDK build. Each lookup is a fresh conversation, as a real
- * lookup would be. Thinking is off (Qwen3 would otherwise reason at length before answering), and
+ * Google's LiteRT-LM (Apache-2.0), chosen in #43: one Maven dependency with a Kotlin API and CPU and
+ * GPU backends, no NDK build. Lookups and the debug benchmark both use it. Each lookup is a fresh
+ * conversation. Thinking is off (Qwen3 would otherwise reason at length before answering), and
  * sampling follows Qwen's suggested settings for non-thinking answers.
  */
 class LiteRtLmRuntime : LlmRuntime {

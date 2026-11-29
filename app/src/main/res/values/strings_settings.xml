@@ -121,4 +121,12 @@
     <string name="settings_credits_use_jmdict">Japanese lookups answered in English (downloaded)</string>
     <string name="settings_credits_use_kuromoji">Japanese words in transcripts and lookups (bundled)</string>
     <string name="settings_credits_use_speakers">Speaker labels</string>
+    <string name="settings_on_device_llm_title">Explain with an on-device model (beta)</string>
+    <string name="settings_on_device_llm_summary">Where Gemini Nano isn\'t available, a downloaded open model explains lookups in context, based on the dictionary. It\'s slower, and transcription pauses while it answers.</string>
+    <string name="settings_llm_model_recommended">%1$s (recommended)</string>
+    <string name="settings_llm_model_detail">%1$s download · %2$s</string>
+    <string name="settings_llm_advice_fits">Recommended for this device.</string>
+    <string name="settings_llm_advice_low_memory">Recommended for this device\'s memory: the larger model needs more than it has.</string>
+    <string name="settings_llm_advice_slow">Recommended because the larger model was too slow on this device.</string>
+    <string name="settings_credits_use_llm">Explanations in lookups (on-device model, beta)</string>
 </resources>

@@ -1,5 +1,7 @@
 package io.github.igarashitm.shadowcast.benchmark
 
+import io.github.igarashitm.shadowcast.ai.LlmModels
+import io.github.igarashitm.shadowcast.ai.LoadedLlm
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow

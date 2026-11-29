@@ -1,7 +1,7 @@
-package io.github.igarashitm.shadowcast.benchmark
+package io.github.igarashitm.shadowcast.ai
 
 /**
- * A small language model the LLM lookup benchmark (#43) can download: one LiteRT-LM file in a
+ * A small language model for lookups on devices without Gemini Nano (#43): one LiteRT-LM file in a
  * Hugging Face repository pinned to [revision], checked against its size and SHA-256.
  */
 data class LlmModel(
@@ -12,20 +12,39 @@ data class LlmModel(
     val file: String,
     val bytes: Long,
     val sha256: String,
-    /** The weights' licence upstream, for the report. */
+    /** The weights' licence upstream, for the report and the credits. */
     val licence: String,
     val note: String = "",
+    /** The languages it explains well, as base tags, or [ANY_LANGUAGE] for a general model. */
+    val languages: Set<String> = setOf(ANY_LANGUAGE),
+    val role: Role = Role.CANDIDATE,
 ) {
+    /**
+     * What the model is for (#43). The app offers one general model for every language: [DEFAULT],
+     * or [LIGHT] where the default is too heavy ([LlmChoice.advise]). A [LANGUAGE] model is better
+     * for its [languages] and only ever suggested, never switched to silently. A [CANDIDATE] is
+     * only in the debug benchmark.
+     */
+    enum class Role { DEFAULT, LIGHT, LANGUAGE, CANDIDATE }
+
+    fun supports(language: String): Boolean = ANY_LANGUAGE in languages || language in languages
+
     val url: String get() = "https://huggingface.co/$repo/resolve/$revision/$file"
 
     val summary: String get() = "${bytes / 1_000_000} MB, $licence" + if (note.isEmpty()) "" else ", $note"
+
+    companion object {
+        const val ANY_LANGUAGE = "*"
+    }
 }
 
 /**
- * The candidates (#43 research): Apache-2.0 models from 0.6B to 2B parameters, as converted for
- * LiteRT-LM by litert-community, so their sizes are what the runtime loads. Gemma 3 isn't here: its
- * files need a Hugging Face login and its terms an owner decision. Gemma 4 E2B is Apache-2.0 but
- * likely too large for a 4 GB device; it is the comparison point.
+ * The models (#43 research): Apache-2.0 models from 0.6B to 2B parameters, as converted for
+ * LiteRT-LM by litert-community, so their sizes are what the runtime loads. Gemma 4 E2B is the
+ * default for every language, with Qwen3.5 0.8B as the light model for devices it is too heavy for;
+ * the owner settles both after the benchmark on the TB336FU. The others are benchmark candidates.
+ * Gemma 3 isn't here (its files need a Hugging Face login, and its terms an owner decision), nor
+ * models under custom licences or only as GGUF, which needs another runtime ([LlmRuntime]).
  */
 object LlmModels {
     val ALL = listOf(
@@ -38,6 +57,7 @@ object LlmModels {
             486_539_264,
             "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
             "Apache-2.0",
+            role = LlmModel.Role.LIGHT,
         ),
         LlmModel(
             "qwen3-0.6b",
@@ -78,26 +98,12 @@ object LlmModels {
             2_588_147_712,
             "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
             "Apache-2.0",
-            "comparison; may not fit in 4 GB",
+            role = LlmModel.Role.DEFAULT,
         ),
     )
 
     fun of(id: String): LlmModel? = ALL.firstOrNull { it.id == id }
-}
 
-/**
- * An on-device LLM runtime, behind an interface so the benchmark's logic stays plain Kotlin and
- * the runtime (LiteRT-LM, #43) is in debug builds only: release builds have none
- * (`LlmRuntimes.create()` returns null there), so they carry no runtime's native libraries.
- */
-interface LlmRuntime {
-    val name: String
-
-    /** Loads [model] (blocking, seconds); [gpu] asks for the GPU backend instead of the CPU. */
-    fun load(model: java.io.File, cacheDir: java.io.File, gpu: Boolean): LoadedLlm
-}
-
-/** A loaded model: answers one prompt at a time as streamed pieces of text, about one per token. */
-interface LoadedLlm : AutoCloseable {
-    fun answer(prompt: String): kotlinx.coroutines.flow.Flow<String>
+    /** What the app offers: the general models and the per-language ones, not the benchmark candidates. */
+    val OFFERED: List<LlmModel> get() = ALL.filter { it.role != LlmModel.Role.CANDIDATE }
 }

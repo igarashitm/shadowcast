@@ -19,6 +19,10 @@ sealed interface ExplainUpdate {
  * Explains a selected word or idiom, written in a given source language, in the context of its
  * sentence, using an on-device [model].
  * Shares the model with transcription through [gate]; retries a few times when AICore is busy.
+ *
+ * Where Gemini Nano is off or unavailable, [local] may give a small open model the user has
+ * downloaded (#43), asked with the same dictionary-grounded prompt through the same gate. Gemini
+ * Nano stays the first choice where it works.
  */
 class Explainer(
     private val model: LanguageModel,
@@ -26,6 +30,7 @@ class Explainer(
     private val log: Logger = Logger.debugLog("Explainer"),
     private val clock: () -> Long = System::currentTimeMillis,
     private val enabled: () -> Boolean = { true },
+    private val local: suspend (LookupLanguage) -> LanguageModel? = { null },
 ) {
     fun explain(
         expression: String,
@@ -36,12 +41,31 @@ class Explainer(
         senses: List<String> = emptyList(),
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
-        if (!enabled()) {
-            emit(ExplainUpdate.Unavailable(LookupMessage.GeminiOff))
-            return@flow
+        val availability = if (enabled()) model.availability() else null
+        var chosen = model
+        if (availability == null || availability == LanguageModel.Availability.UNAVAILABLE) {
+            val onDevice = local(source)
+            if (onDevice == null) {
+                emit(
+                    ExplainUpdate.Unavailable(
+                        if (availability ==
+                            null
+                        ) {
+                            LookupMessage.GeminiOff
+                        } else {
+                            LookupMessage.GeminiUnavailable
+                        },
+                    ),
+                )
+                return@flow
+            }
+            log.i(
+                "Gemini Nano ${if (availability == null) "is off" else "isn't available"}; explaining with the on-device model",
+            )
+            chosen = onDevice
         }
-        when (model.availability()) {
-            LanguageModel.Availability.AVAILABLE -> Unit
+        when (availability) {
+            null, LanguageModel.Availability.AVAILABLE -> Unit
 
             LanguageModel.Availability.DOWNLOADABLE -> {
                 emit(ExplainUpdate.DownloadingModel)
@@ -51,10 +75,7 @@ class Explainer(
                 }
             }
 
-            LanguageModel.Availability.UNAVAILABLE -> {
-                emit(ExplainUpdate.Unavailable(LookupMessage.GeminiUnavailable))
-                return@flow
-            }
+            LanguageModel.Availability.UNAVAILABLE -> Unit
         }
 
         val prompt = LookupPrompt.build(expression, context, about, answerIn, source, senses)
@@ -63,7 +84,7 @@ class Explainer(
             val text = StringBuilder()
             try {
                 gate.withModel {
-                    model.generate(prompt).collect { chunk ->
+                    chosen.generate(prompt).collect { chunk ->
                         text.append(chunk)
                         emit(ExplainUpdate.Text(text.toString()))
                     }

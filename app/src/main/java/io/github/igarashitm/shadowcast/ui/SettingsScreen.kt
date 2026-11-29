@@ -35,6 +35,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.R
+import io.github.igarashitm.shadowcast.ai.LlmChoice
+import io.github.igarashitm.shadowcast.ai.LlmModel
+import io.github.igarashitm.shadowcast.ai.LlmModels
 import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.asr.Engine
@@ -62,6 +65,7 @@ fun SettingsScreen(
     dictionaries: DictionariesState,
     retranscription: EngineRetranscription,
     onBack: () -> Unit,
+    onDeviceModels: OnDeviceModelsState? = null,
 ) {
     var showCredits by remember { mutableStateOf(false) }
     if (showCredits) {
@@ -170,6 +174,7 @@ fun SettingsScreen(
                 checked = settings.useGeminiNano,
                 onChange = { on -> onChange { it.copy(useGeminiNano = on) } },
             )
+            onDeviceModels?.let { OnDeviceModels(settings, onChange, it) }
             ChoiceRow(
                 title = stringResource(R.string.settings_lookup_language_title),
                 value = LookupLanguage.of(settings.lookupLanguage),
@@ -445,6 +450,70 @@ class DictionariesState(
     val onDelete: (String) -> Unit,
     val onLoad: (Uri) -> Unit,
 )
+
+/** On-device lookup models (#43): their states, this device's advice and actions, from `SettingsViewModel`. */
+class OnDeviceModelsState(
+    val states: Map<String, ModelState>,
+    val advice: LlmChoice.Advice,
+    val onChoose: (LlmModel) -> Unit,
+    val onDownload: (LlmModel) -> Unit,
+    val onDelete: (LlmModel) -> Unit,
+)
+
+/**
+ * "Explain with an on-device model (beta)" and, when it's on, the general models to choose from:
+ * one for every language, the device's advice marked (#43).
+ */
+@Composable
+private fun OnDeviceModels(
+    settings: Settings,
+    onChange: ((Settings) -> Settings) -> Unit,
+    models: OnDeviceModelsState,
+) {
+    SwitchRow(
+        title = stringResource(R.string.settings_on_device_llm_title),
+        subtitle = stringResource(R.string.settings_on_device_llm_summary),
+        checked = settings.onDeviceLlm,
+        onChange = { on -> onChange { it.copy(onDeviceLlm = on) } },
+    )
+    if (!settings.onDeviceLlm) return
+    val chosen = settings.onDeviceLlmModel.ifEmpty { models.advice.model.id }
+    for (model in LlmModels.OFFERED.filter { it.role == LlmModel.Role.DEFAULT || it.role == LlmModel.Role.LIGHT }) {
+        val state = models.states[model.id] ?: ModelState.Missing
+        ModelRow(
+            title = if (model == models.advice.model) {
+                stringResource(R.string.settings_llm_model_recommended, model.name)
+            } else {
+                model.name
+            },
+            detail = stringResource(
+                R.string.settings_llm_model_detail,
+                stringResource(R.string.common_megabytes, Formats.megabytes(model.bytes)),
+                model.licence,
+            ),
+            selected = chosen == model.id,
+            state = state,
+            onSelect = { models.onChoose(model) },
+            action = if (state is ModelState.Ready) {
+                ModelAction(stringResource(R.string.common_delete), whenReady = true) { models.onDelete(model) }
+            } else {
+                ModelAction(stringResource(R.string.common_download)) { models.onDownload(model) }
+            },
+        )
+    }
+    Text(
+        stringResource(
+            when (models.advice.reason) {
+                LlmChoice.Reason.FITS -> R.string.settings_llm_advice_fits
+                LlmChoice.Reason.LOW_MEMORY -> R.string.settings_llm_advice_low_memory
+                LlmChoice.Reason.SLOW -> R.string.settings_llm_advice_slow
+            },
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}
 
 /** Parakeet model status, this device's recommendation and actions, from `SettingsViewModel`. */
 class ParakeetModelsState(

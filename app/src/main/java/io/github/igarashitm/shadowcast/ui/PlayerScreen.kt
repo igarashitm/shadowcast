@@ -112,6 +112,7 @@ private val WORD_FONT_SIZE = 20.sp
 @Composable
 fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () -> Unit, onShowDebug: () -> Unit) {
     val debug by DebugLog.enabled.collectAsStateWithLifecycle()
+    val llmStates by vm.llmStates.collectAsStateWithLifecycle()
     // The phrase under the playhead, if any (positions between phrases, e.g. music, have none).
     // While a publisher transcript is being synced its times are the publisher's, not this
     // download's (inserted ads shift them), so nothing is highlighted until the sync is done.
@@ -346,10 +347,14 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 onSpeak = vm::speakStandard,
                 onAcceptOffer = vm::acceptDictionaryOffer,
                 onDismissOffer = vm::dismissDictionaryOffer,
+                onAcceptLlmOffer = vm::acceptLlmOffer,
+                onDismissLlmOffer = vm::dismissLlmOffer,
                 onDismiss = vm::dismissLookup,
             ),
             offer = state.dictionaryOffer,
             note = state.lookupNote,
+            llmOffer = state.llmOffer,
+            llmState = state.llmOffer?.let { llmStates[it.model.id] },
         )
     }
 }

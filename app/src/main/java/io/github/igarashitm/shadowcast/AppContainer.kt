@@ -7,7 +7,10 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import io.github.igarashitm.shadowcast.ai.LlmModelStore
+import io.github.igarashitm.shadowcast.ai.LlmRuntimes
 import io.github.igarashitm.shadowcast.ai.ModelGate
+import io.github.igarashitm.shadowcast.ai.OnDeviceLookupModel
 import io.github.igarashitm.shadowcast.asr.AsrModelStore
 import io.github.igarashitm.shadowcast.asr.ParakeetSetup
 import io.github.igarashitm.shadowcast.data.EpisodeStore
@@ -78,6 +81,12 @@ class AppContainer(app: Application) {
     val translator: Translator by lazy { MlKitTranslator() }
     val asrModels: AsrModelStore by lazy { AsrModelStore(File(app.filesDir, "models/asr"), downloader) }
     val parakeet: ParakeetSetup by lazy { ParakeetSetup(app, asrModels, settings, appScope) }
+    val llmModels: LlmModelStore by lazy { LlmModelStore(File(app.filesDir, "models/llm"), downloader) }
+
+    /** Lookups without Gemini Nano, with a downloaded open model (#43). */
+    val onDeviceLookup: OnDeviceLookupModel by lazy {
+        OnDeviceLookupModel(llmModels, LlmRuntimes.create(), parakeet.engine, app.cacheDir, appScope)
+    }
     val dictionaries: DictionaryStore by lazy {
         DictionaryStore(File(app.filesDir, "dictionaries"), downloader) { url -> smallDownload(url) }
     }
@@ -125,7 +134,10 @@ class ShadowcastApplication :
     /** Leaving the app's screens frees the Parakeet model's memory when nothing is transcribing. */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_UI_HIDDEN) container.parakeet.engine.onBackground()
+        if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            container.parakeet.engine.onBackground()
+            container.onDeviceLookup.onBackground()
+        }
     }
 }
 

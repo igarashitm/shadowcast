@@ -1,9 +1,12 @@
 package io.github.igarashitm.shadowcast.ui
 
+import android.app.ActivityManager
 import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.igarashitm.shadowcast.ai.LlmChoice
+import io.github.igarashitm.shadowcast.ai.LlmModel
 import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.container
@@ -65,6 +68,34 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     fun downloadParakeetModel(model: AsrModel) = parakeet.download(model)
 
     fun deleteParakeetModel(model: AsrModel) = parakeet.delete(model)
+
+    private val llmModels = app.container.llmModels
+
+    /** Each on-device lookup model's download state, by id (#43). */
+    val llmStates: StateFlow<Map<String, ModelState>> = llmModels.states
+
+    /** The general lookup model this device should use (#43), by memory. */
+    val llmAdvice: LlmChoice.Advice by lazy {
+        val info = ActivityManager.MemoryInfo()
+        app.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+        LlmChoice.advise(info.totalMem)
+    }
+
+    fun chooseLlm(model: LlmModel) = update { it.copy(onDeviceLlmModel = model.id) }
+
+    fun downloadLlm(model: LlmModel) {
+        app.container.appScope.launch {
+            try {
+                llmModels.download(model)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w("Settings", "Couldn't download ${model.name}", e)
+            }
+        }
+    }
+
+    fun deleteLlm(model: LlmModel) = llmModels.delete(model)
 
     private val dictionaries = app.container.dictionaries
 

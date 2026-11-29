@@ -83,6 +83,22 @@ val MODEL_CREDITS = listOf(
         source = "github.com/atilika/kuromoji",
     ),
     ModelCredit(
+        title = "Gemma 4 E2B",
+        use = R.string.settings_credits_use_llm,
+        credit = "By Google DeepMind (huggingface.co/google/gemma-4-E2B-it). LiteRT-LM conversion by " +
+            "litert-community.",
+        licence = "Apache-2.0 · www.apache.org/licenses/LICENSE-2.0",
+        source = "huggingface.co/litert-community/gemma-4-E2B-it-litert-lm",
+    ),
+    ModelCredit(
+        title = "Qwen3.5 0.8B",
+        use = R.string.settings_credits_use_llm,
+        credit = "By the Qwen team, Alibaba Cloud (huggingface.co/Qwen/Qwen3.5-0.8B). LiteRT-LM conversion by " +
+            "litert-community.",
+        licence = "Apache-2.0 · www.apache.org/licenses/LICENSE-2.0",
+        source = "huggingface.co/litert-community/Qwen3.5-0.8B",
+    ),
+    ModelCredit(
         title = SpeakerModels.DEFAULT.name,
         use = R.string.settings_credits_use_speakers,
         credit = SpeakerModels.DEFAULT.attribution,

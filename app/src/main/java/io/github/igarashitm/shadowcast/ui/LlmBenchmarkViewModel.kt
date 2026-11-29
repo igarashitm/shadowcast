@@ -4,15 +4,14 @@ import android.app.Application
 import android.content.pm.ApplicationInfo
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.igarashitm.shadowcast.ai.LlmModel
+import io.github.igarashitm.shadowcast.ai.LlmModels
+import io.github.igarashitm.shadowcast.ai.LlmRuntimes
 import io.github.igarashitm.shadowcast.benchmark.LlmLookupBenchmark
 import io.github.igarashitm.shadowcast.benchmark.LlmLookupBenchmarkRunner
-import io.github.igarashitm.shadowcast.benchmark.LlmModel
-import io.github.igarashitm.shadowcast.benchmark.LlmModels
-import io.github.igarashitm.shadowcast.benchmark.LlmRuntimes
 import io.github.igarashitm.shadowcast.benchmark.ProcessStats
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.debug.DebugLog
-import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,8 +39,7 @@ data class LlmBenchmarkState(
 class LlmBenchmarkViewModel(app: Application) : AndroidViewModel(app) {
     private val runner = LlmLookupBenchmarkRunner(
         app,
-        File(app.filesDir, "models/llm"),
-        app.container.downloader,
+        app.container.llmModels,
         app.container.modelGate,
         app.container.parakeet.engine,
         LlmRuntimes.create(),

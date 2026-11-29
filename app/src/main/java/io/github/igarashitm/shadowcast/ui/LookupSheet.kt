@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.R
+import io.github.igarashitm.shadowcast.ai.LlmChoice
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
@@ -62,6 +63,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupRequest
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.wordNear
+import io.github.igarashitm.shadowcast.speaker.ModelState
 import io.github.igarashitm.shadowcast.transcript.WordSelection
 
 /** What the lookup sheet can ask of its owner; words are addressed by answer line and word index. */
@@ -78,6 +80,8 @@ class LookupSheetActions(
     val onSpeak: () -> Unit,
     val onAcceptOffer: () -> Unit,
     val onDismissOffer: () -> Unit,
+    val onAcceptLlmOffer: () -> Unit = {},
+    val onDismissLlmOffer: () -> Unit = {},
     val onDismiss: () -> Unit,
 )
 
@@ -93,6 +97,8 @@ fun LookupSheet(
     actions: LookupSheetActions,
     offer: DictionaryPackInfo? = null,
     note: LookupNote? = null,
+    llmOffer: LlmChoice.Offer? = null,
+    llmState: ModelState? = null,
 ) {
     val context = LocalContext.current
     var choosing by remember { mutableStateOf(false) }
@@ -166,6 +172,7 @@ fun LookupSheet(
                 }
             }
             offer?.let { DictionaryOfferRow(it, actions) }
+            llmOffer?.let { LlmOfferRow(it, llmState, actions) }
             stack.selectedText?.let { SelectionBar(it, actions.onLookUpSelection, actions.onClearSelection) }
             Spacer(Modifier.height(12.dp))
             when (val status = card.status) {
@@ -240,6 +247,50 @@ private fun DictionaryOfferRow(pack: DictionaryPackInfo, actions: LookupSheetAct
         Row {
             TextButton(onClick = actions.onAcceptOffer) { Text(stringResource(R.string.common_download)) }
             TextButton(onClick = actions.onDismissOffer) { Text(stringResource(R.string.common_not_now)) }
+        }
+    }
+}
+
+/**
+ * The card's offer of an on-device model (#43): the general one at first use, or one better for
+ * the lookup's language. Its download shows here, and the word is explained once it's done.
+ */
+@Composable
+private fun LlmOfferRow(offer: LlmChoice.Offer, state: ModelState?, actions: LookupSheetActions) {
+    val size = stringResource(R.string.common_megabytes, Formats.megabytes(offer.model.bytes))
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(
+            when (state) {
+                is ModelState.Downloading -> stringResource(
+                    R.string.player_llm_downloading,
+                    offer.model.name,
+                    (100 * state.bytes / (state.total ?: offer.model.bytes).coerceAtLeast(1)).toInt(),
+                )
+
+                is ModelState.Failed -> stringResource(R.string.player_llm_failed, offer.model.name)
+
+                else -> when (offer) {
+                    is LlmChoice.Offer.FirstUse -> stringResource(
+                        R.string.player_llm_offer_first,
+                        offer.model.name,
+                        size,
+                    )
+
+                    is LlmChoice.Offer.BetterFor -> stringResource(
+                        R.string.player_llm_offer_language,
+                        offer.model.name,
+                        PlayerText.languageName(offer.language),
+                        size,
+                    )
+                }
+            },
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (state !is ModelState.Downloading) {
+            Row {
+                TextButton(onClick = actions.onAcceptLlmOffer) { Text(stringResource(R.string.common_download)) }
+                TextButton(onClick = actions.onDismissLlmOffer) { Text(stringResource(R.string.common_not_now)) }
+            }
         }
     }
 }
