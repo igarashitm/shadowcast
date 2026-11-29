@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -113,6 +114,7 @@ private val WORD_FONT_SIZE = 20.sp
 fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () -> Unit, onShowDebug: () -> Unit) {
     val debug by DebugLog.enabled.collectAsStateWithLifecycle()
     val llmStates by vm.llmStates.collectAsStateWithLifecycle()
+    val shadowing by vm.shadowing.collectAsStateWithLifecycle()
     // The phrase under the playhead, if any (positions between phrases, e.g. music, have none).
     // While a publisher transcript is being synced its times are the publisher's, not this
     // download's (inserted ads shift them), so nothing is highlighted until the sync is done.
@@ -179,6 +181,14 @@ fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, onShowQueue: () ->
                 actions = {
                     TextButton(onClick = { menuOpen = true }) { Text("⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.player_hands_free)) },
+                            trailingIcon = { Checkbox(checked = shadowing, onCheckedChange = null) },
+                            onClick = {
+                                menuOpen = false
+                                vm.toggleShadowing()
+                            },
+                        )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.player_up_next)) },
                             onClick = {

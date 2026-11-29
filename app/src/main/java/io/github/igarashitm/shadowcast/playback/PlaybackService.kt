@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -12,6 +13,11 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
 import io.github.igarashitm.shadowcast.MainActivity
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.container
@@ -22,6 +28,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -37,6 +45,7 @@ import kotlinx.coroutines.launch
 class PlaybackService : MediaSessionService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var session: MediaSession? = null
+    private var shadowing: ShadowingController? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -54,6 +63,8 @@ class PlaybackService : MediaSessionService() {
         val player = PhrasePlayer(exo) { nowPlaying.segments.value }
         player.addListener(Persistence(player))
         player.addListener(SeekLog(player))
+        val settings = application.container.settings
+        shadowing = ShadowingController(player, nowPlaying, settings, scope).also { it.start() }
 
         session = MediaSession.Builder(this, player)
             .setSessionActivity(
@@ -64,29 +75,14 @@ class PlaybackService : MediaSessionService() {
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )
-            .setMediaButtonPreferences(
-                listOf(
-                    button(
-                        CommandButton.ICON_PREVIOUS,
-                        getString(R.string.player_previous_phrase),
-                        Player.COMMAND_SEEK_TO_PREVIOUS,
-                        CommandButton.SLOT_BACK,
-                    ),
-                    button(
-                        CommandButton.ICON_NEXT,
-                        getString(R.string.player_next_phrase),
-                        Player.COMMAND_SEEK_TO_NEXT,
-                        CommandButton.SLOT_FORWARD,
-                    ),
-                    button(
-                        CommandButton.ICON_SKIP_BACK,
-                        getString(R.string.player_back_3_seconds),
-                        Player.COMMAND_SEEK_BACK,
-                        CommandButton.SLOT_OVERFLOW,
-                    ),
-                ),
-            )
+            .setCallback(SessionCallback())
+            .setMediaButtonPreferences(buttons(settings.current.shadowing))
             .build()
+        scope.launch {
+            settings.settings.map { it.shadowing }.distinctUntilChanged().collect { on ->
+                session?.setMediaButtonPreferences(buttons(on))
+            }
+        }
 
         scope.launch {
             while (true) {
@@ -105,6 +101,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        shadowing?.release()
+        shadowing = null
         session?.let { s ->
             save(s.player)
             s.player.release()
@@ -113,6 +111,63 @@ class PlaybackService : MediaSessionService() {
         session = null
         scope.cancel()
         super.onDestroy()
+    }
+
+    /**
+     * The notification's (and Auto's or Wear's, #48) buttons: phrase back and forward, 3 s back,
+     * and hands-free shadowing (#66) on or off, a session command so it works without the app.
+     */
+    private fun buttons(shadowingOn: Boolean): List<CommandButton> = listOf(
+        button(
+            CommandButton.ICON_PREVIOUS,
+            getString(R.string.player_previous_phrase),
+            Player.COMMAND_SEEK_TO_PREVIOUS,
+            CommandButton.SLOT_BACK,
+        ),
+        button(
+            CommandButton.ICON_NEXT,
+            getString(R.string.player_next_phrase),
+            Player.COMMAND_SEEK_TO_NEXT,
+            CommandButton.SLOT_FORWARD,
+        ),
+        CommandButton.Builder(if (shadowingOn) CommandButton.ICON_REPEAT_ONE else CommandButton.ICON_REPEAT_OFF)
+            .setDisplayName(
+                getString(if (shadowingOn) R.string.player_hands_free_on else R.string.player_hands_free_off),
+            )
+            .setSessionCommand(TOGGLE_SHADOWING)
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build(),
+        button(
+            CommandButton.ICON_SKIP_BACK,
+            getString(R.string.player_back_3_seconds),
+            Player.COMMAND_SEEK_BACK,
+            CommandButton.SLOT_OVERFLOW,
+        ),
+    )
+
+    /** Lets controllers (the notification, the app, later Auto and Wear) toggle hands-free shadowing. */
+    private inner class SessionCallback : MediaSession.Callback {
+        override fun onConnect(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): MediaSession.ConnectionResult = MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            .setAvailableSessionCommands(
+                MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(TOGGLE_SHADOWING).build(),
+            )
+            .build()
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            if (customCommand.customAction != TOGGLE_SHADOWING.customAction) {
+                return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+            }
+            application.container.settings.update { it.copy(shadowing = !it.shadowing) }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
     }
 
     private fun button(icon: Int, name: String, command: Int, slot: Int) = CommandButton.Builder(icon)
@@ -197,9 +252,12 @@ class PlaybackService : MediaSessionService() {
         player.play()
     }
 
-    private companion object {
-        const val REWIND_MS = 3_000L
-        const val FORWARD_MS = 10_000L
-        const val SAVE_INTERVAL_MS = 5_000L
+    companion object {
+        /** Toggles hands-free shadowing (#66); controllers send it, the service flips the setting. */
+        val TOGGLE_SHADOWING = SessionCommand("io.github.igarashitm.shadowcast.TOGGLE_SHADOWING", Bundle.EMPTY)
+
+        private const val REWIND_MS = 3_000L
+        private const val FORWARD_MS = 10_000L
+        private const val SAVE_INTERVAL_MS = 5_000L
     }
 }

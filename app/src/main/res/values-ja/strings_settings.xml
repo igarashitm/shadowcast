@@ -115,4 +115,14 @@
     <string name="settings_llm_advice_low_memory">この端末のメモリに合わせたおすすめです。大きいモデルにはメモリが足りません。</string>
     <string name="settings_llm_advice_slow">大きいモデルはこの端末では遅すぎたため、こちらをおすすめします。</string>
     <string name="settings_credits_use_llm">単語検索の説明（端末内のモデル、ベータ）</string>
+    <string name="settings_hands_free_summary">フレーズごとに再生が一時停止し、声に出して繰り返してから続きが再生されます。画面がオフでも動作します。フレーズのくり返しが優先され、広告の間は一時停止しません。</string>
+    <string name="settings_hands_free_gap">フレーズ後の一時停止</string>
+    <string name="settings_hands_free_gap_factor">フレーズの長さの %1$s 倍</string>
+    <plurals name="settings_hands_free_gap_fixed">
+        <item quantity="other">%1$d秒</item>
+    </plurals>
+    <string name="settings_hands_free_twice">各フレーズを2回再生</string>
+    <string name="settings_hands_free_twice_summary">一時停止の前にもう一度フレーズを聞きます。</string>
+    <string name="settings_hands_free_tone">一時停止のたびに音を鳴らす</string>
+    <string name="settings_hands_free_tone_summary">短く小さな音で、意図的な一時停止だとわかります。</string>
 </resources>

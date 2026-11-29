@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import io.github.igarashitm.shadowcast.asr.Engine
 import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
+import io.github.igarashitm.shadowcast.transcript.Shadowing
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,13 @@ data class Settings(
     val queueNewDownloads: Boolean = true,
     /** When an episode ends, play the next one in Up Next (a phrase loop never reaches the end). */
     val continueWithQueue: Boolean = true,
+    /** Hands-free shadowing (#66): pause after each phrase to repeat it out loud, then go on. */
+    val shadowing: Boolean = false,
+    val shadowingGap: Shadowing.Gap = Shadowing.Gap.SAME,
+    /** Play each phrase twice before its gap. */
+    val shadowingTwice: Boolean = false,
+    /** A short, quiet tone when a gap starts, so the pause sounds intentional. */
+    val shadowingTone: Boolean = false,
     /**
      * Use Gemini Nano for word lookups where the device has it. Off behaves like a device without
      * it, to try that experience on a Pixel. Speech recognition has its own [engine] setting (#40).
@@ -119,6 +127,10 @@ class AppSettings(context: Context) {
             putBoolean(KEY_CONTINUE_QUEUE, next.continueWithQueue)
             putBoolean(KEY_USE_GEMINI_NANO, next.useGeminiNano)
             putString(KEY_ENGINE, next.engine.key)
+            putBoolean(KEY_SHADOWING, next.shadowing)
+            putString(KEY_SHADOWING_GAP, next.shadowingGap.name)
+            putBoolean(KEY_SHADOWING_TWICE, next.shadowingTwice)
+            putBoolean(KEY_SHADOWING_TONE, next.shadowingTone)
             putString(KEY_PARAKEET_MODEL, next.parakeetModel)
             putBoolean(KEY_ASKED_PARAKEET, next.askedParakeetModel)
             putBoolean(KEY_DEBUG_SLOW_PARAKEET, next.debugSlowParakeet)
@@ -154,6 +166,11 @@ class AppSettings(context: Context) {
             queueNewDownloads = prefs.getBoolean(KEY_QUEUE_DOWNLOADS, defaults.queueNewDownloads),
             continueWithQueue = prefs.getBoolean(KEY_CONTINUE_QUEUE, defaults.continueWithQueue),
             useGeminiNano = prefs.getBoolean(KEY_USE_GEMINI_NANO, defaults.useGeminiNano),
+            shadowing = prefs.getBoolean(KEY_SHADOWING, defaults.shadowing),
+            shadowingGap = Shadowing.Gap.entries.firstOrNull { it.name == prefs.getString(KEY_SHADOWING_GAP, null) }
+                ?: defaults.shadowingGap,
+            shadowingTwice = prefs.getBoolean(KEY_SHADOWING_TWICE, defaults.shadowingTwice),
+            shadowingTone = prefs.getBoolean(KEY_SHADOWING_TONE, defaults.shadowingTone),
             engine = Engine.of(prefs.getString(KEY_ENGINE, null))
                 ?: migratedEngine(prefs.getBoolean(KEY_USE_GEMINI_NANO, defaults.useGeminiNano)),
             parakeetModel = prefs.getString(KEY_PARAKEET_MODEL, null) ?: defaults.parakeetModel,
@@ -196,6 +213,10 @@ class AppSettings(context: Context) {
         const val KEY_CONTINUE_QUEUE = "continueWithQueue"
         const val KEY_USE_GEMINI_NANO = "useGeminiNano"
         const val KEY_ENGINE = "engine"
+        const val KEY_SHADOWING = "shadowing"
+        const val KEY_SHADOWING_GAP = "shadowingGap"
+        const val KEY_SHADOWING_TWICE = "shadowingTwice"
+        const val KEY_SHADOWING_TONE = "shadowingTone"
         const val KEY_PARAKEET_MODEL = "parakeetModel"
         const val KEY_ASKED_PARAKEET = "askedParakeetModel"
         const val KEY_DEBUG_SLOW_PARAKEET = "debugSlowParakeet"

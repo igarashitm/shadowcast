@@ -375,8 +375,15 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { retranscribeCurrentFirst() }
         viewModelScope.launch {
             _state.map {
-                it.segments
-            }.distinctUntilChanged().collect { segments -> nowPlaying.segments.value = segments }
+                Triple(it.episode?.id, it.segments, it.adsBefore.values.toList())
+            }.distinctUntilChanged().collect { (id, segments, ads) ->
+                nowPlaying.episodeId.value = id
+                nowPlaying.segments.value = segments
+                nowPlaying.ads.value = ads
+            }
+        }
+        viewModelScope.launch {
+            _state.map { it.loopSegment != null }.distinctUntilChanged().collect { nowPlaying.looping.value = it }
         }
     }
 
@@ -1448,6 +1455,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         settings.update { it.copy(offeredDictionary = true) }
         _state.update { it.copy(dictionaryOffer = null) }
     }
+
+    /** Whether hands-free shadowing is on (#66); the playback service does the pausing. */
+    val shadowing: StateFlow<Boolean> = settings.settings
+        .map { it.shadowing }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, settings.current.shadowing)
+
+    fun toggleShadowing() = settings.update { it.copy(shadowing = !it.shadowing) }
 
     /** On-device lookup models' download states, for the card's offer (#43). */
     val llmStates: StateFlow<Map<String, ModelState>> = app.container.llmModels.states

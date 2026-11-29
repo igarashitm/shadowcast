@@ -145,4 +145,7 @@
     <string name="player_llm_offer_language">%1$s は汎用モデルより%2$sの説明が得意です（ダウンロード %3$s）。</string>
     <string name="player_llm_downloading">%1$s をダウンロードしています… %2$d%%</string>
     <string name="player_llm_failed">%1$s をダウンロードできませんでした。接続と空き容量を確認して、もう一度お試しください。</string>
+    <string name="player_hands_free">ハンズフリーのシャドーイング</string>
+    <string name="player_hands_free_on">ハンズフリーのシャドーイング: オン</string>
+    <string name="player_hands_free_off">ハンズフリーのシャドーイング: オフ</string>
 </resources>
