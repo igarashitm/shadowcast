@@ -35,7 +35,7 @@ object DictionaryPacks {
      * date, so a newer release is pinned here from time to time (the release notes give each
      * pack's size and SHA-256).
      */
-    const val RELEASE = "v2026.11.28"
+    const val RELEASE = "v2026.11.29"
 
     /** Where the updater asks for dictpack's newest release. */
     const val LATEST_RELEASE_API = "https://api.github.com/repos/igarashitm/dictpack/releases/latest"
@@ -56,8 +56,8 @@ object DictionaryPacks {
             "en",
             "en",
             "$BASE/en-en.sqlite.gz",
-            56_061_037,
-            "56ce607f9c6667fc9bdad0103939fa5c9499f8704b62e0784c8e1a4387a1b645",
+            58_572_536,
+            "72e771669c92a50adc2e64f192f3f6b9f6c7edc49de763f702ea8ebe40ab5dc1",
             WIKTIONARY_ATTRIBUTION,
         ),
         DictionaryPackInfo(
@@ -66,8 +66,8 @@ object DictionaryPacks {
             "ja",
             "ja",
             "$BASE/ja-ja.sqlite.gz",
-            14_071_138,
-            "b0ab69e9ff54b48a035a82dabe1bbb3aed351c444d18da3d232203a375580c8d",
+            14_183_200,
+            "d74f43e1158d465712857178218f35f5590e86e02b7313f3b029cc30d70390eb",
             WIKTIONARY_ATTRIBUTION,
         ),
         DictionaryPackInfo(
@@ -76,8 +76,8 @@ object DictionaryPacks {
             "ja",
             "en",
             "$BASE/ja-en.sqlite.gz",
-            19_687_536,
-            "83a98d2ce6079c82b0be2fb717c6ce7be2b9558df4b26d819cc1b99df3f6950b",
+            19_791_502,
+            "50c002d4e66ac7ce5b1595316ef17069db6e8c6461168a57ab003c6c6fbf7724",
             JMDICT_ATTRIBUTION,
         ),
     )
