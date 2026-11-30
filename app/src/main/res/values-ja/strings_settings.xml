@@ -143,4 +143,9 @@
     <string name="settings_sync_error_gone">同期ファイルが削除されたか移動しました。選び直すか、新しく作成してください。</string>
     <string name="settings_sync_error_format">Shadowcast の同期ファイルではないか、新しいバージョンのアプリが書いたファイルです。アプリを更新するか、別のファイルを選んでください。</string>
     <string name="settings_sync_error_failed">同期に失敗しました。もう一度「今すぐ同期」を試してください。詳細はデバッグ画面のログにあります。</string>
+    <string name="settings_section_search">ポッドキャスト検索</string>
+    <string name="settings_search_summary">ポッドキャストの追加では、ここでオンにしたディレクトリをまとめて検索し、同じ番組は 1 つにまとめます。各ディレクトリには入力した言葉だけが送られます (カテゴリを入力なしで見るときは、カテゴリと学習言語も)。</string>
+    <string name="settings_search_apple">タイトルと作者の単語単位で一致。最大のカタログです。</string>
+    <string name="settings_search_fyyd">説明文や単語の一部 (「softw」) にも一致し、番組の言語がわかります。</string>
+    <string name="settings_search_podcast_index">カテゴリのあるオープンなインデックス。入力せずにカテゴリを選ぶと話題の番組も表示します。</string>
 </resources>

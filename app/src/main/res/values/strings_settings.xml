@@ -158,4 +158,9 @@
     <string name="settings_sync_error_gone">The sync file was deleted or moved. Choose it again, or create a new one.</string>
     <string name="settings_sync_error_format">That file isn\'t a Shadowcast sync file, or a newer version of the app wrote it. Update the app or choose another file.</string>
     <string name="settings_sync_error_failed">Sync failed. Try Sync now again; the Debug screen\'s log has the details.</string>
+    <string name="settings_section_search">Podcast search</string>
+    <string name="settings_search_summary">Add podcast searches every directory turned on here at once and lists each show once. Each directory gets only the words you type (and, when browsing a category, the category and the study language).</string>
+    <string name="settings_search_apple">Whole words in titles and authors; the largest catalog.</string>
+    <string name="settings_search_fyyd">Also descriptions and parts of words (“softw”), with each show’s language.</string>
+    <string name="settings_search_podcast_index">An open index with categories; also lists trending shows when you pick a category without typing.</string>
 </resources>

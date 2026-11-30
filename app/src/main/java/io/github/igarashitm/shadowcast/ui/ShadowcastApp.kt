@@ -251,6 +251,7 @@ fun ShadowcastApp(
                             onCancel = settingsVm::cancelRetranscription,
                         ),
                         onBack = { showSettings = false },
+                        directories = settingsVm.directories,
                         sync = SyncSettingsState(
                             enabled = settings.syncFile.isNotEmpty(),
                             status = syncStatus,

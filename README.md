@@ -89,7 +89,8 @@ each is a direct request to the podcast publisher's or directory's own servers:
 | Dictionary packs ([#50](https://github.com/igarashitm/shadowcast/issues/50)) | GitHub (`github.com/igarashitm/dictpack` release assets; its file CDN on redirect) | A plain HTTP GET for the pack file, pinned to a release and checked against its SHA-256; lookups never leave the device | Once per pack, when you download it in Settings › Dictionaries |
 | Dictionary updates ([#50](https://github.com/igarashitm/shadowcast/issues/50)) | GitHub API (`api.github.com/repos/igarashitm/dictpack/releases/latest`), then the release's `manifest.json` and its signature | Asks for the newest dictpack release; a signed manifest (ECDSA P-256) says which pack files changed, and only installed packs that changed are downloaded and checked | About once a month on Wi-Fi when *Update dictionaries automatically* is on (default), or *Check now*; a first download also asks for the newest release |
 | Car artwork ([#48](https://github.com/igarashitm/shadowcast/issues/48)) | The podcast's or episode's artwork URL (https only) | A plain HTTP GET for the image, cached on the device, so Android Auto (which reads only local images) can show it | When Android Auto browses the library |
-| Podcast search ([#24](https://github.com/igarashitm/shadowcast/issues/24)) | [Apple Podcasts Search API](https://performance-partners.apple.com/search-api) (`itunes.apple.com`) | Only the text you type in the search box (no country, language or device details) | In use: when you search in *Add podcast*, which searches as you type (half a second after typing stops) |
+| Podcast search ([#24](https://github.com/igarashitm/shadowcast/issues/24)) | [Apple Podcasts Search API](https://performance-partners.apple.com/search-api) (`itunes.apple.com`) | Only the text you type in the search box (no country, language or device details) | In use: when you search in *Add podcast*, which searches as you type (half a second after typing stops), unless turned off in *Settings › Podcast search* |
+| Podcast search, fyyd ([#71](https://github.com/igarashitm/shadowcast/issues/71)) | [fyyd](https://fyyd.de/dev/) (`api.fyyd.de`) | Only the text you type in the search box | In use: searched together with Apple in *Add podcast*, unless turned off in *Settings › Podcast search* |
 
 Episode audio is requested from the enclosure URL exactly as the feed publishes it, following any
 redirects. Every request uses HTTPS: `http://` addresses in feeds and redirects are upgraded, since
@@ -97,8 +98,9 @@ Android blocks unencrypted connections and Shadowcast keeps it that way. Publish
 listeners, which is how many shows get paid, so Shadowcast deliberately doesn't bypass it.
 
 Requests carry no identifier, cookie or account information. As with any podcast app, the
-servers you fetch from see your IP address and the app's User-Agent. Search terms go to Apple
-only when you search.
+servers you fetch from see your IP address and the app's User-Agent. Search terms go to the
+podcast directories turned on in *Settings › Podcast search* (Apple Podcasts and fyyd) only when
+you search.
 
 On-device AI models (Gemini Nano, the speech recognition model) are downloaded and updated by
 Android's AICore and Google Play services, not by Shadowcast. Translation models are the exception:
