@@ -8,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -63,7 +65,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +106,7 @@ import io.github.igarashitm.shadowcast.language.Words
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.transcript.AdSpan
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
+import io.github.igarashitm.shadowcast.transcript.TranscriptFollow
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptSource
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
@@ -111,6 +116,7 @@ import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.activeWordIndex
 import io.github.igarashitm.shadowcast.transcript.startsSpeakerTurn
 import io.github.igarashitm.shadowcast.transcript.wordAt
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 private const val REWIND_MS = 3_000L
@@ -685,12 +691,18 @@ private fun Transcript(
         )
     }
 
-    // Keep the phrase being spoken on screen, unless the user is scrolling around.
-    LaunchedEffect(activeSegment, autoScroll) {
-        if (!autoScroll || activeSegment < 0 || listState.isScrollInProgress) return@LaunchedEffect
-        val visible = listState.layoutInfo.visibleItemsInfo
-        val comfortablyVisible = visible.drop(1).dropLast(1).any { it.index == activeSegment }
-        if (!comfortablyVisible) listState.animateScrollToItem((activeSegment - 1).coerceAtLeast(0))
+    val active by rememberUpdatedState(activeSegment to activeWordIndex)
+    LaunchedEffect(autoScroll) {
+        if (!autoScroll) return@LaunchedEffect
+        var shownSegment = -1
+        snapshotFlow { active }.conflate().collect { (segment, word) ->
+            if (segment < 0 || listState.isScrollInProgress) return@collect
+            if (segment != shownSegment) {
+                shownSegment = segment
+                if (bringInPhrase(listState, segment)) return@collect
+            }
+            followWord(listState, layout, word)
+        }
     }
 
     LazyColumn(
@@ -699,7 +711,10 @@ private fun Transcript(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxSize()
-            .onGloballyPositioned { layout.origin = it.positionInWindow() }
+            .onGloballyPositioned {
+                layout.origin = it.positionInWindow()
+                layout.height = it.size.height.toFloat()
+            }
             .pointerInput(layout) { selectionDrag(layout, onSelectionDrag, onSelectionEnd) },
     ) {
         itemsIndexed(segments, key = { _, segment -> segment.index }) { i, segment ->
@@ -857,9 +872,43 @@ private fun SegmentRow(
     }
 }
 
+/**
+ * A new phrase is brought in as before (the previous phrase at the top) when it fits on screen
+ * whole and isn't comfortably visible already; true when it scrolled for it.
+ */
+private suspend fun bringInPhrase(listState: LazyListState, segment: Int): Boolean {
+    val info = listState.layoutInfo
+    val visible = info.visibleItemsInfo
+    if (visible.drop(1).dropLast(1).any { it.index == segment }) return false
+    val item = visible.firstOrNull { it.index == segment }
+    val viewport = info.viewportEndOffset - info.viewportStartOffset
+    if (item != null && item.size > viewport) return false
+    listState.animateScrollToItem((segment - 1).coerceAtLeast(0))
+    return true
+}
+
+/**
+ * Keeps the active word's line in view ([TranscriptFollow]): the list's own bounds are the
+ * viewport, as the player controls sit below it, not over it. A word not laid out (its phrase
+ * off screen) waits for the next phrase to be brought in, as before.
+ */
+private suspend fun followWord(listState: LazyListState, layout: WordLayout, word: Int) {
+    if (word < 0) return
+    val box = layout.box(word) ?: return
+    val by = TranscriptFollow.scrollBy(
+        box.top,
+        box.bottom,
+        layout.origin.y,
+        layout.origin.y + layout.height,
+        box.bottom - box.top,
+    ) ?: return
+    listState.animateScrollBy(by)
+}
+
 /** Where each visible word is on screen (window coordinates), for selecting by dragging. */
 private class WordLayout {
     var origin = Offset.Zero
+    var height = 0f
     var dragging = false
     private val boxes = HashMap<Int, WordBox>()
 
@@ -870,6 +919,8 @@ private class WordLayout {
     fun remove(index: Int) {
         boxes.remove(index)
     }
+
+    fun box(index: Int): WordBox? = boxes[index]
 
     fun wordAt(local: Offset): Int? = wordAt(boxes.values, local.x + origin.x, local.y + origin.y)
 }
