@@ -63,8 +63,9 @@ class LookupEngineTest {
     private fun request(answer: LookupLanguage, source: LookupLanguage = LookupLanguage.ENGLISH) =
         LookupRequest("get the hang of it", "You'll get the hang of it.", null, source, answer)
 
+    /** The engine's updates without [LookupUpdate.Asking], which the explainer's tests cover. */
     private suspend fun lookUp(engine: LookupEngine, language: LookupLanguage, direct: Boolean = false) =
-        engine.lookUp(request(language), direct).toList()
+        engine.lookUp(request(language), direct).toList().filterNot { it is LookupUpdate.Asking }
 
     private fun LookupUpdate.shown(): List<String> = (this as LookupUpdate.Answer).lines.map { line ->
         line.note?.toString() ?: line.label?.let { "$it: ${line.text}" } ?: line.text
@@ -179,7 +180,9 @@ class LookupEngineTest {
         val translator = FakeTranslator()
         val request =
             LookupRequest("支流", "支流は本流に注ぐ川です。", "About rivers", LookupLanguage.JAPANESE, LookupLanguage.JAPANESE)
-        val last = engine(model, translator).lookUp(request).toList().last() as LookupUpdate.Answer
+        val last = engine(model, translator).lookUp(request).toList().filterNot {
+            it is LookupUpdate.Asking
+        }.last() as LookupUpdate.Answer
 
         assertTrue(model.prompts.single().contains("Explain the Japanese expression \"支流\""))
         assertEquals(
@@ -199,7 +202,7 @@ class LookupEngineTest {
         val translator = FakeTranslator()
         val request = LookupRequest("支流", "支流は本流に注ぐ。", null, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH)
         val none = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE), translator).lookUp(request)
-            .toList().last() as LookupUpdate.NoEntry
+            .toList().filterNot { it is LookupUpdate.Asking }.last() as LookupUpdate.NoEntry
 
         assertEquals("「[en] 支流」", none.translation[0].text)
         assertEquals("one word, no spaces", false, none.multiWord)
@@ -209,14 +212,20 @@ class LookupEngineTest {
     @Test
     fun withoutGeminiNanoTheSameLanguageIsUnavailable() = runTest {
         val request = LookupRequest("支流", "支流は本流に注ぐ。", null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE)
-        val updates = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)).lookUp(request).toList()
+        val updates = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)).lookUp(request).toList().filterNot {
+            it is LookupUpdate.Asking
+        }
 
         assertEquals(LookupUpdate.NoEntry("支流", multiWord = false, translation = emptyList()), updates.last())
     }
 
     @Test
     fun explanationsOfJapaneseAreMarkedAsPossiblyUnreliable() = runTest {
-        val japanese = engine().lookUp(request(LookupLanguage.JAPANESE, source = LookupLanguage.JAPANESE)).toList()
+        val japanese = engine().lookUp(
+            request(LookupLanguage.JAPANESE, source = LookupLanguage.JAPANESE),
+        ).toList().filterNot {
+            it is LookupUpdate.Asking
+        }
         val last = japanese.last() as LookupUpdate.Answer
         assertEquals(AnswerNote.NotValidated("ja"), last.lines.first().note)
         assertNull(last.lines.first().language)
@@ -251,7 +260,7 @@ class LookupEngineTest {
     fun withoutGeminiNanoTheDictionaryAnswersInsteadOfUnavailable() = runTest {
         val engine =
             dictionaryEngine(FakeModel(LanguageModel.Availability.UNAVAILABLE), result = entry(LookupLanguage.ENGLISH))
-        val updates = engine.lookUp(request(LookupLanguage.ENGLISH)).toList()
+        val updates = engine.lookUp(request(LookupLanguage.ENGLISH)).toList().filterNot { it is LookupUpdate.Asking }
         assertTrue(updates.none { it is LookupUpdate.Unavailable })
         val last = updates.last() as LookupUpdate.Answer
         assertTrue(last.done)
@@ -272,7 +281,7 @@ class LookupEngineTest {
         val updates = dictionaryEngine(
             FakeModel(),
             result = entry(LookupLanguage.ENGLISH),
-        ).lookUp(request(LookupLanguage.ENGLISH)).toList()
+        ).lookUp(request(LookupLanguage.ENGLISH)).toList().filterNot { it is LookupUpdate.Asking }
         assertEquals("get the hang of · verb", (updates.first() as LookupUpdate.Answer).shown().first())
         val last = updates.last() as LookupUpdate.Answer
         assertEquals("get the hang of · verb", last.shown().first())
@@ -294,7 +303,7 @@ class LookupEngineTest {
                 translator,
                 entry(LookupLanguage.JAPANESE, "あることを行うこと。"),
             )
-        val last = engine.lookUp(request).toList().last() as LookupUpdate.Answer
+        val last = engine.lookUp(request).toList().filterNot { it is LookupUpdate.Asking }.last() as LookupUpdate.Answer
         val sense = last.lines.first { it.label == "1" }
         assertEquals("(idiomatic) [en] あることを行うこと。", sense.text)
         assertEquals(LookupLanguage.ENGLISH, sense.language)
@@ -306,7 +315,7 @@ class LookupEngineTest {
         val updates = dictionaryEngine(
             FakeModel(LanguageModel.Availability.UNAVAILABLE),
             result = null,
-        ).lookUp(request(LookupLanguage.ENGLISH)).toList()
+        ).lookUp(request(LookupLanguage.ENGLISH)).toList().filterNot { it is LookupUpdate.Asking }
         assertEquals(
             LookupUpdate.NoEntry("get the hang of it", multiWord = true, translation = emptyList()),
             updates.last(),
@@ -319,7 +328,7 @@ class LookupEngineTest {
         dictionaryEngine(
             model,
             result = entry(LookupLanguage.ENGLISH, "To begin to understand."),
-        ).lookUp(request(LookupLanguage.ENGLISH)).toList()
+        ).lookUp(request(LookupLanguage.ENGLISH)).toList().filterNot { it is LookupUpdate.Asking }
         assertTrue(
             model.prompts.single(),
             model.prompts.single().contains("A dictionary lists these senses:\n1. To begin to understand."),
@@ -341,7 +350,7 @@ class LookupEngineTest {
         val last = dictionaryEngine(
             FakeModel(LanguageModel.Availability.UNAVAILABLE),
             result = japanese,
-        ).lookUp(request).toList().last()
+        ).lookUp(request).toList().filterNot { it is LookupUpdate.Asking }.last()
         assertEquals("行動(こうどう) · noun (common) (futsuumeishi)", (last as LookupUpdate.Answer).shown().first())
         assertEquals("1: action; conduct", last.shown()[1])
         assertFalse(last.lines.first().common)
@@ -361,7 +370,9 @@ class LookupEngineTest {
         val last = dictionaryEngine(
             FakeModel(LanguageModel.Availability.UNAVAILABLE),
             result = result,
-        ).lookUp(request(LookupLanguage.ENGLISH)).toList().last() as LookupUpdate.Answer
+        ).lookUp(request(LookupLanguage.ENGLISH)).toList().filterNot {
+            it is LookupUpdate.Asking
+        }.last() as LookupUpdate.Answer
         assertEquals("get · verb", last.lines[0].text)
         assertTrue(last.lines[0].common)
         assertEquals(
@@ -376,7 +387,9 @@ class LookupEngineTest {
     fun aSelectionOfWordsCountsByTheTranscriptWhenItKnows() = runTest {
         val request =
             LookupRequest("行動する", "行動する。", null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, wordCount = 2)
-        val none = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)).lookUp(request).toList().last()
+        val none = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)).lookUp(request).toList().filterNot {
+            it is LookupUpdate.Asking
+        }.last()
         assertEquals(LookupUpdate.NoEntry("行動する", multiWord = true, translation = emptyList()), none)
     }
 }

@@ -4,7 +4,8 @@ import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.transcript.WordSelection
 
 sealed interface LookupStatus {
-    data object Loading : LookupStatus
+    /** Waiting for an answer from [source]: a model by name, or the dictionary and translation. */
+    data class Loading(val source: LookupSource = LookupSource.Other) : LookupStatus
     data object DownloadingModel : LookupStatus
     data class DownloadingTranslation(val language: LookupLanguage) : LookupStatus
     data class Answer(val lines: List<AnswerLine>, val done: Boolean) : LookupStatus
@@ -65,6 +66,14 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
     /** Replaces the top card's status when it still answers [request]; a late update for a card left behind is dropped. */
     fun withStatus(request: LookupRequest, status: LookupStatus): LookupStack =
         if (top.request == request) copy(cards = cards.dropLast(1) + top.copy(status = status)) else this
+
+    /** While the top card for [request] is still loading, says it now waits for [source]. */
+    fun asking(request: LookupRequest, source: LookupSource): LookupStack =
+        if (top.request == request && top.status is LookupStatus.Loading) {
+            copy(cards = cards.dropLast(1) + top.copy(status = LookupStatus.Loading(source)))
+        } else {
+            this
+        }
 
     /** Marks the top card as answered without Gemini Nano, for [reason], when it still answers [request]. */
     fun withLimited(request: LookupRequest, reason: LookupMessage): LookupStack =

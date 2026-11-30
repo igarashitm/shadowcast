@@ -93,8 +93,8 @@ class LookupStackTest {
 
     @Test
     fun cardsStackAndTheTrailJumpsBack() {
-        val second = LookupCard(request("tributary", english, english), LookupStatus.Loading)
-        val third = LookupCard(request("本流", japanese, japanese), LookupStatus.Loading)
+        val second = LookupCard(request("tributary", english, english), LookupStatus.Loading())
+        val third = LookupCard(request("本流", japanese, japanese), LookupStatus.Loading())
         val stack = LookupStack.of(root).select(0, 0).push(second).push(third)
 
         assertEquals(listOf("cascade", "tributary", "本流"), stack.trail)
@@ -109,7 +109,7 @@ class LookupStackTest {
 
     @Test
     fun lateUpdatesForACardLeftBehindAreDropped() {
-        val second = LookupCard(request("tributary", english, english), LookupStatus.Loading)
+        val second = LookupCard(request("tributary", english, english), LookupStatus.Loading())
         val stack = LookupStack.of(root).push(second)
         val done = LookupStatus.Answer(emptyList(), done = true)
 
@@ -121,7 +121,7 @@ class LookupStackTest {
     @Test
     fun depthIsBoundedByDroppingTheOldest() {
         var stack = LookupStack.of(root)
-        repeat(LookupStack.MAX_DEPTH + 5) { stack = stack.push(LookupCard(request("w$it"), LookupStatus.Loading)) }
+        repeat(LookupStack.MAX_DEPTH + 5) { stack = stack.push(LookupCard(request("w$it"), LookupStatus.Loading())) }
 
         assertEquals(LookupStack.MAX_DEPTH, stack.cards.size)
         assertEquals("w${LookupStack.MAX_DEPTH + 4}", stack.top.request.expression)
@@ -142,7 +142,7 @@ class LookupStackTest {
     fun theLimitedMarkGoesOnTheCardItAnswers() {
         val request = LookupRequest("hang", "get the hang", null, LookupLanguage.ENGLISH, LookupLanguage.ENGLISH)
         val other = request.copy(expression = "other")
-        val stack = LookupStack.of(LookupCard(request, LookupStatus.Loading))
+        val stack = LookupStack.of(LookupCard(request, LookupStatus.Loading()))
         assertEquals(LookupMessage.GeminiOff, stack.withLimited(request, LookupMessage.GeminiOff).top.limited)
         assertEquals(
             "a late update for another card is dropped",

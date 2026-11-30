@@ -154,4 +154,7 @@
     <string name="player_dictionary_card_failed">%1$s辞書（%2$s）をダウンロードできませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="player_no_entry">「%1$s」の辞書の項目はありません。</string>
     <string name="player_no_entry_fewer_words">単語を減らしてみてください。</string>
+    <!-- %1$s is a downloaded model's own name, e.g. Gemma 4 E2B. -->
+    <string name="player_asking_model">%1$s に問い合わせています…</string>
+    <string name="player_looking_up">調べています…</string>
 </resources>

@@ -212,4 +212,7 @@
     <string name="player_dictionary_card_failed">Couldn\'t download the %1$s dictionary (%2$s). Check your connection and try again.</string>
     <string name="player_no_entry">No dictionary entry for “%1$s”.</string>
     <string name="player_no_entry_fewer_words">Try fewer words.</string>
+    <!-- %1$s is a downloaded model's own name, e.g. Gemma 4 E2B. -->
+    <string name="player_asking_model">Asking %1$s…</string>
+    <string name="player_looking_up">Looking up…</string>
 </resources>

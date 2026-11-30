@@ -12,5 +12,8 @@ interface LanguageModel {
     /** Streams the answer to [prompt] as it grows; each item is the next chunk of text. */
     fun generate(prompt: String): Flow<String>
 
+    /** A downloaded on-device model's own name (e.g. "Gemma 4 E2B"), shown as it is; null for Gemini Nano. */
+    val modelName: String? get() = null
+
     enum class Availability { AVAILABLE, DOWNLOADABLE, UNAVAILABLE }
 }

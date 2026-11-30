@@ -65,6 +65,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupAudio
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupMessage
 import io.github.igarashitm.shadowcast.lookup.LookupRequest
+import io.github.igarashitm.shadowcast.lookup.LookupSource
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.wordNear
@@ -200,7 +201,13 @@ fun LookupSheet(
             llmOffer?.let { LlmOfferRow(it, llmState, actions) }
             Spacer(Modifier.height(12.dp))
             when (val status = card.status) {
-                LookupStatus.Loading -> Progress(stringResource(R.string.player_asking_gemini))
+                is LookupStatus.Loading -> Progress(
+                    when (val source = status.source) {
+                        LookupSource.GeminiNano -> stringResource(R.string.player_asking_gemini)
+                        is LookupSource.OnDevice -> stringResource(R.string.player_asking_model, source.name)
+                        LookupSource.Other -> stringResource(R.string.player_looking_up)
+                    },
+                )
 
                 LookupStatus.DownloadingModel -> Progress(stringResource(R.string.player_downloading_gemini))
 

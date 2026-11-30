@@ -72,6 +72,9 @@ sealed interface LookupUpdate {
      */
     data class Limited(val reason: LookupMessage) : LookupUpdate
 
+    /** [source] is being asked for the explanation now ([ExplainUpdate.Asking]). */
+    data class Asking(val source: LookupSource) : LookupUpdate
+
     /**
      * Nothing explains [expression]: no dictionary entry, and no model answering. [multiWord]
      * selections are told to try fewer words. A machine [translation] of the expression and its
@@ -132,6 +135,8 @@ class LookupEngine(
                 ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)
 
                 is ExplainUpdate.Limited -> emit(LookupUpdate.Limited(it.reason))
+
+                is ExplainUpdate.Asking -> emit(LookupUpdate.Asking(it.source))
 
                 is ExplainUpdate.Text -> {
                     explanation = it.text

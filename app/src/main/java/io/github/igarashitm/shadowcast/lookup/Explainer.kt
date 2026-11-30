@@ -16,6 +16,20 @@ sealed interface ExplainUpdate {
 
     /** Gemini Nano isn't answering, for [reason] (off or unavailable); the on-device model is. */
     data class Limited(val reason: LookupMessage) : ExplainUpdate
+
+    /** [source] is being asked now, so the card can say who it is waiting for. */
+    data class Asking(val source: LookupSource) : ExplainUpdate
+}
+
+/** Who a lookup is waiting for, for the card's loading line. */
+sealed interface LookupSource {
+    data object GeminiNano : LookupSource
+
+    /** A downloaded on-device model, by its own [name]. */
+    data class OnDevice(val name: String) : LookupSource
+
+    /** The dictionary or a translation: no model is being asked. */
+    data object Other : LookupSource
 }
 
 /**
@@ -93,6 +107,7 @@ class Explainer(
         }
 
         val prompt = LookupPrompt.build(expression, context, about, answerIn, source, senses)
+        emit(ExplainUpdate.Asking(chosen.modelName?.let { LookupSource.OnDevice(it) } ?: LookupSource.GeminiNano))
         val started = clock()
         for (attempt in 1..MAX_ATTEMPTS) {
             val text = StringBuilder()

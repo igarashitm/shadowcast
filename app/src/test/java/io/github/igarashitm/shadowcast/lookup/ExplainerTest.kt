@@ -3,6 +3,7 @@ package io.github.igarashitm.shadowcast.lookup
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.debug.RecordingLogger
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -37,8 +38,10 @@ class ExplainerTest {
 
     private val log = RecordingLogger()
 
+    /** The explainer's updates without [ExplainUpdate.Asking], which [whoIsAskedIsSaid] covers. */
     private fun explain(model: LanguageModel) =
         Explainer(model, ModelGate(), log, clock = { 0L }).explain("get the hang of it", "You'll get the hang of it.")
+            .filterNot { it is ExplainUpdate.Asking }
 
     @Test
     fun streamsGrowingText() = runTest {
@@ -193,5 +196,26 @@ class ExplainerTest {
         }).explain("hang", "get the hang").toList()
         assertTrue(gateHeldWhileAnswering)
         assertTrue(!gate.mutex.isLocked)
+    }
+
+    @Test
+    fun whoIsAskedIsSaid() = runTest {
+        val gemini = Explainer(FakeModel(), ModelGate(), log).explain("hang", "get the hang").toList()
+        assertEquals(ExplainUpdate.Asking(LookupSource.GeminiNano), gemini.first())
+        val local = object : LanguageModel by FakeModel() {
+            override val modelName = "Gemma 4 E2B"
+        }
+        val onDevice = Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), ModelGate(), log, local = { local })
+            .explain("hang", "get the hang").toList()
+        assertEquals(
+            listOf(
+                ExplainUpdate.Limited(LookupMessage.GeminiUnavailable),
+                ExplainUpdate.Asking(LookupSource.OnDevice("Gemma 4 E2B")),
+            ),
+            onDevice.take(2),
+        )
+        val none = Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), ModelGate(), log)
+            .explain("hang", "get the hang").toList()
+        assertTrue("nobody is asked without a model", none.none { it is ExplainUpdate.Asking })
     }
 }

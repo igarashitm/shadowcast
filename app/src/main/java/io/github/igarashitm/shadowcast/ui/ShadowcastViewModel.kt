@@ -1806,7 +1806,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(lookupNote = null) }
         offerLlm(request)
         lookupJob?.cancel()
-        _state.update { it.copy(lookup = place(LookupCard(request, LookupStatus.Loading, missingPack = missingPack))) }
+        _state.update {
+            it.copy(lookup = place(LookupCard(request, LookupStatus.Loading(), missingPack = missingPack)))
+        }
         lookupJob = viewModelScope.launch {
             try {
                 lookups.lookUp(request, settings.current.lookupAnswerDirectly).collect { update ->
@@ -1814,8 +1816,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         updateLookup { it.withLimited(request, update.reason) }
                         return@collect
                     }
+                    if (update is LookupUpdate.Asking) {
+                        updateLookup { it.asking(request, update.source) }
+                        return@collect
+                    }
                     val status = when (update) {
-                        is LookupUpdate.Limited -> return@collect
+                        is LookupUpdate.Limited, is LookupUpdate.Asking -> return@collect
 
                         LookupUpdate.DownloadingModel -> LookupStatus.DownloadingModel
 

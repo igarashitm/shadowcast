@@ -52,6 +52,8 @@ class OnDeviceLookupModel(
             override suspend fun download(): String? = null
 
             override fun generate(prompt: String): Flow<String> = answer(model, prompt)
+
+            override val modelName: String = model.name
         }
     }
 
