@@ -29,6 +29,14 @@ object Shadowing {
         return maxOf(MIN_GAP_MS, (factor * (phrase.endMs - phrase.startMs)).toLong())
     }
 
+    /** Why a phrase end gets no gap. */
+    enum class Skip(val why: String) {
+        LOOP("the phrase loop is on"),
+        LATE("crossed too late, or by a seek"),
+        NO_WORDS("no words"),
+        AD("an ad"),
+    }
+
     /** What to do at a tick. */
     sealed interface Step {
         data object Continue : Step
@@ -49,9 +57,17 @@ object Shadowing {
      * - a phrase inside an ad (#56), or right before one: playback runs through the ad into the
      *   content, and the gap comes after the content's first phrase.
      */
-    class Tracker(private val settings: () -> Settings) {
+    class Tracker(
+        private val settings: () -> Settings,
+        /** Told why a phrase end that was reached gets no gap, for the debug log. */
+        private val onSkip: (phrase: Int, reason: Skip) -> Unit = { _, _ -> },
+    ) {
         private var lastEnded = -1
         private var replayed = -1
+
+        /** The phrase whose end the last [Step.Pause] or [Step.Replay] was for. */
+        var phrase: Int = -1
+            private set
 
         /** After a seek, a new episode or the mode turned on: phrases before [positionMs] count as done. */
         fun reset(segments: List<TranscriptSegment>, positionMs: Long) {
@@ -67,8 +83,18 @@ object Shadowing {
             }
             lastEnded = ended
             val phrase = segments[ended]
-            if (looping || positionMs - phrase.endMs > LATE_MS || phrase.words.isEmpty()) return Step.Continue
-            if (nearAd(phrase, segments.getOrNull(ended + 1), ads)) return Step.Continue
+            val skip = when {
+                looping -> Skip.LOOP
+                positionMs - phrase.endMs > LATE_MS -> Skip.LATE
+                phrase.words.isEmpty() -> Skip.NO_WORDS
+                nearAd(phrase, segments.getOrNull(ended + 1), ads) -> Skip.AD
+                else -> null
+            }
+            if (skip != null) {
+                onSkip(phrase.index, skip)
+                return Step.Continue
+            }
+            this.phrase = phrase.index
             val s = settings()
             if (s.twice && replayed != ended) {
                 replayed = ended

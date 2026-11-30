@@ -1544,7 +1544,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         .map { it.shadowing }
         .stateIn(viewModelScope, SharingStarted.Eagerly, settings.current.shadowing)
 
-    fun toggleShadowing() = settings.update { it.copy(shadowing = !it.shadowing) }
+    fun toggleShadowing() {
+        val on = !settings.current.shadowing
+        DebugLog.i("Shadowing", "Pause to repeat turned ${if (on) "on" else "off"} in the player")
+        settings.update { it.copy(shadowing = on) }
+    }
 
     /** On-device lookup models' download states, for the card's offer (#43). */
     val llmStates: StateFlow<Map<String, ModelState>> = app.container.llmModels.states

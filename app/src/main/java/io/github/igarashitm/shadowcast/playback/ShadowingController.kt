@@ -7,6 +7,7 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.settings.AppSettings
 import io.github.igarashitm.shadowcast.transcript.Shadowing
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,9 +32,13 @@ class ShadowingController(
     private val settings: AppSettings,
     private val scope: CoroutineScope,
 ) : Player.Listener {
-    private val tracker = Shadowing.Tracker {
-        settings.current.let { Shadowing.Settings(it.shadowingGap, it.shadowingTwice) }
-    }
+    private val tracker = Shadowing.Tracker(
+        settings = { settings.current.let { Shadowing.Settings(it.shadowingGap, it.shadowingTwice) } },
+        onSkip = { phrase, skip -> DebugLog.i(TAG, "No pause after phrase $phrase: ${skip.why}") },
+    )
+
+    /** What the last tick saw of the phrases: episode, count and source, logged when it changes. */
+    private var seen: Triple<String?, Int, String>? = null
     private var ticker: Job? = null
     private var gap: Job? = null
     private var expectPause = false
@@ -57,7 +62,9 @@ class ShadowingController(
     }
 
     private fun turnOn() {
-        DebugLog.i(TAG, "Hands-free shadowing on")
+        DebugLog.i(TAG, "Pause to repeat on")
+        seen = null
+        logPhrases()
         tracker.reset(segments(), player.currentPosition)
         ticker?.cancel()
         ticker = scope.launch {
@@ -69,13 +76,42 @@ class ShadowingController(
     }
 
     private fun turnOff() {
-        if (ticker != null) DebugLog.i(TAG, "Hands-free shadowing off")
+        if (ticker != null) DebugLog.i(TAG, "Pause to repeat off")
         ticker?.cancel()
         ticker = null
         cancelGap(resume = true)
     }
 
+    /**
+     * Logs how many phrases the service has for the playing episode and where they came from,
+     * once per change: when the mode is turned on, the episode changes, or transcription brings more.
+     */
+    private fun logPhrases() {
+        val id = player.currentMediaItem?.mediaId?.ifEmpty { null }
+        val phrases = nowPlaying.phrases(id)
+        val source = when {
+            phrases == null -> "none"
+            phrases == nowPlaying.view.value -> "the player screen"
+            else -> "the store"
+        }
+        val now = Triple(id, phrases?.segments?.size ?: 0, source)
+        if (now == seen) return
+        val first = seen?.first != id
+        seen = now
+        when {
+            phrases == null || phrases.segments.isEmpty() -> DebugLog.i(
+                TAG,
+                "Episode $id: no transcript yet: no pauses",
+            )
+
+            first -> DebugLog.i(TAG, "Episode $id: ${phrases.segments.size} phrases from $source")
+
+            else -> DebugLog.i(TAG, "Episode $id: now ${phrases.segments.size} phrases from $source")
+        }
+    }
+
     private fun step() {
+        logPhrases()
         val phrases = nowPlaying.phrases(player.currentMediaItem?.mediaId)
         val looping = nowPlaying.looping.value && phrases?.episodeId == nowPlaying.view.value?.episodeId
         when (
@@ -89,11 +125,16 @@ class ShadowingController(
             Shadowing.Step.Continue -> Unit
 
             is Shadowing.Step.Replay -> {
+                DebugLog.i(TAG, "Replay phrase ${tracker.phrase}")
                 expectSeekTo = step.startMs
                 player.seekTo(step.startMs)
             }
 
             is Shadowing.Step.Pause -> {
+                DebugLog.i(
+                    TAG,
+                    "Pause ${"%.1f".format(Locale.ROOT, step.ms / 1000.0)} s after phrase ${tracker.phrase}",
+                )
                 expectPause = true
                 player.pause()
                 if (settings.current.shadowingTone) beep()
@@ -157,6 +198,7 @@ class ShadowingController(
     override fun onMediaItemTransition(mediaItem: androidx.media3.common.MediaItem?, reason: Int) {
         cancelGap()
         tracker.reset(emptyList(), 0)
+        if (ticker != null) logPhrases()
     }
 
     private companion object {
