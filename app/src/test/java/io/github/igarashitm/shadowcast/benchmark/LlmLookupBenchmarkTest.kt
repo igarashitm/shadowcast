@@ -53,7 +53,8 @@ class LlmLookupBenchmarkTest {
         assertTrue(
             text,
             text.contains(
-                "load 3200 ms · first token median 900 ms · generation median 10.0 tokens/s · peak RSS 900 MB · 1 of 2 answered",
+                "load 3200 ms · first token median 900 ms · total median 4900 ms · generation median 10.0 tokens/s · " +
+                    "peak RSS 900 MB · 1 of 2 answered",
             ),
         )
         assertTrue(text, text.contains("== en-01 \"get the hang of\": first token 900 ms, 41 tokens, 10.0 tokens/s"))
@@ -115,5 +116,40 @@ class LlmLookupBenchmarkTest {
             assertEquals("Apache-2.0", model.licence)
         }
         assertEquals("486 MB, Apache-2.0", LlmModels.of("qwen3.5-0.8b")?.summary)
+    }
+
+    @Test
+    fun geminiNanosSpeedIsInCharactersAndModelsCompareItemByItem() {
+        val local = LlmLookupBenchmark.Answer(items[0], 900, 41, 4_000, "Meaning: to learn by practice.")
+        val gemini = LlmLookupBenchmark.Answer(items[0], 300, 3, 1_000, "Meaning: to grasp it.", countsTokens = false)
+        assertNull(gemini.tokensPerSecond)
+        assertEquals(21.0, gemini.charsPerSecond ?: 0.0, 1e-9)
+        assertEquals("21.0 chars/s", gemini.speed)
+        assertEquals(1_300L, gemini.totalMs)
+        val text = LlmLookupBenchmark.formatComparison(
+            listOf(
+                LlmLookupBenchmark.Run("Gemma 4 E2B", "LiteRT-LM, CPU", 3_000, null, listOf(local)),
+                LlmLookupBenchmark.Run("Gemini Nano (Prompt API)", "AICore", null, null, listOf(gemini)),
+                LlmLookupBenchmark.Run("Qwen", "LiteRT-LM, CPU", null, null, emptyList(), error = "couldn't load"),
+            ),
+            "device",
+        )
+        assertTrue(text, text.startsWith("LLM lookup benchmark: Gemma 4 E2B vs Gemini Nano (Prompt API) vs Qwen"))
+        assertTrue(text, text.contains("Gemini Nano (Prompt API) (AICore): load - · first token median 300 ms"))
+        val item = text.substringAfter("== en-01")
+        val order =
+            listOf(
+                "-- Gemma 4 E2B: first token 900 ms, total 4900 ms, 10.0 tokens/s",
+                "-- Gemini Nano (Prompt API): first token 300 ms, total 1300 ms, 21.0 chars/s",
+                "-- Qwen: not run (couldn't load)",
+            )
+        assertTrue(text, order.all { it in item })
+        assertTrue(
+            "side by side, in the runs' order",
+            order.map { item.indexOf(it) }.zipWithNext().all { (a, b) ->
+                a <
+                    b
+            },
+        )
     }
 }

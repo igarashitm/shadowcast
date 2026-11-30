@@ -5,9 +5,12 @@ import io.github.igarashitm.shadowcast.ai.LlmModel
 import io.github.igarashitm.shadowcast.ai.LlmModelStore
 import io.github.igarashitm.shadowcast.ai.LlmModels
 import io.github.igarashitm.shadowcast.ai.LlmRuntime
+import io.github.igarashitm.shadowcast.ai.LoadedLlm
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.asr.ParakeetEngine
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.lookup.GeminiNano
+import io.github.igarashitm.shadowcast.lookup.LanguageModel
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -38,6 +41,55 @@ class LlmLookupBenchmarkRunner(
     suspend fun download(model: LlmModel, progress: (Long, Long) -> Unit) = store.download(model, progress)
 
     fun delete(model: LlmModel) = store.delete(model)
+
+    private val gemini = GeminiNano()
+
+    /** Whether Gemini Nano's Prompt API can answer here (available or downloadable). */
+    suspend fun geminiAvailable(): Boolean =
+        runCatching { gemini.availability() }.getOrDefault(LanguageModel.Availability.UNAVAILABLE) !=
+            LanguageModel.Availability.UNAVAILABLE
+
+    /**
+     * Asks Gemini Nano (Prompt API) the same lookups with the same prompt (#73), downloading its
+     * model first as a lookup would. It streams chunks without token counts, so its speed is in
+     * characters per second. It runs in AICore, so the memory figure isn't its own.
+     */
+    suspend fun runGemini(items: List<LlmLookupBenchmark.Item>, status: (String) -> Unit): LlmLookupBenchmark.Run {
+        val label = GEMINI_LABEL
+        val availability = runCatching { gemini.availability() }.getOrDefault(LanguageModel.Availability.UNAVAILABLE)
+        if (availability == LanguageModel.Availability.UNAVAILABLE) {
+            return LlmLookupBenchmark.Run(label, GEMINI_RUNTIME, null, null, emptyList(), "Gemini Nano isn't available")
+        }
+        var downloadMs: Long? = null
+        if (availability == LanguageModel.Availability.DOWNLOADABLE) {
+            status("Downloading Gemini Nano (not timed)…")
+            val started = System.currentTimeMillis()
+            gemini.download()?.let { failure ->
+                return LlmLookupBenchmark.Run(
+                    label,
+                    GEMINI_RUNTIME,
+                    null,
+                    null,
+                    emptyList(),
+                    "Download failed: $failure",
+                )
+            }
+            downloadMs = System.currentTimeMillis() - started
+            DebugLog.i(TAG, "Downloaded Gemini Nano in $downloadMs ms")
+        }
+        val llm = object : LoadedLlm {
+            override fun answer(prompt: String) = gemini.generate(prompt)
+
+            override fun close() = Unit
+        }
+        return gate.withModel {
+            val answers = items.mapIndexed { i, item ->
+                status("Gemini Nano: ${i + 1} of ${items.size} (${item.expression})")
+                LlmLookupBenchmark.ask(llm, item, countsTokens = false)
+            }
+            LlmLookupBenchmark.Run(label, GEMINI_RUNTIME, null, null, answers)
+        }
+    }
 
     fun items(): List<LlmLookupBenchmark.Item> =
         LlmLookupBenchmark.parse(context.assets.open(LlmLookupBenchmark.ASSET).bufferedReader().use { it.readText() })
@@ -111,8 +163,10 @@ class LlmLookupBenchmarkRunner(
         }
     }
 
-    private companion object {
-        const val TAG = "LlmBenchmark"
-        const val RSS_SAMPLE_MS = 250L
+    companion object {
+        const val GEMINI_LABEL = "Gemini Nano (Prompt API)"
+        private const val GEMINI_RUNTIME = "AICore"
+        private const val TAG = "LlmBenchmark"
+        private const val RSS_SAMPLE_MS = 250L
     }
 }

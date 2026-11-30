@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.benchmark.LlmLookupBenchmarkRunner
 
 /** What the LLM benchmark dialog can ask of [LlmBenchmarkViewModel]. */
 class LlmBenchmarkActions(
@@ -48,12 +49,23 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                         "player first: Parakeet is unloaded and transcription waits while it runs.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                Text("Model", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
+                Text(
+                    "Models (tap to add or remove; answers come side by side)",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
                 for ((model, downloaded) in state.models) {
                     FilterChip(
-                        selected = model.id == state.modelId,
+                        selected = model.id in state.selected,
                         onClick = { actions.onModel(model.id) },
                         label = { Text("${model.name} (${model.summary})" + if (downloaded) " ✓" else "") },
+                    )
+                }
+                if (state.geminiAvailable) {
+                    FilterChip(
+                        selected = LlmBenchmarkViewModel.GEMINI_ID in state.selected,
+                        onClick = { actions.onModel(LlmBenchmarkViewModel.GEMINI_ID) },
+                        label = { Text(LlmLookupBenchmarkRunner.GEMINI_LABEL) },
                     )
                 }
                 Text("Lookups", style = MaterialTheme.typography.labelMedium)
@@ -76,11 +88,17 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                     when {
                         state.busy -> OutlinedButton(onClick = actions.onCancel) { Text("Cancel") }
 
-                        selected != null && !selected.second -> OutlinedButton(onClick = actions.onDownload) {
+                        selected != null && !selected.second && selected.first.id in state.selected -> OutlinedButton(
+                            onClick = actions.onDownload,
+                        ) {
                             Text("Download ${selected.first.bytes / 1_000_000} MB")
                         }
 
-                        else -> OutlinedButton(onClick = actions.onRun, enabled = selected != null) { Text("Run") }
+                        else -> OutlinedButton(
+                            onClick = actions.onRun,
+                            enabled = state.selected.isNotEmpty() &&
+                                state.models.none { (model, downloaded) -> model.id in state.selected && !downloaded },
+                        ) { Text("Run") }
                     }
                     if (!state.busy && selected?.second == true) {
                         TextButton(onClick = actions.onDelete) { Text("Delete model") }

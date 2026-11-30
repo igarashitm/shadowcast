@@ -20,10 +20,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** The LLM lookup benchmark dialog's state; [language] null runs every lookup. */
+/**
+ * The LLM lookup benchmark dialog's state; [language] null runs every lookup. [selected] are the
+ * models a run asks, side by side ([GEMINI_ID] for Gemini Nano, offered when [geminiAvailable]);
+ * [modelId] is the one Download and Delete act on.
+ */
 data class LlmBenchmarkState(
     val models: List<Pair<LlmModel, Boolean>> = emptyList(),
     val modelId: String = LlmModels.ALL.first().id,
+    val selected: Set<String> = setOf(LlmModels.ALL.first().id),
+    val geminiAvailable: Boolean = false,
     val gpu: Boolean = false,
     val language: String? = null,
     val status: String? = null,
@@ -52,9 +58,32 @@ class LlmBenchmarkViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<LlmBenchmarkState> = _state.asStateFlow()
     private var job: Job? = null
 
-    fun refresh() = _state.update { s -> s.copy(models = LlmModels.ALL.map { it to runner.isDownloaded(it) }) }
+    fun refresh() {
+        _state.update { s -> s.copy(models = LlmModels.ALL.map { it to runner.isDownloaded(it) }) }
+        viewModelScope.launch {
+            val gemini = runner.geminiAvailable()
+            _state.update { s ->
+                s.copy(
+                    geminiAvailable = gemini,
+                    selected = if (gemini) {
+                        s.selected
+                    } else {
+                        s.selected -
+                            GEMINI_ID
+                    },
+                )
+            }
+        }
+    }
 
-    fun selectModel(id: String) = _state.update { it.copy(modelId = id, report = null) }
+    /** Tapping a model adds it to the run or takes it out; a downloadable one also becomes Download and Delete's. */
+    fun selectModel(id: String) = _state.update {
+        it.copy(
+            modelId = if (id == GEMINI_ID) it.modelId else id,
+            selected = if (id in it.selected) it.selected - id else it.selected + id,
+            report = null,
+        )
+    }
 
     fun setGpu(on: Boolean) = _state.update { it.copy(gpu = on) }
 
@@ -76,16 +105,23 @@ class LlmBenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         refresh()
     }
 
+    /** Asks every selected model the lookups, one model after another, and reports them side by side. */
     fun run() {
         val s = _state.value
-        val model = LlmModels.of(s.modelId)?.takeIf(runner::isDownloaded) ?: return
+        val models = LlmModels.ALL.filter { it.id in s.selected }
+        if (models.any { !runner.isDownloaded(it) }) return
+        val withGemini = GEMINI_ID in s.selected && s.geminiAvailable
+        if (models.isEmpty() && !withGemini) return
         launchBusy {
             val items = runner.items().filter { s.language == null || it.language == s.language }
-            val result = runner.run(model, s.gpu, items) { status -> _state.update { it.copy(status = status) } }
-            val report = LlmLookupBenchmark.format(result, ProcessStats.device())
+            val status = { text: String -> _state.update { it.copy(status = text) } }
+            val runs = models.map { runner.run(it, s.gpu, items, status) } +
+                listOfNotNull(if (withGemini) runner.runGemini(items, status) else null)
+            val report = LlmLookupBenchmark.formatComparison(runs, ProcessStats.device())
             DebugLog.i(TAG, report)
             _state.update { it.copy(report = report) }
-            result.error?.let { "Failed: $it" } ?: "Finished; the report is also in the debug log"
+            runs.firstNotNullOfOrNull { it.error }?.let { "Finished, with a failure: $it" }
+                ?: "Finished; the report is also in the debug log"
         }
     }
 
@@ -111,7 +147,9 @@ class LlmBenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private companion object {
-        const val TAG = "LlmBenchmark"
+    companion object {
+        /** Gemini Nano's place in [LlmBenchmarkState.selected]. */
+        const val GEMINI_ID = "gemini-nano"
+        private const val TAG = "LlmBenchmark"
     }
 }
