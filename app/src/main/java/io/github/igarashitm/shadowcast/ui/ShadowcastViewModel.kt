@@ -1619,12 +1619,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(positionMs = ms) }
     }
 
-    /** Tap on a word: move the nearer end of a selection in progress, otherwise jump there and play. */
+    /** Tap on a word: jump there and play. Selecting is long-press and drag ([startSelection]). */
     fun onWordTap(word: TranscriptWord) {
-        if (_state.value.selection != null) {
-            setSelection(wordSelection?.adjust(word.index))
-            return
-        }
         _state.update { s -> s.copy(loopSegment = s.loopSegment?.let { word.segmentIndex }) }
         seekTo(word.startMs)
         player?.play()
@@ -1691,7 +1687,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 .joinToString(": ")
         }
         player?.pause()
-        clearSelection()
         val language = LookupLanguage.of(settings.current.lookupLanguage)
         val request =
             LookupRequest(
@@ -1992,8 +1987,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Closes the lookup sheet; the words it was opened for stop being selected. */
     fun dismissLookup() {
         lookupJob?.cancel()
+        clearSelection()
         _state.update { it.copy(lookup = null) }
     }
 

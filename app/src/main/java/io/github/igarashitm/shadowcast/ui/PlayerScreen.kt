@@ -302,14 +302,6 @@ internal fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, pages: Pl
         },
         bottomBar = {
             Column {
-                state.selection?.let { range ->
-                    SelectionBar(
-                        text = state.words.subList(range.first, range.last + 1)
-                            .joinToString(Words.separator(state.language)) { it.text },
-                        onExplain = vm::explainSelection,
-                        onCancel = vm::clearSelection,
-                    )
-                }
                 Transport(state, vm)
             }
         },
@@ -382,6 +374,7 @@ internal fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, pages: Pl
                             onGapTap = vm::playFrom,
                             onWordLongPress = vm::startSelection,
                             onSelectionDrag = vm::dragSelection,
+                            onSelectionEnd = vm::explainSelection,
                             translations = state.translation?.texts.orEmpty(),
                             onRenameSpeaker = vm::renameSpeaker,
                             unspaced = Words.unspaced(state.language),
@@ -656,6 +649,7 @@ private fun Transcript(
     onGapTap: (Long) -> Unit,
     onWordLongPress: (TranscriptWord) -> Unit,
     onSelectionDrag: (Int) -> Unit,
+    onSelectionEnd: () -> Unit,
     translations: Map<Int, String>,
     onRenameSpeaker: (from: String, to: String) -> Unit,
     unspaced: Boolean,
@@ -697,7 +691,7 @@ private fun Transcript(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { layout.origin = it.positionInWindow() }
-            .pointerInput(layout) { selectionDrag(layout, onSelectionDrag) },
+            .pointerInput(layout) { selectionDrag(layout, onSelectionDrag, onSelectionEnd) },
     ) {
         itemsIndexed(segments, key = { _, segment -> segment.index }) { i, segment ->
             SegmentRow(
@@ -872,11 +866,13 @@ private class WordLayout {
 }
 
 /**
- * After a long-press started a selection (see [WordLayout.dragging]), follows the same finger and
- * extends the selection to the word under it. Events are taken in the Initial pass, before the
- * words and the list see them, so the drag neither scrolls the list nor seeks on release.
+ * After a long-press started a selection (see [WordLayout.dragging]), follows the same finger (or
+ * the held mouse button) and extends the selection to the word under it, up to
+ * [WordSelection.MAX_WORDS]; lifting it looks the selection up ([onEnd]). Events are taken in the
+ * Initial pass, before the words and the list see them, so the drag neither scrolls the list nor
+ * seeks on release.
  */
-private suspend fun PointerInputScope.selectionDrag(layout: WordLayout, onDrag: (Int) -> Unit) {
+private suspend fun PointerInputScope.selectionDrag(layout: WordLayout, onDrag: (Int) -> Unit, onEnd: () -> Unit) {
     awaitEachGesture {
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -887,6 +883,7 @@ private suspend fun PointerInputScope.selectionDrag(layout: WordLayout, onDrag: 
                 }
             }
             if (event.changes.none { it.pressed }) {
+                if (layout.dragging) onEnd()
                 layout.dragging = false
                 break
             }
@@ -1006,31 +1003,6 @@ private fun TranscriptWordText(
             fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
             color = foreground,
         )
-    }
-}
-
-@Composable
-private fun SelectionBar(text: String, onExplain: () -> Unit, onCancel: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.tertiaryContainer) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(
-                pluralStringResource(R.plurals.player_selection_hint, WordSelection.MAX_WORDS, WordSelection.MAX_WORDS),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.player_quoted, text),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
-                Button(onClick = onExplain) { Text(stringResource(R.string.player_explain)) }
-            }
-        }
     }
 }
 

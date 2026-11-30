@@ -71,10 +71,6 @@
     <string name="player_looping">%1$s  ↻ くり返し中</string>
     <string name="player_no_speech">♪ ここでは音声が認識されませんでした（%1$s）</string>
     <string name="player_quoted">「%1$s」</string>
-    <plurals name="player_selection_hint">
-        <item quantity="other">ドラッグで %d 語まで選択できます。単語をタップすると近い方の端を動かせます</item>
-    </plurals>
-    <string name="player_explain">説明</string>
 
     <string name="player_translate_title">文字起こしを翻訳</string>
     <string name="player_translate_text">各フレーズの下に、この端末で作った翻訳を表示します。言語を初めて使うときはモデル（約30 MB）をダウンロードします。</string>

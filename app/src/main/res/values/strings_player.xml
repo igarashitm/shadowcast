@@ -99,11 +99,6 @@
     <string name="player_no_speech">♪ No speech recognized here (%1$s)</string>
     <!-- A quoted expression, e.g. a selection to look up. -->
     <string name="player_quoted">“%1$s”</string>
-    <plurals name="player_selection_hint">
-        <item quantity="one">Drag to select up to %d word, or tap a word to move the nearer end</item>
-        <item quantity="other">Drag to select up to %d words, or tap a word to move the nearer end</item>
-    </plurals>
-    <string name="player_explain">Explain</string>
 
     <!-- Player: dialogs -->
     <string name="player_translate_title">Translate the transcript</string>
