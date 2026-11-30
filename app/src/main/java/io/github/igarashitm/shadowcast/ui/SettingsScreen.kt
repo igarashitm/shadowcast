@@ -45,6 +45,7 @@ import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
 import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
+import io.github.igarashitm.shadowcast.feed.AppleCharts
 import io.github.igarashitm.shadowcast.feed.Directory
 import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
@@ -54,6 +55,7 @@ import io.github.igarashitm.shadowcast.speaker.ModelFailure
 import io.github.igarashitm.shadowcast.speaker.ModelState
 import io.github.igarashitm.shadowcast.speaker.SpeakerModels
 import io.github.igarashitm.shadowcast.transcript.Shadowing
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -372,6 +374,22 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                ChoiceRow(
+                    title = stringResource(R.string.settings_charts_region),
+                    value = settings.chartsRegion,
+                    options = listOf("") + AppleCharts.COUNTRIES,
+                    label = { code ->
+                        if (code.isEmpty()) {
+                            stringResource(
+                                R.string.settings_charts_region_automatic,
+                                Locale("", AppleCharts.countryFor(settings.studyLanguage).uppercase()).displayCountry,
+                            )
+                        } else {
+                            Locale("", code.uppercase()).displayCountry
+                        }
+                    },
+                    onSelect = { code -> onChange { it.copy(chartsRegion = code) } },
                 )
                 for (directory in directories) {
                     SwitchRow(

@@ -264,7 +264,6 @@
     <string name="library_preview_back">‹ Results</string>
     <string name="library_open">Open</string>
     <string name="library_preview_latest">Latest episodes</string>
-    <string name="library_type_to_search_category">Type a search to find podcasts in %1$s.</string>
     <string name="library_search_directory_failed">Couldn\'t search %1$s just now; these are the other directories\' results.</string>
     <string name="library_search_no_directories">No podcast directory is turned on. Turn one on in Settings › Podcast search.</string>
     <!-- A show's latest episode date on its row. -->
@@ -303,4 +302,7 @@
     <string name="library_sort_button">Sort: %1$s %2$s</string>
     <string name="library_sort_ascending">Ascending</string>
     <string name="library_sort_descending">Descending</string>
+    <string name="library_chart_title">Top %1$s in %2$s</string>
+    <string name="library_chart_rank">#%1$d</string>
+    <string name="library_chart_failed">Couldn\'t load the top chart. Try again, or type a search.</string>
 </resources>

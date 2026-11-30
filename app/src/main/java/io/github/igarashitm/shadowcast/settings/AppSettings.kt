@@ -97,6 +97,8 @@ data class Settings(
     /** The Podcasts tab's order (a `PodcastOrder` name) and direction, app-wide and not synced. */
     val podcastOrder: String = "Title",
     val podcastAscending: Boolean = true,
+    /** The country of Apple's category charts (#53, an ISO code), or empty to follow the study language. */
+    val chartsRegion: String = "",
     /** Podcast directories Add podcast doesn't search (#71), by `Directory` name; all are searched by default. */
     val disabledDirectories: Set<String> = emptySet(),
     /** The sync file's document URI (#70, experimental), or empty while sync is off. */
@@ -171,6 +173,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             putString(KEY_SYNC_FILE, next.syncFile)
             putStringSet(KEY_DISABLED_DIRECTORIES, next.disabledDirectories)
             putString(KEY_PODCAST_ORDER, next.podcastOrder)
+            putString(KEY_CHARTS_REGION, next.chartsRegion)
             putBoolean(KEY_PODCAST_ASCENDING, next.podcastAscending)
         }
         _settings.value = next
@@ -226,6 +229,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             disabledDirectories = prefs.getStringSet(KEY_DISABLED_DIRECTORIES, null)?.toSet()
                 ?: defaults.disabledDirectories,
             podcastOrder = prefs.getString(KEY_PODCAST_ORDER, null) ?: defaults.podcastOrder,
+            chartsRegion = prefs.getString(KEY_CHARTS_REGION, null) ?: defaults.chartsRegion,
             podcastAscending = prefs.getBoolean(KEY_PODCAST_ASCENDING, defaults.podcastAscending),
         )
     }
@@ -268,6 +272,7 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_SYNC_FILE = "syncFile"
         const val KEY_DISABLED_DIRECTORIES = "disabledDirectories"
         const val KEY_PODCAST_ORDER = "podcastOrder"
+        const val KEY_CHARTS_REGION = "chartsRegion"
         const val KEY_PODCAST_ASCENDING = "podcastAscending"
     }
 }

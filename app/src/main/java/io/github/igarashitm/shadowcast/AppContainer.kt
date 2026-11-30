@@ -24,6 +24,7 @@ import io.github.igarashitm.shadowcast.dictionary.DictionaryUpdateWorker
 import io.github.igarashitm.shadowcast.download.ActiveDownloads
 import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
+import io.github.igarashitm.shadowcast.feed.AppleCharts
 import io.github.igarashitm.shadowcast.feed.Chapters
 import io.github.igarashitm.shadowcast.feed.FeedFetcher
 import io.github.igarashitm.shadowcast.feed.FyydSearch
@@ -77,6 +78,9 @@ class AppContainer(app: Application) {
     val retranscribe: RetranscribeStore by lazy { RetranscribeStore(app) }
     val publisherTranscripts: PublisherTranscripts by lazy { PublisherTranscripts(http) }
     val chapters: Chapters by lazy { Chapters(http) }
+
+    /** Apple's category charts, for browsing a category with nothing typed (#53). */
+    val charts: AppleCharts by lazy { AppleCharts(http) }
 
     /** The directories Add podcast searches (#71), each one the user can turn off in Settings. */
     val directories: List<PodcastDirectory> by lazy { listOf(PodcastSearch(http), FyydSearch(http)) }

@@ -83,6 +83,7 @@ import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.feed.ShowNotes
 import io.github.igarashitm.shadowcast.language.Languages
 import java.text.Collator
+import java.util.Locale
 
 /** The subscriptions list shown in the library's Podcasts tab; pull down to check all feeds. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -276,15 +277,20 @@ fun AddPodcastDialog(
                     searchToggles = true,
                     labelCategories = true,
                 )
-                val category = page.filters.category
-                if (page.query.isEmpty() && category != null) {
+                val chart = page.chart
+                if (chart != null && page.results.isNotEmpty()) {
                     Text(
-                        stringResource(R.string.library_type_to_search_category, categoryLabel(category)),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(top = 12.dp),
+                        stringResource(
+                            R.string.library_chart_title,
+                            categoryLabel(chart.category),
+                            Locale("", chart.country.uppercase()).displayCountry,
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
                     )
                 }
-                if (page.query.isNotEmpty()) {
+                if (page.query.isNotEmpty() || chart != null) {
                     SearchResults(
                         page,
                         subscribedFeeds,
@@ -368,7 +374,10 @@ private fun SearchResults(
                 Artwork(result.artworkUrl, ListArtworkSize, Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        result.title ?: stringResource(R.string.library_untitled),
+                        listOfNotNull(
+                            result.chartRank?.let { stringResource(R.string.library_chart_rank, it) },
+                            result.title ?: stringResource(R.string.library_untitled),
+                        ).joinToString(" "),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     val details = listOfNotNull(

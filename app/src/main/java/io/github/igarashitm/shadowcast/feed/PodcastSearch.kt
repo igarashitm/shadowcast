@@ -25,6 +25,8 @@ data class SearchResult(
     val explicit: Boolean = false,
     val language: String? = null,
     val foundBy: List<Directory> = emptyList(),
+    /** The show's place in the category chart it came from (#53), 1 for the top; null for search results. */
+    val chartRank: Int? = null,
 )
 
 /** Why a podcast search failed (#64); the UI says it in the device's language. */
@@ -66,22 +68,26 @@ class PodcastSearch(private val client: OkHttpClient, private val endpoint: Stri
 
         fun parse(json: String): List<SearchResult> {
             val results = JSONObject(json).getJSONArray("results")
-            return (0 until results.length()).map { results.getJSONObject(it) }.mapNotNull { r ->
-                val feed = r.optString("feedUrl").ifBlank { null } ?: return@mapNotNull null
-                SearchResult(
-                    title = r.optString("collectionName").ifBlank { r.optString("trackName") }.ifBlank { null },
-                    author = r.optString("artistName").ifBlank { null },
-                    feedUrl = feed,
-                    artworkUrl = listOf("artworkUrl600", "artworkUrl100", "artworkUrl60")
-                        .firstNotNullOfOrNull { key -> r.optString(key).ifBlank { null } },
-                    episodeCount = r.optInt("trackCount", 0).takeIf { it > 0 },
-                    genres = genresOf(r),
-                    releasedAt = r.optString("releaseDate").ifBlank { null }?.let(FeedValues::parseDate),
-                    explicit = r.optString("collectionExplicitness") == "explicit" ||
-                        r.optString("trackExplicitness") == "explicit" ||
-                        r.optString("contentAdvisoryRating").equals("Explicit", ignoreCase = true),
-                )
-            }.distinctBy { it.feedUrl }
+            return (0 until results.length()).map { results.getJSONObject(it) }.mapNotNull(::resultOf)
+                .distinctBy { it.feedUrl }
+        }
+
+        /** One of Apple's search or lookup results, or null when it has no public feed. */
+        internal fun resultOf(r: JSONObject): SearchResult? {
+            val feed = r.optString("feedUrl").ifBlank { null } ?: return null
+            return SearchResult(
+                title = r.optString("collectionName").ifBlank { r.optString("trackName") }.ifBlank { null },
+                author = r.optString("artistName").ifBlank { null },
+                feedUrl = feed,
+                artworkUrl = listOf("artworkUrl600", "artworkUrl100", "artworkUrl60")
+                    .firstNotNullOfOrNull { key -> r.optString(key).ifBlank { null } },
+                episodeCount = r.optInt("trackCount", 0).takeIf { it > 0 },
+                genres = genresOf(r),
+                releasedAt = r.optString("releaseDate").ifBlank { null }?.let(FeedValues::parseDate),
+                explicit = r.optString("collectionExplicitness") == "explicit" ||
+                    r.optString("trackExplicitness") == "explicit" ||
+                    r.optString("contentAdvisoryRating").equals("Explicit", ignoreCase = true),
+            )
         }
 
         /** "Podcasts" is on every result, so it isn't a category to filter by. */

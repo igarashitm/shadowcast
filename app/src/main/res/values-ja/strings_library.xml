@@ -215,7 +215,6 @@
     <string name="library_preview_back">‹ 検索結果</string>
     <string name="library_open">開く</string>
     <string name="library_preview_latest">最新のエピソード</string>
-    <string name="library_type_to_search_category">%1$s のポッドキャストを探すには、検索する言葉を入力してください。</string>
     <string name="library_search_directory_failed">%1$s を検索できませんでした。他のディレクトリの結果を表示しています。</string>
     <string name="library_search_no_directories">ポッドキャストのディレクトリがすべてオフです。設定 › ポッドキャスト検索でオンにしてください。</string>
     <!-- A show's latest episode date on its row. -->
@@ -253,4 +252,7 @@
     <string name="library_sort_button">並び順: %1$s %2$s</string>
     <string name="library_sort_ascending">昇順</string>
     <string name="library_sort_descending">降順</string>
+    <string name="library_chart_title">%2$s の %1$s ランキング</string>
+    <string name="library_chart_rank">%1$d位</string>
+    <string name="library_chart_failed">ランキングを読み込めませんでした。もう一度試すか、検索する言葉を入力してください。</string>
 </resources>

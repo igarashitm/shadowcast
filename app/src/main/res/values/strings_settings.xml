@@ -162,4 +162,6 @@
     <string name="settings_search_summary">Add podcast searches every directory turned on here at once and lists each show once. Each directory gets only the words you type.</string>
     <string name="settings_search_apple">Whole words in titles and authors; the largest catalog.</string>
     <string name="settings_search_fyyd">Also descriptions and parts of words (“softw”), with each show’s language.</string>
+    <string name="settings_charts_region">Charts region</string>
+    <string name="settings_charts_region_automatic">Automatic (%1$s)</string>
 </resources>

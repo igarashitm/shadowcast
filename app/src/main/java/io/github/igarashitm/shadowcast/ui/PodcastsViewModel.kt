@@ -22,7 +22,9 @@ import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.data.retranscribeCandidate
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.download.NotificationPermission
+import io.github.igarashitm.shadowcast.feed.AppleCharts
 import io.github.igarashitm.shadowcast.feed.Chapter
+import io.github.igarashitm.shadowcast.feed.ChartPage
 import io.github.igarashitm.shadowcast.feed.Directory
 import io.github.igarashitm.shadowcast.feed.FeedError
 import io.github.igarashitm.shadowcast.feed.FeedException
@@ -127,6 +129,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val sync = app.container.sync
     private val chapters = app.container.chapters
     private val directories = app.container.directories
+    private val charts = app.container.charts
     private val languageIdentifier = app.container.languageIdentifier
 
     /** Language guesses by feed URL, kept while the app runs so repeated searches don't identify again. */
@@ -358,6 +361,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 page = state.page.copy(
                     query = query,
                     results = results,
+                    chart = null,
                     languages = languageGuesses.filterKeys { key -> results.any { it.feedUrl == key } },
                     nowMs = System.currentTimeMillis(),
                     detecting = results.any { it.language == null && it.feedUrl !in languageGuesses },
@@ -384,8 +388,81 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         updatePage { it.copy(detecting = false) }
     }
 
-    /** Changes the search filters, which apply to the results on screen and to the next searches. */
-    fun setSearchFilters(filters: ShowFilters) = updatePage { it.copy(filters = filters) }
+    /**
+     * Changes the search filters, which apply to the results on screen and to the next searches.
+     * With nothing typed, choosing a category shows its top chart (#53), and clearing it goes back
+     * to an empty page.
+     */
+    fun setSearchFilters(filters: ShowFilters) {
+        val page = _add.value?.page
+        updatePage { it.copy(filters = filters) }
+        if (page == null || searchInput.value.isNotBlank() || page.query.isNotEmpty()) return
+        val category = filters.category
+        when {
+            category != null && category != page.chart?.category -> runChart(category)
+
+            category == null && page.chart != null -> {
+                searchJob?.cancel()
+                _add.update {
+                    it?.copy(
+                        searching = false,
+                        message = null,
+                        page = it.page.copy(results = emptyList(), chart = null),
+                    )
+                }
+            }
+        }
+    }
+
+    /** Charts by country and category while the app runs; Apple updates them about daily. */
+    private val chartCache = HashMap<ChartPage, List<SearchResult>>()
+
+    /** The chart country: Settings › Charts region, else the study language's ([AppleCharts.countryFor]). */
+    private fun chartCountry(): String {
+        val settings = getApplication<Application>().container.settings.current
+        return settings.chartsRegion.ifEmpty { AppleCharts.countryFor(settings.studyLanguage) }
+    }
+
+    private fun runChart(category: String) {
+        searchJob?.cancel()
+        val which = ChartPage(category, chartCountry())
+        searchJob = viewModelScope.launch {
+            val results = chartCache[which] ?: try {
+                _add.update { it?.copy(searching = true, message = null) }
+                DebugLog.i("Podcasts", "Top chart: $category in ${which.country}")
+                charts.top(category, which.country).also { chartCache[which] = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w("Podcasts", "Top chart for $category in ${which.country} failed", e)
+                val reason = (e as? SearchException)?.reason?.toUiText()
+                _add.update {
+                    it?.copy(
+                        searching = false,
+                        message = reason ?: UiText.of(R.string.library_chart_failed),
+                        page = it.page.copy(results = emptyList(), chart = null),
+                    )
+                }
+                return@launch
+            }
+            _add.update { state ->
+                state?.copy(
+                    searching = false,
+                    message = null,
+                    failedDirectories = emptyList(),
+                    page = state.page.copy(
+                        query = "",
+                        results = results,
+                        chart = which,
+                        languages = languageGuesses.filterKeys { key -> results.any { it.feedUrl == key } },
+                        nowMs = System.currentTimeMillis(),
+                        detecting = results.any { it.feedUrl !in languageGuesses },
+                    ),
+                )
+            }
+            identifyLanguages(results)
+        }
+    }
 
     private fun updatePage(change: (SearchPage) -> SearchPage) {
         _add.update { state -> state?.copy(page = change(state.page)) }

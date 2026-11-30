@@ -147,4 +147,6 @@
     <string name="settings_search_summary">ポッドキャストの追加では、ここでオンにしたディレクトリをまとめて検索し、同じ番組は 1 つにまとめます。各ディレクトリには入力した言葉だけが送られます。</string>
     <string name="settings_search_apple">タイトルと作者の単語単位で一致。最大のカタログです。</string>
     <string name="settings_search_fyyd">説明文や単語の一部 (「softw」) にも一致し、番組の言語がわかります。</string>
+    <string name="settings_charts_region">ランキングの地域</string>
+    <string name="settings_charts_region_automatic">自動 (%1$s)</string>
 </resources>

@@ -144,10 +144,18 @@ data class SearchPage(
     val studyLanguage: String,
     val nowMs: Long,
     val detecting: Boolean = false,
+    /** The category whose top chart [results] are, when browsing with nothing typed (#53), and its country. */
+    val chart: ChartPage? = null,
 ) {
     private val facts: List<ShowFacts> get() = results.map { it.facts(languages[it.feedUrl]) }
 
-    val shown: List<SearchResult> get() = filters.apply(results, nowMs) { it.facts(languages[it.feedUrl]) }
+    /**
+     * The results the filters let through. A chart is already its category's, so the category
+     * filter doesn't apply to it (Apple may list a show only under a subcategory, e.g. Books).
+     */
+    val shown: List<SearchResult>
+        get() = (if (chart != null) filters.copy(category = null) else filters)
+            .apply(results, nowMs) { it.facts(languages[it.feedUrl]) }
 
     val categories: List<String> get() = ShowFilters.searchCategories(facts)
 
@@ -156,3 +164,6 @@ data class SearchPage(
     /** Every result is hidden by the filters (rather than the search finding nothing), for the empty state. */
     val hiddenByFilters: Boolean get() = results.isNotEmpty() && shown.isEmpty()
 }
+
+/** Which chart a [SearchPage] shows: [category]'s top shows in [country] (an ISO code). */
+data class ChartPage(val category: String, val country: String)

@@ -134,6 +134,18 @@ class ShowFiltersTest {
     }
 
     @Test
+    fun aChartIsNotFilteredByItsOwnCategory() {
+        val page = SearchPage("", all, languages, ShowFilters(category = "Arts"), studyLanguage = "en", nowMs = now)
+        assertTrue(page.hiddenByFilters)
+        val chart = page.copy(chart = ChartPage("Arts", "us"))
+        assertEquals(all, chart.shown)
+        assertEquals(
+            listOf(news, tech, short),
+            chart.copy(filters = ShowFilters(category = "Arts", language = "en")).shown,
+        )
+    }
+
+    @Test
     fun searchCategoriesKeepTheTopLevelInPlaceAndAddFoundSubcategoriesByCount() {
         val top = ShowFilters.TOP_LEVEL_CATEGORIES
         assertEquals("before any search", top, ShowFilters.searchCategories(emptyList()))
