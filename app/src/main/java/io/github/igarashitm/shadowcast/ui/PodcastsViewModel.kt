@@ -21,6 +21,7 @@ import io.github.igarashitm.shadowcast.data.retranscribeCandidate
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.download.NotificationPermission
 import io.github.igarashitm.shadowcast.feed.Chapter
+import io.github.igarashitm.shadowcast.feed.Directory
 import io.github.igarashitm.shadowcast.feed.FeedError
 import io.github.igarashitm.shadowcast.feed.FeedException
 import io.github.igarashitm.shadowcast.feed.LanguageGuess
@@ -29,7 +30,9 @@ import io.github.igarashitm.shadowcast.feed.OpmlParser
 import io.github.igarashitm.shadowcast.feed.OpmlWriter
 import io.github.igarashitm.shadowcast.feed.PodcastPreview
 import io.github.igarashitm.shadowcast.feed.SearchAsYouType
+import io.github.igarashitm.shadowcast.feed.SearchError
 import io.github.igarashitm.shadowcast.feed.SearchException
+import io.github.igarashitm.shadowcast.feed.SearchMerge
 import io.github.igarashitm.shadowcast.feed.SearchPage
 import io.github.igarashitm.shadowcast.feed.SearchResult
 import io.github.igarashitm.shadowcast.feed.ShowFilters
@@ -64,6 +67,8 @@ data class AddPodcastState(
     val searching: Boolean = false,
     val subscribing: Boolean = false,
     val message: UiText? = null,
+    /** Directories whose part of the last search failed; the others' results are shown. */
+    val failedDirectories: List<Directory> = emptyList(),
     /** A search result's page before subscribing, on top of the results; null shows the results. */
     val preview: PreviewState? = null,
 )
@@ -117,7 +122,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val downloads = app.container.downloads
     private val sync = app.container.sync
     private val chapters = app.container.chapters
-    private val podcastSearch = app.container.podcastSearch
+    private val directories = app.container.directories
     private val languageIdentifier = app.container.languageIdentifier
 
     /** Language guesses by feed URL, kept while the app runs so repeated searches don't identify again. */
@@ -173,8 +178,8 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     /** The dialog's text as typed, searched as you type ([SearchAsYouType]). */
     private val searchInput = MutableStateFlow("")
 
-    /** Results by trimmed query while the app runs, so going back to a query doesn't search again. */
-    private val searchCache = HashMap<String, List<SearchResult>>()
+    /** Every directory's answer by trimmed query while the app runs, so going back to a query doesn't search again. */
+    private val searchCache = HashMap<String, Map<Directory, List<SearchResult>>>()
     private var searchJob: Job? = null
     private var previewJob: Job? = null
 
@@ -249,40 +254,83 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun runSearch(query: String) {
         searchJob?.cancel()
-        val cached = searchCache[query]
-        if (cached == null) _add.update { it?.copy(searching = true) }
+        val disabled = getApplication<Application>().container.settings.current.disabledDirectories
+        val enabled = directories.filter { it.directory.name !in disabled }
+        val cached = searchCache[query]?.filterKeys { d -> enabled.any { it.directory == d } }
+        if (enabled.isEmpty()) {
+            _add.update { it?.copy(searching = false, message = UiText.of(R.string.library_search_no_directories)) }
+            return
+        }
         searchJob = viewModelScope.launch {
-            val results = cached ?: try {
-                podcastSearch.search(query).also { searchCache[query] = it }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                DebugLog.w("Podcasts", "Search for \"$query\" failed", e)
-                val message = (e as? SearchException)?.reason?.toUiText()
+            if (cached != null && cached.size == enabled.size) {
+                val results = showAnswers(query, cached, failed = emptyList(), searching = false)
+                identifyLanguages(results)
+                return@launch
+            }
+            _add.update { it?.copy(searching = true) }
+            DebugLog.i("Podcasts", "Searching ${enabled.joinToString { it.directory.displayName }} for \"$query\"")
+            val answers = LinkedHashMap<Directory, List<SearchResult>>()
+            val failed = LinkedHashMap<Directory, SearchError?>()
+            coroutineScope {
+                for (directory in enabled) {
+                    launch {
+                        try {
+                            answers[directory.directory] = directory.search(query)
+                            showAnswers(query, answers, failed.keys.toList(), searching = true)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            DebugLog.w("Podcasts", "${directory.directory.displayName} search for \"$query\" failed", e)
+                            failed[directory.directory] = (e as? SearchException)?.reason
+                        }
+                    }
+                }
+            }
+            DebugLog.i(
+                "Podcasts",
+                "Search \"$query\": " + answers.entries.joinToString { (d, r) -> "${d.displayName} ${r.size}" } +
+                    failed.keys.joinToString("") { ", ${it.displayName} failed" },
+            )
+            if (answers.isEmpty()) {
+                val message = failed.values.firstNotNullOfOrNull { it }?.toUiText()
                     ?: UiText.of(R.string.library_search_failed)
                 _add.update { it?.copy(searching = false, message = message) }
                 return@launch
             }
-            _add.update { state ->
-                state?.copy(
-                    searching = false,
-                    message = null,
-                    page = state.page.copy(
-                        query = query,
-                        results = results,
-                        languages = languageGuesses.filterKeys { key -> results.any { it.feedUrl == key } },
-                        nowMs = System.currentTimeMillis(),
-                        detecting = results.any { it.feedUrl !in languageGuesses },
-                    ),
-                )
-            }
+            if (failed.isEmpty()) searchCache[query] = answers.toMap()
+            val results = showAnswers(query, answers, failed.keys.toList(), searching = false)
             identifyLanguages(results)
         }
     }
 
+    /** Shows the merged [answers] so far ([SearchMerge]); returns the results shown. */
+    private fun showAnswers(
+        query: String,
+        answers: Map<Directory, List<SearchResult>>,
+        failed: List<Directory>,
+        searching: Boolean,
+    ): List<SearchResult> {
+        val results = SearchMerge.merge(answers)
+        _add.update { state ->
+            state?.copy(
+                searching = searching,
+                message = null,
+                failedDirectories = failed,
+                page = state.page.copy(
+                    query = query,
+                    results = results,
+                    languages = languageGuesses.filterKeys { key -> results.any { it.feedUrl == key } },
+                    nowMs = System.currentTimeMillis(),
+                    detecting = results.any { it.language == null && it.feedUrl !in languageGuesses },
+                ),
+            )
+        }
+        return results
+    }
+
     /** Guesses each new result's language on the device and shows the guesses as they come. */
     private suspend fun identifyLanguages(results: List<SearchResult>) {
-        for (result in results.filter { it.feedUrl !in languageGuesses }) {
+        for (result in results.filter { it.language == null && it.feedUrl !in languageGuesses }) {
             val guess = try {
                 LanguageGuess.of(languageIdentifier.candidates(LanguageGuess.textOf(result)))
             } catch (e: CancellationException) {

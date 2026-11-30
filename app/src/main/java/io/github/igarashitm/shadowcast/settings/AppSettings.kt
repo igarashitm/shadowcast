@@ -94,6 +94,8 @@ data class Settings(
      * to false before the first release.
      */
     val debugMenu: Boolean = true,
+    /** Podcast directories Add podcast doesn't search (#71), by `Directory` name; all are searched by default. */
+    val disabledDirectories: Set<String> = emptySet(),
     /** The sync file's document URI (#70, experimental), or empty while sync is off. */
     val syncFile: String = "",
 ) {
@@ -164,6 +166,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             putBoolean(KEY_LIBRARY_TRANSCRIPTS, next.libraryTranscripts)
             putBoolean(KEY_DEBUG_MENU, next.debugMenu)
             putString(KEY_SYNC_FILE, next.syncFile)
+            putStringSet(KEY_DISABLED_DIRECTORIES, next.disabledDirectories)
         }
         _settings.value = next
     }
@@ -215,6 +218,8 @@ class AppSettings(private val prefs: SharedPreferences) {
             libraryTranscripts = prefs.getBoolean(KEY_LIBRARY_TRANSCRIPTS, defaults.libraryTranscripts),
             debugMenu = prefs.getBoolean(KEY_DEBUG_MENU, defaults.debugMenu),
             syncFile = prefs.getString(KEY_SYNC_FILE, null) ?: defaults.syncFile,
+            disabledDirectories = prefs.getStringSet(KEY_DISABLED_DIRECTORIES, null)?.toSet()
+                ?: defaults.disabledDirectories,
         )
     }
 
@@ -254,5 +259,6 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_LIBRARY_TRANSCRIPTS = "libraryTranscripts"
         const val KEY_DEBUG_MENU = "debugMenu"
         const val KEY_SYNC_FILE = "syncFile"
+        const val KEY_DISABLED_DIRECTORIES = "disabledDirectories"
     }
 }
