@@ -19,8 +19,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +61,7 @@ import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
 import io.github.igarashitm.shadowcast.lookup.LookupAudio
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
+import io.github.igarashitm.shadowcast.lookup.LookupMessage
 import io.github.igarashitm.shadowcast.lookup.LookupRequest
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
@@ -83,6 +86,10 @@ class LookupSheetActions(
     val onAcceptLlmOffer: () -> Unit = {},
     val onDismissLlmOffer: () -> Unit = {},
     val onDismiss: () -> Unit,
+    /** Downloads the card's missing dictionary pack; the lookup runs again once it's installed. */
+    val onDownloadPack: (DictionaryPackInfo) -> Unit = {},
+    /** Opens Settings, from the "Limited" indicator's explanation. */
+    val onOpenSettings: () -> Unit = {},
 )
 
 /**
@@ -99,10 +106,17 @@ fun LookupSheet(
     note: LookupNote? = null,
     llmOffer: LlmChoice.Offer? = null,
     llmState: ModelState? = null,
+    packStates: Map<String, ModelState> = emptyMap(),
 ) {
     val context = LocalContext.current
     var choosing by remember { mutableStateOf(false) }
+    var explainingLimited by remember { mutableStateOf(false) }
     val card = stack.top
+    val limited = card.limited
+    val missingPack = card.missingPack.takeIf { limited != null }
+    if (explainingLimited && limited != null) {
+        LimitedDialog(limited, actions, onDismiss = { explainingLimited = false })
+    }
     ModalBottomSheet(onDismissRequest = actions.onDismiss) {
         BackHandler(enabled = stack.canGoBack, onBack = actions.onBack)
         Column(
@@ -133,6 +147,12 @@ fun LookupSheet(
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f),
                 )
+                if (limited != null) {
+                    AssistChip(
+                        onClick = { explainingLimited = true },
+                        label = { Text("ⓘ " + stringResource(R.string.player_lookup_limited)) },
+                    )
+                }
                 Box {
                     TextButton(onClick = { choosing = true }) { Text(card.request.answer.displayName) }
                     DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
@@ -171,7 +191,11 @@ fun LookupSheet(
                     }) { Text(stringResource(R.string.player_install_voice)) }
                 }
             }
-            offer?.let { DictionaryOfferRow(it, actions) }
+            if (missingPack != null) {
+                DictionaryCard(missingPack, packStates[missingPack.id], actions)
+            } else {
+                offer?.let { DictionaryOfferRow(it, actions) }
+            }
             llmOffer?.let { LlmOfferRow(it, llmState, actions) }
             stack.selectedText?.let { SelectionBar(it, actions.onLookUpSelection, actions.onClearSelection) }
             Spacer(Modifier.height(12.dp))
@@ -232,6 +256,80 @@ private fun Hearing(request: LookupRequest, actions: LookupSheetActions) {
     }
 }
 
+/**
+ * Why the card has the "Limited" indicator: Gemini Nano is off or not on this device, so the
+ * dictionary, a translation or the on-device model answers. Settings has the switch and the models.
+ */
+@Composable
+private fun LimitedDialog(reason: LookupMessage, actions: LookupSheetActions, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.player_lookup_limited_title)) },
+        text = {
+            Text(
+                stringResource(
+                    if (reason == LookupMessage.GeminiOff) {
+                        R.string.player_lookup_limited_off
+                    } else {
+                        R.string.player_lookup_limited_unavailable
+                    },
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                actions.onOpenSettings()
+            }) { Text(stringResource(R.string.player_lookup_open_settings)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_ok)) } },
+    )
+}
+
+/**
+ * Without Gemini Nano and without the dictionary this lookup would use, the explanation area
+ * offers the pack, with its download's progress; the lookup runs again once it's installed.
+ */
+@Composable
+private fun DictionaryCard(pack: DictionaryPackInfo, state: ModelState?, actions: LookupSheetActions) {
+    val size = stringResource(R.string.common_megabytes, Formats.megabytes(pack.bytes))
+    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(Modifier.padding(12.dp)) {
+            when (state) {
+                is ModelState.Downloading -> {
+                    Text(
+                        stringResource(
+                            R.string.player_dictionary_card_downloading,
+                            pack.name,
+                            (100 * state.bytes / (state.total ?: pack.bytes).coerceAtLeast(1)).toInt(),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+
+                else -> {
+                    Text(
+                        stringResource(
+                            if (state is ModelState.Failed) {
+                                R.string.player_dictionary_card_failed
+                            } else {
+                                R.string.player_dictionary_card
+                            },
+                            pack.name,
+                            size,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Button(onClick = { actions.onDownloadPack(pack) }, modifier = Modifier.padding(top = 8.dp)) {
+                        Text(stringResource(R.string.common_download))
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** The first lookup's offer to download the dictionary it would use (#50, #65). */
 @Composable
 private fun DictionaryOfferRow(pack: DictionaryPackInfo, actions: LookupSheetActions) {
@@ -258,7 +356,7 @@ private fun DictionaryOfferRow(pack: DictionaryPackInfo, actions: LookupSheetAct
 @Composable
 private fun LlmOfferRow(offer: LlmChoice.Offer, state: ModelState?, actions: LookupSheetActions) {
     val size = stringResource(R.string.common_megabytes, Formats.megabytes(offer.model.bytes))
-    Column(Modifier.padding(vertical = 4.dp)) {
+    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             when (state) {
                 is ModelState.Downloading -> stringResource(
@@ -285,12 +383,11 @@ private fun LlmOfferRow(offer: LlmChoice.Offer, state: ModelState?, actions: Loo
                 }
             },
             style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
         )
         if (state !is ModelState.Downloading) {
-            Row {
-                TextButton(onClick = actions.onAcceptLlmOffer) { Text(stringResource(R.string.common_download)) }
-                TextButton(onClick = actions.onDismissLlmOffer) { Text(stringResource(R.string.common_not_now)) }
-            }
+            TextButton(onClick = actions.onAcceptLlmOffer) { Text(stringResource(R.string.common_download)) }
+            TextButton(onClick = actions.onDismissLlmOffer) { Text("✕") }
         }
     }
 }

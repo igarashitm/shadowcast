@@ -135,23 +135,23 @@ class LookupEngineTest {
     fun withoutGeminiNanoShowsATranslation() = runTest {
         val updates = lookUp(engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)), LookupLanguage.JAPANESE)
 
-        val answer = updates.single() as LookupUpdate.Answer
+        assertEquals(LookupUpdate.Limited(LookupMessage.GeminiUnavailable), updates.first())
+        val answer = updates.last() as LookupUpdate.Answer
         assertTrue(answer.done)
         assertEquals("「[ja] get the hang of it」", answer.lines[0].text)
         assertEquals("[ja] You'll get the hang of it.", answer.lines[1].text)
-        assertEquals(
-            AnswerNote.MachineTranslationOnly(LookupMessage.GeminiUnavailable),
-            answer.lines.last().note,
-        )
-        assertEquals(null, answer.lines.last().language)
+        assertEquals("the indicator says why, not a note line", 2, answer.lines.size)
     }
 
     @Test
     fun withoutGeminiNanoEnglishIsUnavailable() = runTest {
         val updates = lookUp(engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)), LookupLanguage.ENGLISH)
         assertEquals(
-            LookupMessage.SameLanguage(LookupMessage.GeminiUnavailable, LookupLanguage.ENGLISH),
-            (updates.single() as LookupUpdate.Unavailable).reason,
+            listOf(
+                LookupUpdate.Limited(LookupMessage.GeminiUnavailable),
+                LookupUpdate.Unavailable(LookupMessage.SameLanguage(LookupLanguage.ENGLISH)),
+            ),
+            updates,
         )
     }
 
@@ -198,7 +198,7 @@ class LookupEngineTest {
         val translator = FakeTranslator()
         val request = LookupRequest("支流", "支流は本流に注ぐ。", null, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH)
         val answer = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE), translator).lookUp(request)
-            .toList().single() as LookupUpdate.Answer
+            .toList().last() as LookupUpdate.Answer
 
         assertEquals("「[en] 支流」", answer.lines[0].text)
         assertEquals(listOf("ja" to "en", "ja" to "en"), translator.pairs)
@@ -210,8 +210,8 @@ class LookupEngineTest {
         val updates = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)).lookUp(request).toList()
 
         assertEquals(
-            LookupMessage.SameLanguage(LookupMessage.GeminiUnavailable, LookupLanguage.JAPANESE),
-            (updates.single() as LookupUpdate.Unavailable).reason,
+            LookupMessage.SameLanguage(LookupLanguage.JAPANESE),
+            (updates.last() as LookupUpdate.Unavailable).reason,
         )
     }
 

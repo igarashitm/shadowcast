@@ -108,6 +108,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1501,6 +1502,38 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         app.container.appScope.launch { app.container.dictionaries.download(pack.id) }
     }
 
+    /** The dictionary packs' download states, for the lookup card's download and its progress. */
+    val dictionaryStates: StateFlow<Map<String, ModelState>> =
+        getApplication<Application>().container.dictionaries.states
+
+    /**
+     * Downloads the lookup card's missing dictionary pack (in the app's scope, so leaving the
+     * player doesn't stop it) and looks the card's words up again once it's installed.
+     */
+    fun downloadPack(pack: DictionaryPackInfo) {
+        val app = getApplication<Application>()
+        settings.update { it.copy(offeredDictionary = true) }
+        _state.update { it.copy(dictionaryOffer = null) }
+        val dictionaries = app.container.dictionaries
+        val download = app.container.appScope.async { dictionaries.download(pack.id) }
+        viewModelScope.launch {
+            try {
+                download.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w("Lookup", "${pack.name} download failed", e)
+                return@launch
+            }
+            val stack = _state.value.lookup ?: return@launch
+            val card = stack.top
+            if (pack.id in dictionaries.installed() && card.missingPack?.id == pack.id) {
+                DebugLog.i("Lookup", "${pack.name} installed; looking \"${card.request.expression}\" up again")
+                lookUp(card.request) { again -> stack.back()?.push(again) ?: LookupStack.of(again) }
+            }
+        }
+    }
+
     fun dismissDictionaryOffer() {
         settings.update { it.copy(offeredDictionary = true) }
         _state.update { it.copy(dictionaryOffer = null) }
@@ -1763,20 +1796,25 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun lookUp(original: LookupRequest, place: (LookupCard) -> LookupStack) {
         val request = withJapaneseForms(original)
-        if (!settings.current.offeredDictionary) {
-            val installed = getApplication<Application>().container.dictionaries.installed()
-            DictionaryOffer.packFor(request.source.code, request.answer.code, installed)?.let { pack ->
-                _state.update { it.copy(dictionaryOffer = pack) }
-            }
+        val installed = getApplication<Application>().container.dictionaries.installed()
+        val missingPack = DictionaryOffer.packFor(request.source.code, request.answer.code, installed)
+        if (!settings.current.offeredDictionary && missingPack != null) {
+            _state.update { it.copy(dictionaryOffer = missingPack) }
         }
         _state.update { it.copy(lookupNote = null) }
         offerLlm(request)
         lookupJob?.cancel()
-        _state.update { it.copy(lookup = place(LookupCard(request, LookupStatus.Loading))) }
+        _state.update { it.copy(lookup = place(LookupCard(request, LookupStatus.Loading, missingPack = missingPack))) }
         lookupJob = viewModelScope.launch {
             try {
                 lookups.lookUp(request, settings.current.lookupAnswerDirectly).collect { update ->
+                    if (update is LookupUpdate.Limited) {
+                        updateLookup { it.withLimited(request, update.reason) }
+                        return@collect
+                    }
                     val status = when (update) {
+                        is LookupUpdate.Limited -> return@collect
+
                         LookupUpdate.DownloadingModel -> LookupStatus.DownloadingModel
 
                         is LookupUpdate.DownloadingTranslation ->

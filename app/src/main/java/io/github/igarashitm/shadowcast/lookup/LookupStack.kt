@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.lookup
 
+import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.transcript.WordSelection
 
 sealed interface LookupStatus {
@@ -10,8 +11,17 @@ sealed interface LookupStatus {
     data class Unavailable(val message: LookupMessage) : LookupStatus
 }
 
-/** One lookup in the sheet: what was asked and how far the answer has come. */
-data class LookupCard(val request: LookupRequest, val status: LookupStatus) {
+/**
+ * One lookup in the sheet: what was asked and how far the answer has come. [limited] is why Gemini
+ * Nano isn't the one answering, if it isn't (the sheet's "Limited" indicator), and [missingPack]
+ * the dictionary pack that would explain it, when it isn't installed.
+ */
+data class LookupCard(
+    val request: LookupRequest,
+    val status: LookupStatus,
+    val limited: LookupMessage? = null,
+    val missingPack: DictionaryPackInfo? = null,
+) {
     /** The answer's lines, once complete; only those can be selected from. */
     val doneLines: List<AnswerLine>? get() = (status as? LookupStatus.Answer)?.takeIf { it.done }?.lines
 }
@@ -47,6 +57,10 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
     /** Replaces the top card's status when it still answers [request]; a late update for a card left behind is dropped. */
     fun withStatus(request: LookupRequest, status: LookupStatus): LookupStack =
         if (top.request == request) copy(cards = cards.dropLast(1) + top.copy(status = status)) else this
+
+    /** Marks the top card as answered without Gemini Nano, for [reason], when it still answers [request]. */
+    fun withLimited(request: LookupRequest, reason: LookupMessage): LookupStack =
+        if (top.request == request) copy(cards = cards.dropLast(1) + top.copy(limited = reason)) else this
 
     /** Starts a selection at word [word] of line [line], if that line can be looked up from. */
     fun select(line: Int, word: Int): LookupStack =

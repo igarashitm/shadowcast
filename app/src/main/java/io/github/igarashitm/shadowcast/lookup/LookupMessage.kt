@@ -17,8 +17,8 @@ sealed interface LookupMessage {
 
     data class TranslationDownloadFailed(val language: LookupLanguage) : LookupMessage
 
-    /** [reason], and a translation can't stand in, as the expression is already in [language]. */
-    data class SameLanguage(val reason: LookupMessage, val language: LookupLanguage) : LookupMessage
+    /** Without Gemini Nano a translation can't stand in, as the expression is already in [language]. */
+    data class SameLanguage(val language: LookupLanguage) : LookupMessage
 
     /** The lookup failed unexpectedly; [detail] is the error's own message, shown as it is. */
     data class Failed(val detail: String) : LookupMessage
@@ -32,9 +32,6 @@ sealed interface LookupMessage {
 sealed interface AnswerNote {
     /** Gemini Nano isn't validated for [language] (a code), so its explanation may be unreliable. */
     data class NotValidated(val language: String) : AnswerNote
-
-    /** Without Gemini Nano, only a machine translation is shown, because of [reason]. */
-    data class MachineTranslationOnly(val reason: LookupMessage) : AnswerNote
 
     /** A dictionary entry's pronunciations, joined into one line. */
     data class Pronunciations(val items: List<PronunciationItem>) : AnswerNote

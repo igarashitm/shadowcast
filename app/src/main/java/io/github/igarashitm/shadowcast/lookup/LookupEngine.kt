@@ -64,6 +64,13 @@ sealed interface LookupUpdate {
     /** The answer so far; [done] once it is complete. */
     data class Answer(val lines: List<AnswerLine>, val done: Boolean) : LookupUpdate
     data class Unavailable(val reason: LookupMessage) : LookupUpdate
+
+    /**
+     * Gemini Nano isn't the one answering, for [reason] (turned off, or not on this device): the
+     * card says so with a small indicator and the answer comes from the dictionary, a translation
+     * or the on-device model. Sent before the answer it applies to.
+     */
+    data class Limited(val reason: LookupMessage) : LookupUpdate
 }
 
 /**
@@ -116,6 +123,8 @@ class LookupEngine(
             when (it) {
                 ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)
 
+                is ExplainUpdate.Limited -> emit(LookupUpdate.Limited(it.reason))
+
                 is ExplainUpdate.Text -> {
                     explanation = it.text
                     emit(
@@ -128,6 +137,9 @@ class LookupEngine(
 
                 is ExplainUpdate.Unavailable -> {
                     explanation = ""
+                    if (it.reason == LookupMessage.GeminiOff || it.reason == LookupMessage.GeminiUnavailable) {
+                        emit(LookupUpdate.Limited(it.reason))
+                    }
                     emit(withEntry(withoutModel(request, it.reason, direct), entry))
                 }
             }
@@ -275,16 +287,17 @@ class LookupEngine(
     ): LookupUpdate {
         if (direct) return LookupUpdate.Unavailable(reason)
         if (request.source == request.answer) {
-            return LookupUpdate.Unavailable(LookupMessage.SameLanguage(reason, request.answer))
+            return LookupUpdate.Unavailable(LookupMessage.SameLanguage(request.answer))
         }
-        if (!prepare(request.source, request.answer)) return LookupUpdate.Unavailable(reason)
+        if (!prepare(request.source, request.answer)) {
+            return LookupUpdate.Unavailable(LookupMessage.TranslationDownloadFailed(request.answer))
+        }
         log.i("Gemini Nano unavailable ($reason); showing a translation instead")
         val answer = request.answer
         return LookupUpdate.Answer(
             listOf(
                 AnswerLine(null, "「${translate(request.expression, request.source, answer)}」", answer),
                 AnswerLine(null, translate(request.context.trim(), request.source, answer), answer),
-                AnswerLine.note(AnswerNote.MachineTranslationOnly(reason)),
             ),
             done = true,
         )

@@ -13,6 +13,9 @@ sealed interface ExplainUpdate {
     /** The explanation so far; grows as the model streams tokens. */
     data class Text(val text: String) : ExplainUpdate
     data class Unavailable(val reason: LookupMessage) : ExplainUpdate
+
+    /** Gemini Nano isn't answering, for [reason] (off or unavailable); the on-device model is. */
+    data class Limited(val reason: LookupMessage) : ExplainUpdate
 }
 
 /**
@@ -61,6 +64,17 @@ class Explainer(
             }
             log.i(
                 "Gemini Nano ${if (availability == null) "is off" else "isn't available"}; explaining with the on-device model",
+            )
+            emit(
+                ExplainUpdate.Limited(
+                    if (availability ==
+                        null
+                    ) {
+                        LookupMessage.GeminiOff
+                    } else {
+                        LookupMessage.GeminiUnavailable
+                    },
+                ),
             )
             chosen = onDevice
         }

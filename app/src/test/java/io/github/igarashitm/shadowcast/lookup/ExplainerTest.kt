@@ -145,6 +145,7 @@ class ExplainerTest {
             senses = listOf("to learn how"),
         ).toList()
         assertEquals(ExplainUpdate.Text("Meaning: to learn by doing"), updates.last())
+        assertEquals(ExplainUpdate.Limited(LookupMessage.GeminiUnavailable), updates.first())
         assertTrue(gemini.prompts.isEmpty())
         assertEquals(LookupLanguage.JAPANESE, askedFor)
         assertTrue(local.prompts.single(), local.prompts.single().contains("1. to learn how"))
@@ -157,6 +158,7 @@ class ExplainerTest {
             false
         }, local = { local }).explain("hang", "get the hang").toList()
         assertEquals(ExplainUpdate.Text("Meaning: to understand"), updates.last())
+        assertEquals(ExplainUpdate.Limited(LookupMessage.GeminiOff), updates.first())
         assertEquals(1, local.prompts.size)
     }
 

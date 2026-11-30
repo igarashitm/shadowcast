@@ -78,8 +78,7 @@ internal object PlayerText {
         is LookupMessage.TranslationDownloadFailed ->
             UiText.of(R.string.player_lookup_translation_download_failed, languageName(message.language))
 
-        is LookupMessage.SameLanguage ->
-            UiText.of(R.string.player_lookup_same_language, lookup(message.reason), languageName(message.language))
+        is LookupMessage.SameLanguage -> UiText.of(R.string.player_lookup_same_language, languageName(message.language))
 
         is LookupMessage.Failed -> UiText.of(R.string.player_lookup_failed, message.detail)
     }
@@ -149,9 +148,6 @@ fun AnswerNote.asString(): String = when (this) {
         R.string.player_lookup_not_validated,
         PlayerText.languageName(language),
     )
-
-    is AnswerNote.MachineTranslationOnly ->
-        stringResource(R.string.player_lookup_machine_translation_only, PlayerText.lookup(reason).asString())
 
     is AnswerNote.Pronunciations -> {
         LocalConfiguration.current

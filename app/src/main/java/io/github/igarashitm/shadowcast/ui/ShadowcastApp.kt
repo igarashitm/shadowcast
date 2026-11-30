@@ -298,6 +298,7 @@ fun ShadowcastApp(
                             ),
                         ),
                         onShowDebug = onShowDebug,
+                        onShowSettings = { showSettings = true },
                     )
                 }
 

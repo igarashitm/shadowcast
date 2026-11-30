@@ -128,16 +128,15 @@
     <string name="player_dictionary_common">常用</string>
     <string name="player_pitch_accent">アクセント: %1$s</string>
     <string name="player_pronunciation_regions">%1$s（%2$s）</string>
-    <string name="player_lookup_gemini_off">単語検索には Gemini Nano を使いますが、設定でオフになっています。説明を表示するには、設定で「利用できる場合は単語検索に Gemini Nano を使う」をオンにしてください。</string>
+    <string name="player_lookup_gemini_off">Gemini Nano は設定でオフになっています。</string>
     <string name="player_lookup_gemini_download_failed">Gemini Nano をダウンロードできませんでした。接続を確認して、もう一度お試しください。</string>
-    <string name="player_lookup_gemini_unavailable">単語検索には Gemini Nano を使いますが、この端末では利用できません。</string>
+    <string name="player_lookup_gemini_unavailable">この端末では Gemini Nano を使えません。</string>
     <string name="player_lookup_gemini_busy">Gemini Nano は現在ほかのアプリで使用中のようです。少し待ってから、もう一度お試しください。</string>
     <string name="player_lookup_translation_download_failed">%1$sの翻訳モデルをダウンロードできませんでした。接続を確認してもう一度お試しいただくか、説明の言語を切り替えてください。</string>
-    <string name="player_lookup_same_language">%1$s この表現はすでに%2$sのため、翻訳で代わりにすることはできません。機械翻訳を表示するには、上で別の説明の言語を選んでください。</string>
+    <string name="player_lookup_same_language">この表現はすでに%1$sなので、翻訳では代わりになりません。上で別の検索言語を選ぶと機械翻訳を表示できます。</string>
     <string name="player_lookup_failed">単語検索に失敗しました: %1$s。戻るかシートを閉じてから、もう一度調べてください。</string>
     <string name="player_lookup_not_validated">Gemini Nano は%1$sでの動作が検証されていないため、この説明は正確でない可能性があります。</string>
-    <string name="player_lookup_machine_translation_only">機械翻訳のみ: %1$s</string>
-    <string name="player_llm_offer_first">%1$s（ダウンロード %2$s、ベータ）を使うと、この端末で文脈に合わせて単語を説明できます。この端末では Gemini Nano を使えません。</string>
+    <string name="player_llm_offer_first">%1$s（%2$s、ベータ）で、この端末で文脈に合わせて説明できます。</string>
     <string name="player_llm_offer_language">%1$s は汎用モデルより%2$sの説明が得意です（ダウンロード %3$s）。</string>
     <string name="player_llm_downloading">%1$s をダウンロードしています… %2$d%%</string>
     <string name="player_llm_failed">%1$s をダウンロードできませんでした。接続と空き容量を確認して、もう一度お試しください。</string>
@@ -146,4 +145,12 @@
     <string name="player_hands_free_off">ハンズフリーのシャドーイング: オフ</string>
     <string name="player_browse_downloads">ダウンロード済み</string>
     <string name="player_repeat_phrase">フレーズをもう一度</string>
+    <string name="player_lookup_limited">制限あり</string>
+    <string name="player_lookup_limited_title">制限された検索</string>
+    <string name="player_lookup_limited_off">Gemini Nano が設定でオフになっているため、辞書、機械翻訳、またはダウンロード済みならこの端末のモデルで調べます。</string>
+    <string name="player_lookup_limited_unavailable">この端末では Gemini Nano を使えないため、辞書、機械翻訳、またはダウンロード済みならこの端末のモデルで調べます。</string>
+    <string name="player_lookup_open_settings">設定を開く</string>
+    <string name="player_dictionary_card">説明を表示するには %1$s辞書（%2$s）をダウンロードしてください。</string>
+    <string name="player_dictionary_card_downloading">%1$s辞書をダウンロードしています… %2$d%%</string>
+    <string name="player_dictionary_card_failed">%1$s辞書（%2$s）をダウンロードできませんでした。接続を確認して、もう一度お試しください。</string>
 </resources>

@@ -184,20 +184,17 @@
     <string name="player_pitch_accent">pitch accent: %1$s</string>
     <!-- A pronunciation with the regions it was recorded for, e.g. "/ɡɛt/ (UK, US)". -->
     <string name="player_pronunciation_regions">%1$s (%2$s)</string>
-    <string name="player_lookup_gemini_off">Word lookup uses Gemini Nano, which is turned off in Settings. Turn on \"Use Gemini Nano for lookups if available\" there to get explanations.</string>
+    <string name="player_lookup_gemini_off">Gemini Nano is turned off in Settings.</string>
     <string name="player_lookup_gemini_download_failed">Gemini Nano download failed. Check your connection and try again.</string>
-    <string name="player_lookup_gemini_unavailable">Word lookup uses Gemini Nano, which isn\'t available on this device.</string>
+    <string name="player_lookup_gemini_unavailable">Gemini Nano isn\'t available on this device.</string>
     <string name="player_lookup_gemini_busy">Gemini Nano is busy right now, probably with another app. Try again in a moment.</string>
     <!-- The argument is a language name, e.g. "Japanese". -->
     <string name="player_lookup_translation_download_failed">Couldn\'t download the %1$s translation model. Check your connection and try again, or switch the lookup language.</string>
-    <!-- %1$s is why Gemini Nano can't answer (one of the player_lookup_ sentences); %2$s the lookup language. -->
-    <string name="player_lookup_same_language">%1$s The expression is already in %2$s, so a translation can\'t stand in; choose another lookup language above to see a machine translation.</string>
+    <string name="player_lookup_same_language">The expression is already in %1$s, so a translation can\'t stand in. Choose another lookup language above for a machine translation.</string>
     <string name="player_lookup_failed">Lookup failed: %1$s. Go back or close the sheet, then look it up again.</string>
     <!-- The argument is a language name, e.g. "Japanese". -->
     <string name="player_lookup_not_validated">Gemini Nano isn\'t validated for %1$s; this explanation may be unreliable.</string>
-    <!-- The argument is why Gemini Nano couldn't answer. -->
-    <string name="player_lookup_machine_translation_only">Machine translation only: %1$s</string>
-    <string name="player_llm_offer_first">Explain words in context on this device with %1$s (%2$s download, beta). Gemini Nano isn\'t available here.</string>
+    <string name="player_llm_offer_first">Explain in context on this device with %1$s (%2$s, beta).</string>
     <string name="player_llm_offer_language">%1$s explains %2$s better than the general model (%3$s download).</string>
     <string name="player_llm_downloading">Downloading %1$s… %2$d%%</string>
     <string name="player_llm_failed">Couldn\'t download %1$s. Check your connection and free space, then try again.</string>
@@ -206,4 +203,12 @@
     <string name="player_hands_free_off">Hands-free shadowing: off</string>
     <string name="player_browse_downloads">Downloads</string>
     <string name="player_repeat_phrase">Repeat phrase</string>
+    <string name="player_lookup_limited">Limited</string>
+    <string name="player_lookup_limited_title">Limited lookups</string>
+    <string name="player_lookup_limited_off">Gemini Nano is turned off in Settings, so lookups use the dictionary, a machine translation, or the on-device model if you downloaded one.</string>
+    <string name="player_lookup_limited_unavailable">Gemini Nano isn\'t available on this device, so lookups use the dictionary, a machine translation, or the on-device model if you downloaded one.</string>
+    <string name="player_lookup_open_settings">Open Settings</string>
+    <string name="player_dictionary_card">Download the %1$s dictionary (%2$s) for explanations.</string>
+    <string name="player_dictionary_card_downloading">Downloading the %1$s dictionary… %2$d%%</string>
+    <string name="player_dictionary_card_failed">Couldn\'t download the %1$s dictionary (%2$s). Check your connection and try again.</string>
 </resources>

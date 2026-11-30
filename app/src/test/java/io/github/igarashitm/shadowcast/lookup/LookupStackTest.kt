@@ -144,4 +144,17 @@ class LookupStackTest {
         assertEquals(0, wordNear(words, -3))
         assertNull(wordNear(emptyList(), 0))
     }
+
+    @Test
+    fun theLimitedMarkGoesOnTheCardItAnswers() {
+        val request = LookupRequest("hang", "get the hang", null, LookupLanguage.ENGLISH, LookupLanguage.ENGLISH)
+        val other = request.copy(expression = "other")
+        val stack = LookupStack.of(LookupCard(request, LookupStatus.Loading))
+        assertEquals(LookupMessage.GeminiOff, stack.withLimited(request, LookupMessage.GeminiOff).top.limited)
+        assertEquals(
+            "a late update for another card is dropped",
+            null,
+            stack.withLimited(other, LookupMessage.GeminiOff).top.limited,
+        )
+    }
 }

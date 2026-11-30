@@ -141,7 +141,14 @@ private enum class PlayerPage(@param:StringRes val label: Int) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, pages: PlayerPages, onShowDebug: (() -> Unit)?) {
+internal fun PlayerScreen(
+    state: PlayerState,
+    vm: ShadowcastViewModel,
+    pages: PlayerPages,
+    onShowDebug: (() -> Unit)?,
+    onShowSettings: () -> Unit = {},
+) {
+    val packStates by vm.dictionaryStates.collectAsStateWithLifecycle()
     val debugMode by DebugLog.enabled.collectAsStateWithLifecycle()
     val debug = debugMode && onShowDebug != null
     val llmStates by vm.llmStates.collectAsStateWithLifecycle()
@@ -409,11 +416,14 @@ internal fun PlayerScreen(state: PlayerState, vm: ShadowcastViewModel, pages: Pl
                 onAcceptLlmOffer = vm::acceptLlmOffer,
                 onDismissLlmOffer = vm::dismissLlmOffer,
                 onDismiss = vm::dismissLookup,
+                onDownloadPack = vm::downloadPack,
+                onOpenSettings = onShowSettings,
             ),
             offer = state.dictionaryOffer,
             note = state.lookupNote,
             llmOffer = state.llmOffer,
             llmState = state.llmOffer?.let { llmStates[it.model.id] },
+            packStates = packStates,
         )
     }
 }
