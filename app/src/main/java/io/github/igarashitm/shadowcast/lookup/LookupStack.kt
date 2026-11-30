@@ -9,6 +9,9 @@ sealed interface LookupStatus {
     data class DownloadingTranslation(val language: LookupLanguage) : LookupStatus
     data class Answer(val lines: List<AnswerLine>, val done: Boolean) : LookupStatus
     data class Unavailable(val message: LookupMessage) : LookupStatus
+
+    /** No dictionary entry and no model for [expression] ([LookupUpdate.NoEntry]); [translation] may follow. */
+    data class NoEntry(val expression: String, val multiWord: Boolean, val translation: List<AnswerLine>) : LookupStatus
 }
 
 /**
@@ -23,7 +26,12 @@ data class LookupCard(
     val missingPack: DictionaryPackInfo? = null,
 ) {
     /** The answer's lines, once complete; only those can be selected from. */
-    val doneLines: List<AnswerLine>? get() = (status as? LookupStatus.Answer)?.takeIf { it.done }?.lines
+    val doneLines: List<AnswerLine>?
+        get() = when (status) {
+            is LookupStatus.Answer -> status.lines.takeIf { status.done }
+            is LookupStatus.NoEntry -> status.translation
+            else -> null
+        }
 }
 
 /** Words selected in line [line] of the top card's answer; [words] indexes that line's [AnswerLine.words]. */

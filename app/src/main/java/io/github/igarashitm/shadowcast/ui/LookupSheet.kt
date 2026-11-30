@@ -219,6 +219,26 @@ fun LookupSheet(
                     if (!status.done) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
 
+                is LookupStatus.NoEntry -> {
+                    if (missingPack == null) {
+                        Text(
+                            stringResource(R.string.player_no_entry, status.expression) +
+                                if (status.multiWord) {
+                                    " " + stringResource(
+                                        R.string.player_no_entry_fewer_words,
+                                    )
+                                } else {
+                                    ""
+                                },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    status.translation.forEachIndexed { i, line ->
+                        val selected = stack.selection?.takeIf { it.line == i }?.words
+                        AnswerText(line, selected, enabled = true, index = i, actions = actions)
+                    }
+                }
+
                 is LookupStatus.Unavailable -> {
                     SelectionContainer {
                         Text(

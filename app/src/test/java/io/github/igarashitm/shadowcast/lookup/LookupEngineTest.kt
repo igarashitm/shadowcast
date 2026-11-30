@@ -136,11 +136,12 @@ class LookupEngineTest {
         val updates = lookUp(engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)), LookupLanguage.JAPANESE)
 
         assertEquals(LookupUpdate.Limited(LookupMessage.GeminiUnavailable), updates.first())
-        val answer = updates.last() as LookupUpdate.Answer
-        assertTrue(answer.done)
-        assertEquals("「[ja] get the hang of it」", answer.lines[0].text)
-        assertEquals("[ja] You'll get the hang of it.", answer.lines[1].text)
-        assertEquals("the indicator says why, not a note line", 2, answer.lines.size)
+        val none = updates.last() as LookupUpdate.NoEntry
+        assertEquals("get the hang of it", none.expression)
+        assertTrue("several words", none.multiWord)
+        assertEquals("「[ja] get the hang of it」", none.translation[0].text)
+        assertEquals("[ja] You'll get the hang of it.", none.translation[1].text)
+        assertEquals("the indicator says why, not a note line", 2, none.translation.size)
     }
 
     @Test
@@ -149,7 +150,7 @@ class LookupEngineTest {
         assertEquals(
             listOf(
                 LookupUpdate.Limited(LookupMessage.GeminiUnavailable),
-                LookupUpdate.Unavailable(LookupMessage.SameLanguage(LookupLanguage.ENGLISH)),
+                LookupUpdate.NoEntry("get the hang of it", multiWord = true, translation = emptyList()),
             ),
             updates,
         )
@@ -197,10 +198,11 @@ class LookupEngineTest {
     fun withoutGeminiNanoTranslatesFromTheExpressionsLanguage() = runTest {
         val translator = FakeTranslator()
         val request = LookupRequest("支流", "支流は本流に注ぐ。", null, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH)
-        val answer = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE), translator).lookUp(request)
-            .toList().last() as LookupUpdate.Answer
+        val none = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE), translator).lookUp(request)
+            .toList().last() as LookupUpdate.NoEntry
 
-        assertEquals("「[en] 支流」", answer.lines[0].text)
+        assertEquals("「[en] 支流」", none.translation[0].text)
+        assertEquals("one word, no spaces", false, none.multiWord)
         assertEquals(listOf("ja" to "en", "ja" to "en"), translator.pairs)
     }
 
@@ -209,10 +211,7 @@ class LookupEngineTest {
         val request = LookupRequest("支流", "支流は本流に注ぐ。", null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE)
         val updates = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)).lookUp(request).toList()
 
-        assertEquals(
-            LookupMessage.SameLanguage(LookupLanguage.JAPANESE),
-            (updates.last() as LookupUpdate.Unavailable).reason,
-        )
+        assertEquals(LookupUpdate.NoEntry("支流", multiWord = false, translation = emptyList()), updates.last())
     }
 
     @Test
@@ -303,12 +302,15 @@ class LookupEngineTest {
     }
 
     @Test
-    fun noEntryKeepsTheOldBehaviour() = runTest {
+    fun withoutAnEntryOrAModelTheCardSaysThereIsNoEntry() = runTest {
         val updates = dictionaryEngine(
             FakeModel(LanguageModel.Availability.UNAVAILABLE),
             result = null,
         ).lookUp(request(LookupLanguage.ENGLISH)).toList()
-        assertTrue(updates.last() is LookupUpdate.Unavailable)
+        assertEquals(
+            LookupUpdate.NoEntry("get the hang of it", multiWord = true, translation = emptyList()),
+            updates.last(),
+        )
     }
 
     @Test
@@ -368,5 +370,13 @@ class LookupEngineTest {
         )
         assertNull(last.lines[1].language)
         assertEquals("", last.lines[1].text)
+    }
+
+    @Test
+    fun aSelectionOfWordsCountsByTheTranscriptWhenItKnows() = runTest {
+        val request =
+            LookupRequest("行動する", "行動する。", null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, wordCount = 2)
+        val none = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE)).lookUp(request).toList().last()
+        assertEquals(LookupUpdate.NoEntry("行動する", multiWord = true, translation = emptyList()), none)
     }
 }

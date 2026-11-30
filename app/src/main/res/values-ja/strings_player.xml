@@ -153,4 +153,6 @@
     <string name="player_dictionary_card">説明を表示するには %1$s辞書（%2$s）をダウンロードしてください。</string>
     <string name="player_dictionary_card_downloading">%1$s辞書をダウンロードしています… %2$d%%</string>
     <string name="player_dictionary_card_failed">%1$s辞書（%2$s）をダウンロードできませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="player_no_entry">「%1$s」の辞書の項目はありません。</string>
+    <string name="player_no_entry_fewer_words">単語を減らしてみてください。</string>
 </resources>

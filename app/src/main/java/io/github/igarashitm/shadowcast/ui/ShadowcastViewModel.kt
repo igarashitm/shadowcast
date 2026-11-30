@@ -1826,6 +1826,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         )
 
                         is LookupUpdate.Unavailable -> LookupStatus.Unavailable(update.reason)
+
+                        is LookupUpdate.NoEntry -> LookupStatus.NoEntry(
+                            update.expression,
+                            update.multiWord,
+                            update.translation.withWords(WORD_BREAKER),
+                        )
                     }
                     updateLookup { it.withStatus(request, status) }
                 }

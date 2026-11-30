@@ -211,4 +211,6 @@
     <string name="player_dictionary_card">Download the %1$s dictionary (%2$s) for explanations.</string>
     <string name="player_dictionary_card_downloading">Downloading the %1$s dictionary… %2$d%%</string>
     <string name="player_dictionary_card_failed">Couldn\'t download the %1$s dictionary (%2$s). Check your connection and try again.</string>
+    <string name="player_no_entry">No dictionary entry for “%1$s”.</string>
+    <string name="player_no_entry_fewer_words">Try fewer words.</string>
 </resources>

@@ -71,6 +71,14 @@ sealed interface LookupUpdate {
      * or the on-device model. Sent before the answer it applies to.
      */
     data class Limited(val reason: LookupMessage) : LookupUpdate
+
+    /**
+     * Nothing explains [expression]: no dictionary entry, and no model answering. [multiWord]
+     * selections are told to try fewer words. A machine [translation] of the expression and its
+     * sentence still shows below, when there is one.
+     */
+    data class NoEntry(val expression: String, val multiWord: Boolean, val translation: List<AnswerLine>) :
+        LookupUpdate
 }
 
 /**
@@ -140,7 +148,16 @@ class LookupEngine(
                     if (it.reason == LookupMessage.GeminiOff || it.reason == LookupMessage.GeminiUnavailable) {
                         emit(LookupUpdate.Limited(it.reason))
                     }
-                    emit(withEntry(withoutModel(request, it.reason, direct), entry))
+                    val fallback = withoutModel(request, it.reason, direct)
+                    emit(
+                        if (entry == null &&
+                            !direct
+                        ) {
+                            noEntry(request, it.reason, fallback)
+                        } else {
+                            withEntry(fallback, entry)
+                        },
+                    )
                 }
             }
         }
@@ -151,6 +168,29 @@ class LookupEngine(
             lines(explanation, explanationLanguage, request.source)
         }
         emit(LookupUpdate.Answer(entry.orEmpty() + noted(request, answer), done = true))
+    }
+
+    /**
+     * Without Gemini Nano (turned off or not on the device) and without a dictionary entry, the
+     * card says there is no entry, above the translation when one could be made. Other reasons
+     * (busy, a failed download) keep their own messages, which say what to do.
+     */
+    private fun noEntry(request: LookupRequest, reason: LookupMessage, fallback: LookupUpdate): LookupUpdate {
+        if (reason != LookupMessage.GeminiOff && reason != LookupMessage.GeminiUnavailable) return fallback
+        val translation = when {
+            fallback is LookupUpdate.Answer -> fallback.lines
+            fallback is LookupUpdate.Unavailable && fallback.reason is LookupMessage.SameLanguage -> emptyList()
+            else -> return fallback
+        }
+        log.i("No dictionary entry for \"${request.expression}\"")
+        return LookupUpdate.NoEntry(request.expression, isMultiWord(request), translation)
+    }
+
+    /** More than one word: as many transcript words were selected, or the text has spaces. */
+    private fun isMultiWord(request: LookupRequest): Boolean = if (request.wordCount > 0) {
+        request.wordCount > 1
+    } else {
+        request.expression.trim().split(Regex("""\s+""")).size > 1
     }
 
     /** [update] with the dictionary [entry] first; an entry turns "unavailable" into an answer. */
