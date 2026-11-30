@@ -123,7 +123,7 @@ Requirements: JDK 17 and the Android SDK (Android Studio installs both). Minimum
 
 Or open the folder in [Android Studio](https://developer.android.com/studio) and press Run.
 
-Every push to `main` is built by GitHub Actions and published as the `latest-debug` pre-release, so the newest debug APK is always at the same link: [shadowcast-debug.apk](https://github.com/igarashitm/shadowcast/releases/download/latest-debug/shadowcast-debug.apk). It's signed with a stable debug key, so it installs as an update over the previous build. Each run (including pull requests) also attaches its own `shadowcast-0.1.<run>-debug.apk` under **Actions → Build → Artifacts** for 14 days. While the repository is private, both need a GitHub login.
+Every push to `main` is built by GitHub Actions and published as the `latest-debug` pre-release, so the newest debug APK is always at the same link: [shadowcast-debug.apk](https://github.com/igarashitm/shadowcast/releases/download/latest-debug/shadowcast-debug.apk). It's signed with a stable debug key, so it installs as an update over the previous build. The release notes name the build (`0.1.<run>`), its commit and the build date. Pull request builds don't keep an APK; build one locally to try a change. While the repository is private, the link needs a GitHub login.
 
 The build downloads the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) Android library (Apache-2.0) from its GitHub release once, checks its SHA-256, and keeps it in Gradle's cache, since it isn't published to a Maven repository. The APK includes arm64-v8a and x86_64 native libraries (phones, Intel Chromebooks and the usual emulator).
 

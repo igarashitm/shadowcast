@@ -33,6 +33,10 @@ unit tests with coverage and the debug build. On a formatting failure it uploads
 Coverage is uploaded to Codecov (OIDC, no token secret; settings in `codecov.yml`).
 Enable the local commit-msg hook once per clone: `git config core.hooksPath .githooks`.
 
+Each push to `main` replaces the APK on the `latest-debug` pre-release
+(`shadowcast-debug.apk`, a fixed link); APKs aren't kept as Actions artifacts, which would fill the
+private repository's storage quota.
+
 CI signs debug APKs with a fixed debug key from the `DEBUG_KEYSTORE_BASE64` secret (a standard
 debug keystore: store and key password `android`, alias `androiddebugkey`), so each build installs
 as an update. Use the same file as `~/.android/debug.keystore` to make local builds match. It's a

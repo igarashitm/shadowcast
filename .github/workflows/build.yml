@@ -45,6 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       apk: ${{ steps.apk.outputs.name }}
+      apk-artifact: ${{ steps.handoff.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
 
@@ -102,7 +103,7 @@ jobs:
           name: coverage
           path: app/build/reports/coverage/test/debug/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 3
 
       - name: Build debug APK
         run: ./gradlew :app:assembleDebug
@@ -123,11 +124,15 @@ jobs:
             app/build/test-results/
           retention-days: 7
 
+      # Hands the APK to the publish job only; that job deletes it once it is on the release, so
+      # debug APKs (about 140 MB each) don't fill the Actions storage quota.
       - uses: actions/upload-artifact@v7
+        id: handoff
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           path: ${{ steps.apk.outputs.name }}
           archive: false
-          retention-days: 14
+          retention-days: 1
 
   coverage:
     name: Upload coverage
@@ -158,15 +163,16 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: write
     concurrency:
       group: latest-debug
-      cancel-in-progress: true
+      cancel-in-progress: false
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.build.outputs.apk }}
 
-      - name: Replace the latest-debug pre-release
+      - name: Update the latest-debug pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -178,9 +184,26 @@ jobs:
           subject="${COMMIT_MESSAGE%%$'\n'*}"
           version="${APK#shadowcast-}"
           version="${version%-debug.apk}"
-          notes="$(printf 'Debug build %s from %s: %s\n\nBuilt by %s' \
-            "$version" "${GITHUB_SHA::7}" "$subject" "$RUN_URL")"
-          gh release delete latest-debug --cleanup-tag --yes || true
-          gh release create latest-debug shadowcast-debug.apk \
-            --prerelease --target "$GITHUB_SHA" \
-            --title "Latest debug build" --notes "$notes"
+          notes="$(printf 'Debug build %s\n\nCommit %s: %s\n\nBuilt %s by %s' \
+            "$version" "${GITHUB_SHA::7}" "$subject" "$(date -u '+%Y-%m-%d %H:%M UTC')" "$RUN_URL")"
+          if gh api "repos/$GH_REPO/git/ref/tags/latest-debug" --silent 2>/dev/null; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest-debug" -f sha="$GITHUB_SHA" -F force=true --silent
+          else
+            gh api "repos/$GH_REPO/git/refs" -f ref=refs/tags/latest-debug -f sha="$GITHUB_SHA" --silent
+          fi
+          if gh release view latest-debug >/dev/null 2>&1; then
+            gh release edit latest-debug --prerelease --latest=false \
+              --title "Debug build (latest)" --notes "$notes"
+            gh release upload latest-debug shadowcast-debug.apk --clobber
+          else
+            gh release create latest-debug shadowcast-debug.apk --verify-tag \
+              --prerelease --latest=false --title "Debug build (latest)" --notes "$notes"
+          fi
+
+      - name: Delete the hand-off artifact
+        if: always() && needs.build.outputs.apk-artifact != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ARTIFACT_ID: ${{ needs.build.outputs.apk-artifact }}
+        run: gh api -X DELETE "repos/$GH_REPO/actions/artifacts/$ARTIFACT_ID"
