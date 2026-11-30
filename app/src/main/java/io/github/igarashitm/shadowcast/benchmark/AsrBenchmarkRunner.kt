@@ -46,9 +46,11 @@ data class BenchmarkAudio(
  * and ML Kit Basic on the same audio. Everything measurable off the device lives in
  * [AsrBenchmarkReport].
  *
- * ML Kit runs through the app's normal transcriber with Gemini Nano turned off, retries included,
- * in the audio's language (ja-JP for Japanese), so its numbers are what a device without Gemini
- * Nano gets. A model runs only on audio in a language it knows.
+ * ML Kit runs through the app's normal transcriber, retries included, in the audio's language
+ * (ja-JP for Japanese): Basic with Gemini Nano turned off, which is what a device without Gemini
+ * Nano gets, and Advanced (Gemini Nano) where the device has it for that language. A model download
+ * Advanced needs first is shown and left out of the timings. A model runs only on audio in a
+ * language it knows.
  */
 class AsrBenchmarkRunner(
     private val context: Context,
@@ -61,12 +63,20 @@ class AsrBenchmarkRunner(
 
     fun delete(model: AsrModel) = models.delete(model)
 
-    /** Runs [model] (when given) and, with [mlKit], ML Kit Basic over [audio]; [status] describes progress. */
+    /** The languages ML Kit Advanced (Gemini Nano) can recognize on this device, of [languages]. */
+    suspend fun advancedLanguages(languages: List<String>): Set<String> =
+        languages.filter { MlKitTranscriber(context, gate).advancedAvailable(it) }.toSet()
+
+    /**
+     * Runs [model] (when given), and ML Kit Basic and Advanced when asked, over the same [audio];
+     * [status] describes progress.
+     */
     suspend fun run(
         audio: BenchmarkAudio,
         model: AsrModel?,
         mlKit: Boolean,
         status: (String) -> Unit,
+        mlKitAdvanced: Boolean = false,
     ): AsrBenchmarkReport {
         status("Cutting the audio into phrases…")
         val phrases = if (audio.clips != null) clipPhrases(audio.clips) else phrases(audio)
@@ -87,7 +97,11 @@ class AsrBenchmarkRunner(
                 )
             }
         }
-        val runs = listOfNotNull(sherpa, if (mlKit) runMlKit(audio, status) else null)
+        val runs = listOfNotNull(
+            sherpa,
+            if (mlKit) runMlKit(audio, advanced = false, status) else null,
+            if (mlKitAdvanced) runMlKit(audio, advanced = true, status) else null,
+        )
         return AsrBenchmarkReport(audio.label, audioMs, audio.reference, runs, device(), audio.language, audio.notes)
     }
 
@@ -154,19 +168,22 @@ class AsrBenchmarkRunner(
             }
         }
 
-    private suspend fun runMlKit(audio: BenchmarkAudio, status: (String) -> Unit): EngineRun {
-        val name =
-            "ML Kit Basic" +
-                if (audio.language ==
-                    Languages.ENGLISH
-                ) {
-                    ""
-                } else {
-                    " (${Languages.recognizerLocale(audio.language).toLanguageTag()})"
-                }
-        val transcriber = MlKitTranscriber(context, gate, useGeminiNano = { false })
+    private suspend fun runMlKit(audio: BenchmarkAudio, advanced: Boolean, status: (String) -> Unit): EngineRun {
+        val name = mlKitName(advanced, audio.language)
+        val transcriber = MlKitTranscriber(context, gate, useGeminiNano = { advanced })
         val timings = mutableListOf<PhraseTiming>()
         var peak = residentBytes()
+        if (advanced && !transcriber.advancedAvailable(audio.language)) {
+            return EngineRun(
+                name,
+                null,
+                null,
+                emptyList(),
+                "",
+                peak,
+                "Not available on this device for ${audio.language}",
+            )
+        }
         status("$name…")
         val inputs = audio.clips?.map { it to null } ?: listOf(audio.uri to audio.limitMs)
         return try {
@@ -179,7 +196,7 @@ class AsrBenchmarkRunner(
                 var lastAt = System.currentTimeMillis()
                 var phraseWords = mutableListOf<String>()
                 val clipWords = mutableListOf<String>()
-                val clipStarted = lastAt
+                var clipStarted = lastAt
                 transcriber.transcribe(
                     uri,
                     ResumePoint(from, 0, 0),
@@ -190,6 +207,13 @@ class AsrBenchmarkRunner(
                 }.collect { update ->
                     when (update) {
                         is TranscriptionUpdate.Segment -> phraseWords += update.segment.words.map { it.text }
+
+                        TranscriptionUpdate.DownloadingModel -> status("$name: downloading its model (not timed)…")
+
+                        is TranscriptionUpdate.Started -> {
+                            lastAt = System.currentTimeMillis()
+                            clipStarted = lastAt
+                        }
 
                         is TranscriptionUpdate.Progress -> {
                             val now = System.currentTimeMillis()
@@ -245,7 +269,12 @@ class AsrBenchmarkRunner(
 
     private fun device(): String = ProcessStats.device()
 
-    private companion object {
-        const val SAMPLES_PER_MS = 16
+    companion object {
+        private const val SAMPLES_PER_MS = 16
+
+        /** How the report names an ML Kit run: "ML Kit Basic", "ML Kit Advanced (Gemini Nano) (ja-JP)". */
+        fun mlKitName(advanced: Boolean, language: String): String =
+            (if (advanced) "ML Kit Advanced (Gemini Nano)" else "ML Kit Basic") +
+                if (language == Languages.ENGLISH) "" else " (${Languages.recognizerLocale(language).toLanguageTag()})"
     }
 }

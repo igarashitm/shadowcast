@@ -49,6 +49,9 @@ data class BenchmarkState(
     /** How many FLEURS clips a run takes. */
     val clips: Int = Fleurs.CLIP_COUNTS.first(),
     val mlKit: Boolean = true,
+    /** Also run ML Kit Advanced (Gemini Nano), offered for the [advancedLanguages] the device has it for. */
+    val mlKitAdvanced: Boolean = false,
+    val advancedLanguages: Set<String> = emptySet(),
     val status: String? = null,
     val busy: Boolean = false,
     val report: String? = null,
@@ -90,6 +93,16 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Refreshes the model and audio lists, when the dialog opens. */
     fun refresh() {
+        viewModelScope.launch {
+            val advanced = runner.advancedLanguages(listOf(Languages.ENGLISH, Languages.JAPANESE))
+            _state.update {
+                it.copy(
+                    advancedLanguages = advanced,
+                    mlKitAdvanced =
+                        it.mlKitAdvanced && advanced.isNotEmpty(),
+                )
+            }
+        }
         viewModelScope.launch {
             val episodes = container.episodes.listOnDevice()
             val sources = listOfNotNull(
@@ -238,6 +251,8 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setMlKit(on: Boolean) = _state.update { it.copy(mlKit = on) }
 
+    fun setMlKitAdvanced(on: Boolean) = _state.update { it.copy(mlKitAdvanced = on) }
+
     fun download() {
         val model = selectedModel() ?: return
         launchBusy {
@@ -262,7 +277,13 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         val sourceId = s.sourceId ?: return
         launchBusy {
             val audio = audio(sourceId, s)
-            val result = runner.run(audio, model, s.mlKit) { status -> _state.update { it.copy(status = status) } }
+            val result = runner.run(
+                audio,
+                model,
+                s.mlKit,
+                status = { status -> _state.update { it.copy(status = status) } },
+                mlKitAdvanced = s.mlKitAdvanced && audio.language in s.advancedLanguages,
+            )
             val report = result.format()
             DebugLog.i(TAG, report)
             lastRun = (audio to result).takeIf { audio.clips == null && sourceId != BenchmarkSources.TEST_PODCAST_ID }

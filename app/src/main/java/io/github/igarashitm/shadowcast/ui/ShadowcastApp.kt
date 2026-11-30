@@ -186,6 +186,7 @@ fun ShadowcastApp(
                             onSaveDraft = benchmarkVm::saveDraft,
                             onSpeakerReport = benchmarkVm::speakerReport,
                             onMlKit = benchmarkVm::setMlKit,
+                            onMlKitAdvanced = benchmarkVm::setMlKitAdvanced,
                             onDownload = benchmarkVm::download,
                             onDelete = benchmarkVm::deleteModel,
                             onRun = benchmarkVm::run,

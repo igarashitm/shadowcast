@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSources
 import io.github.igarashitm.shadowcast.benchmark.Fleurs
+import io.github.igarashitm.shadowcast.language.Languages
 
 /** What the benchmark dialog can ask of [BenchmarkViewModel]. */
 class BenchmarkActions(
@@ -44,6 +45,7 @@ class BenchmarkActions(
     val onSaveDraft: (Uri, Int) -> Unit,
     val onSpeakerReport: () -> Unit,
     val onMlKit: (Boolean) -> Unit,
+    val onMlKitAdvanced: (Boolean) -> Unit = {},
     val onDownload: () -> Unit,
     val onDelete: () -> Unit,
     val onRun: () -> Unit,
@@ -158,6 +160,18 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                     Checkbox(checked = state.mlKit, onCheckedChange = actions.onMlKit)
                     Text("Also run ML Kit Basic on the same audio")
                 }
+                if (state.advancedLanguages.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = state.mlKitAdvanced, onCheckedChange = actions.onMlKitAdvanced)
+                        Text(
+                            "Also run ML Kit Advanced (Gemini Nano), for " +
+                                state.advancedLanguages.sorted().joinToString {
+                                    Languages.recognizerLocale(it).toLanguageTag()
+                                } +
+                                " audio",
+                        )
+                    }
+                }
                 state.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     when {
@@ -170,7 +184,7 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
 
                         else -> OutlinedButton(
                             onClick = actions.onRun,
-                            enabled = source != null && (selected != null || state.mlKit),
+                            enabled = source != null && (selected != null || state.mlKit || state.mlKitAdvanced),
                         ) { Text("Run") }
                     }
                     if (!state.busy && selected?.downloaded == true) {
