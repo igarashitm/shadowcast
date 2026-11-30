@@ -45,7 +45,6 @@ import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
 import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
-import io.github.igarashitm.shadowcast.feed.Directory
 import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.settings.Settings
@@ -69,7 +68,6 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onDeviceModels: OnDeviceModelsState? = null,
     sync: SyncSettingsState? = null,
-    directories: List<Directory> = emptyList(),
 ) {
     var showCredits by remember { mutableStateOf(false) }
     if (showCredits) {
@@ -364,34 +362,6 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            if (directories.isNotEmpty()) {
-                HorizontalDivider()
-                SectionTitle(stringResource(R.string.settings_section_search))
-                Text(
-                    stringResource(R.string.settings_search_summary),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-                for (directory in directories) {
-                    SwitchRow(
-                        title = directory.displayName,
-                        subtitle = stringResource(directorySummary(directory)),
-                        checked = directory.name !in settings.disabledDirectories,
-                        onChange = { on ->
-                            onChange {
-                                it.copy(
-                                    disabledDirectories = if (on) {
-                                        it.disabledDirectories - directory.name
-                                    } else {
-                                        it.disabledDirectories + directory.name
-                                    },
-                                )
-                            }
-                        },
-                    )
-                }
-            }
             HorizontalDivider()
             SectionTitle(stringResource(R.string.settings_section_subscriptions))
             Column(
@@ -661,12 +631,6 @@ private fun ModelRow(
         val showAction = state !is ModelState.Ready || action.whenReady
         if (showAction) TextButton(onClick = action.run, enabled = !busy) { Text(action.label) }
     }
-}
-
-private fun directorySummary(directory: Directory): Int = when (directory) {
-    Directory.Apple -> R.string.settings_search_apple
-    Directory.Fyyd -> R.string.settings_search_fyyd
-    Directory.PodcastIndex -> R.string.settings_search_podcast_index
 }
 
 @Composable

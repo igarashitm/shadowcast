@@ -128,8 +128,8 @@ object LanguageGuess {
     fun textOf(result: SearchResult): String = listOfNotNull(result.title, result.author).joinToString(". ")
 }
 
-/** What the filters know about a search result: the directory's language, else the one guessed for it. */
-fun SearchResult.facts(guess: String?) = ShowFacts(language ?: guess, genres, releasedAt, explicit)
+/** What the filters know about a search result, with the language guessed for it. */
+fun SearchResult.facts(language: String?) = ShowFacts(language, genres, releasedAt, explicit)
 
 /**
  * A search as the Add podcast dialog shows it: Apple's [results] for [query] (blank before the

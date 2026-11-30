@@ -16,7 +16,6 @@ import io.github.igarashitm.shadowcast.data.retranscribeCandidate
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
 import io.github.igarashitm.shadowcast.dictionary.DictionaryUpdateWorker
-import io.github.igarashitm.shadowcast.feed.Directory
 import io.github.igarashitm.shadowcast.settings.Settings
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import io.github.igarashitm.shadowcast.speaker.ModelState
@@ -38,9 +37,6 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     private val speakerModels = app.container.speakerModels
 
     private val deviceSync = app.container.deviceSync
-
-    /** The podcast directories this build can search (#71), for their toggles. */
-    val directories: List<Directory> = app.container.directories.map { it.directory }
 
     /** Sync between devices (#70): the file and how the last sync went. */
     val syncStatus: StateFlow<SyncStatus> = deviceSync.status

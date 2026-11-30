@@ -26,10 +26,8 @@ import io.github.igarashitm.shadowcast.download.AudioDownloader
 import io.github.igarashitm.shadowcast.download.EpisodeDownloads
 import io.github.igarashitm.shadowcast.feed.Chapters
 import io.github.igarashitm.shadowcast.feed.FeedFetcher
-import io.github.igarashitm.shadowcast.feed.FyydSearch
 import io.github.igarashitm.shadowcast.feed.LanguageIdentifier
 import io.github.igarashitm.shadowcast.feed.MlKitLanguageIdentifier
-import io.github.igarashitm.shadowcast.feed.PodcastDirectory
 import io.github.igarashitm.shadowcast.feed.PodcastSearch
 import io.github.igarashitm.shadowcast.lookup.MlKitTranslator
 import io.github.igarashitm.shadowcast.lookup.Translator
@@ -77,9 +75,7 @@ class AppContainer(app: Application) {
     val retranscribe: RetranscribeStore by lazy { RetranscribeStore(app) }
     val publisherTranscripts: PublisherTranscripts by lazy { PublisherTranscripts(http) }
     val chapters: Chapters by lazy { Chapters(http) }
-
-    /** The directories Add podcast searches (#71), each one the user can turn off in Settings. */
-    val directories: List<PodcastDirectory> by lazy { listOf(PodcastSearch(http), FyydSearch(http)) }
+    val podcastSearch: PodcastSearch by lazy { PodcastSearch(http) }
     val languageIdentifier: LanguageIdentifier by lazy { MlKitLanguageIdentifier() }
     val speakerModels: SpeakerModelStore by lazy {
         SpeakerModelStore(File(app.filesDir, "models/speaker"), downloader, SherpaSpeakerEmbedder::validate)

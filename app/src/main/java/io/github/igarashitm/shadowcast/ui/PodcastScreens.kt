@@ -216,17 +216,6 @@ fun AddPodcastDialog(
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
-                if (state.failedDirectories.isNotEmpty()) {
-                    Text(
-                        stringResource(
-                            R.string.library_search_directory_failed,
-                            state.failedDirectories.joinToString { it.displayName },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
                 ShowFilterChips(
                     page.filters,
                     page.languageChoices,

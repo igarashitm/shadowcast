@@ -264,8 +264,6 @@
     <string name="library_preview_back">‹ Results</string>
     <string name="library_open">Open</string>
     <string name="library_preview_latest">Latest episodes</string>
-    <string name="library_search_directory_failed">Couldn\'t search %1$s just now; these are the other directories\' results.</string>
-    <string name="library_search_no_directories">No podcast directory is turned on. Turn one on in Settings › Podcast search.</string>
     <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
     <string name="category_arts">Arts</string>
     <string name="category_business">Business</string>

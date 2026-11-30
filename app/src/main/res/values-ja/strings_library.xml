@@ -215,8 +215,6 @@
     <string name="library_preview_back">‹ 検索結果</string>
     <string name="library_open">開く</string>
     <string name="library_preview_latest">最新のエピソード</string>
-    <string name="library_search_directory_failed">%1$s を検索できませんでした。他のディレクトリの結果を表示しています。</string>
-    <string name="library_search_no_directories">ポッドキャストのディレクトリがすべてオフです。設定 › ポッドキャスト検索でオンにしてください。</string>
     <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
     <string name="category_arts">アート</string>
     <string name="category_business">ビジネス</string>

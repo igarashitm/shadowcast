@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.feed
 
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -9,10 +11,7 @@ import org.json.JSONObject
 /**
  * A podcast found by name: enough to show it, filter it ([ShowFilters]) and subscribe to its
  * feed. [title] is null when the directory gives none, so the UI can name it in the device's
- * language. [genres] are the directory's categories by Apple's English names, the primary one
- * first; [releasedAt] is its latest episode. [language] is the base language the directory gives,
- * if any; the on-device guess fills in for the others. [foundBy] lists the directories that found
- * it, best first, once results are merged ([SearchMerge]).
+ * language. [genres] are Apple's, the primary one first; [releasedAt] is its latest episode.
  */
 data class SearchResult(
     val title: String?,
@@ -23,8 +22,6 @@ data class SearchResult(
     val genres: List<String> = emptyList(),
     val releasedAt: Long? = null,
     val explicit: Boolean = false,
-    val language: String? = null,
-    val foundBy: List<Directory> = emptyList(),
 )
 
 /** Why a podcast search failed (#64); the UI says it in the device's language. */
@@ -44,18 +41,29 @@ class SearchException(val reason: SearchError, cause: Throwable? = null) : IOExc
  * the search text is sent (see the README's network section); results without a public feed are
  * left out, since Shadowcast subscribes to feeds directly.
  */
-class PodcastSearch(private val client: OkHttpClient, private val endpoint: String = ENDPOINT) : PodcastDirectory {
-    override val directory = Directory.Apple
-
-    override suspend fun search(query: String): List<SearchResult> {
+class PodcastSearch(private val client: OkHttpClient, private val endpoint: String = ENDPOINT) {
+    suspend fun search(query: String): List<SearchResult> = withContext(Dispatchers.IO) {
         val url = endpoint.toHttpUrl().newBuilder()
             .addQueryParameter("term", query.trim())
             .addQueryParameter("media", "podcast")
             .addQueryParameter("entity", "podcast")
             .addQueryParameter("limit", LIMIT.toString())
             .build()
-        val text = client.directoryGet(Request.Builder().url(url).build())
-        return parseAnswer { parse(text) }
+        val text = try {
+            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (!response.isSuccessful) throw SearchException(SearchError.DirectoryStatus(response.code))
+                response.body.string()
+            }
+        } catch (e: SearchException) {
+            throw e
+        } catch (e: IOException) {
+            throw SearchException(SearchError.Unreachable, e)
+        }
+        try {
+            parse(text)
+        } catch (e: Exception) {
+            throw SearchException(SearchError.UnexpectedAnswer, e)
+        }
     }
 
     companion object {
