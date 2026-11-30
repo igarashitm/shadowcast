@@ -114,7 +114,7 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * The notification's, Android Auto's and Wear OS's buttons (#48): phrase back and forward, repeat
-     * the phrase, hands-free shadowing (#66) on or off, and 3 s back; custom ones are session
+     * the phrase, Pause to repeat (#66) on or off, and 3 s back; custom ones are session
      * commands, so they work without the app.
      */
     private fun buttons(shadowingOn: Boolean): List<CommandButton> = listOf(
@@ -139,7 +139,7 @@ class PlaybackService : MediaLibraryService() {
             if (shadowingOn) CommandButton.ICON_CHECK_CIRCLE_FILLED else CommandButton.ICON_CHECK_CIRCLE_UNFILLED,
         )
             .setDisplayName(
-                getString(if (shadowingOn) R.string.player_hands_free_on else R.string.player_hands_free_off),
+                getString(if (shadowingOn) R.string.player_pause_to_repeat_on else R.string.player_pause_to_repeat_off),
             )
             .setSessionCommand(TOGGLE_SHADOWING)
             .setSlots(CommandButton.SLOT_OVERFLOW)
@@ -242,7 +242,7 @@ class PlaybackService : MediaLibraryService() {
         /** A pause is synced after this long (#70), so a few pauses in a row make one write. */
         const val SYNC_AFTER_PAUSE_MS = 5_000L
 
-        /** Toggles hands-free shadowing (#66); controllers send it, the service flips the setting. */
+        /** Toggles Pause to repeat (#66); controllers send it, the service flips the setting. */
         val TOGGLE_SHADOWING = SessionCommand("io.github.igarashitm.shadowcast.TOGGLE_SHADOWING", Bundle.EMPTY)
 
         /** Plays the current phrase again from its start (#48), for car and watch screens. */

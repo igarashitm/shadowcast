@@ -220,7 +220,7 @@ internal fun PlayerScreen(
                     TextButton(onClick = { menuOpen = true }) { Text("⋮") }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.player_hands_free)) },
+                            text = { Text(stringResource(R.string.player_pause_to_repeat)) },
                             trailingIcon = { Checkbox(checked = shadowing, onCheckedChange = null) },
                             onClick = {
                                 menuOpen = false

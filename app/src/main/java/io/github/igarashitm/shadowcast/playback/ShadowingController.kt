@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Hands-free shadowing in the playback service (#66), so it goes on with the screen off: while the
+ * Pause to repeat in the playback service (#66), so it goes on with the screen off: while the
  * setting is on and playing, ticks [Shadowing.Tracker] with the position and pauses, replays or
  * resumes as it says. The gap's timer lives in the service's [scope].
  *

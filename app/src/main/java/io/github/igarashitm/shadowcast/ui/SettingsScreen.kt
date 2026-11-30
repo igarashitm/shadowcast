@@ -515,39 +515,39 @@ class DictionariesState(
     val onLoad: (Uri) -> Unit,
 )
 
-/** Hands-free shadowing (#66): on or off, the gap after each phrase, replaying it twice, the tone. */
+/** Pause to repeat (#66): on or off, the gap after each phrase, replaying it twice, the tone. */
 @Composable
 private fun HandsFree(settings: Settings, onChange: ((Settings) -> Settings) -> Unit) {
     SwitchRow(
-        title = stringResource(R.string.player_hands_free),
-        subtitle = stringResource(R.string.settings_hands_free_summary),
+        title = stringResource(R.string.player_pause_to_repeat),
+        subtitle = stringResource(R.string.settings_pause_to_repeat_summary),
         checked = settings.shadowing,
         onChange = { on -> onChange { it.copy(shadowing = on) } },
     )
     ChoiceRow(
-        title = stringResource(R.string.settings_hands_free_gap),
+        title = stringResource(R.string.settings_pause_to_repeat_gap),
         value = settings.shadowingGap,
         options = Shadowing.Gap.entries,
         label = { gap ->
             when (gap) {
-                Shadowing.Gap.SHORTER -> stringResource(R.string.settings_hands_free_gap_factor, "0.75")
-                Shadowing.Gap.SAME -> stringResource(R.string.settings_hands_free_gap_factor, "1")
-                Shadowing.Gap.LONGER -> stringResource(R.string.settings_hands_free_gap_factor, "1.5")
-                Shadowing.Gap.FIXED_3S -> pluralStringResource(R.plurals.settings_hands_free_gap_fixed, 3, 3)
-                Shadowing.Gap.FIXED_5S -> pluralStringResource(R.plurals.settings_hands_free_gap_fixed, 5, 5)
+                Shadowing.Gap.SHORTER -> stringResource(R.string.settings_pause_to_repeat_gap_factor, "0.75")
+                Shadowing.Gap.SAME -> stringResource(R.string.settings_pause_to_repeat_gap_factor, "1")
+                Shadowing.Gap.LONGER -> stringResource(R.string.settings_pause_to_repeat_gap_factor, "1.5")
+                Shadowing.Gap.FIXED_3S -> pluralStringResource(R.plurals.settings_pause_to_repeat_gap_fixed, 3, 3)
+                Shadowing.Gap.FIXED_5S -> pluralStringResource(R.plurals.settings_pause_to_repeat_gap_fixed, 5, 5)
             }
         },
         onSelect = { gap -> onChange { it.copy(shadowingGap = gap) } },
     )
     SwitchRow(
-        title = stringResource(R.string.settings_hands_free_twice),
-        subtitle = stringResource(R.string.settings_hands_free_twice_summary),
+        title = stringResource(R.string.settings_pause_to_repeat_twice),
+        subtitle = stringResource(R.string.settings_pause_to_repeat_twice_summary),
         checked = settings.shadowingTwice,
         onChange = { on -> onChange { it.copy(shadowingTwice = on) } },
     )
     SwitchRow(
-        title = stringResource(R.string.settings_hands_free_tone),
-        subtitle = stringResource(R.string.settings_hands_free_tone_summary),
+        title = stringResource(R.string.settings_pause_to_repeat_tone),
+        subtitle = stringResource(R.string.settings_pause_to_repeat_tone_summary),
         checked = settings.shadowingTone,
         onChange = { on -> onChange { it.copy(shadowingTone = on) } },
     )

@@ -27,7 +27,10 @@ data class Settings(
     val queueNewDownloads: Boolean = true,
     /** When an episode ends, play the next one in Up Next (a phrase loop never reaches the end). */
     val continueWithQueue: Boolean = true,
-    /** Hands-free shadowing (#66): pause after each phrase to repeat it out loud, then go on. */
+    /**
+     * Pause to repeat (#66): pause after each phrase to repeat it out loud, then go on.
+     * "Shadowing" here is the user-facing "Pause to repeat".
+     */
     val shadowing: Boolean = false,
     val shadowingGap: Shadowing.Gap = Shadowing.Gap.SAME,
     /** Play each phrase twice before its gap. */

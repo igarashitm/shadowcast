@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
  * The playback service's own view of the playing episode's phrases (#66, #48): when the item
  * changes, it follows that episode in the store and reads its transcript the way the player
  * would ([PhraseSourcing.fromStore]), again whenever transcription saves more or a sync is stored,
- * into [NowPlaying.stored]. So hands-free shadowing and the phrase buttons work without the player
+ * into [NowPlaying.stored]. So Pause to repeat and the phrase buttons work without the player
  * screen, through Up Next or from Android Auto.
  */
 class StoredPhrases(

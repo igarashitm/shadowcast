@@ -5,7 +5,7 @@ package io.github.igarashitm.shadowcast.playback
  * and Wear OS.
  *
  * Security review. A connected controller can do what a media controller does: play, pause,
- * seek, skip and repeat phrases, toggle hands-free shadowing, browse the library tree (Up Next,
+ * seek, skip and repeat phrases, toggle Pause to repeat, browse the library tree (Up Next,
  * downloads, podcasts, recent), search it by voice and play an episode from it. It sees what a car
  * screen shows: episode and podcast titles, durations, played marks and artwork; never transcripts,
  * files or their paths (browse items carry no file URI, and a played episode is resolved inside the

@@ -132,17 +132,17 @@
     <string name="settings_llm_advice_low_memory">Recommended for this device\'s memory: the larger model needs more than it has.</string>
     <string name="settings_llm_advice_slow">Recommended because the larger model was too slow on this device.</string>
     <string name="settings_credits_use_llm">Explanations in lookups (on-device model, beta)</string>
-    <string name="settings_hands_free_summary">After each phrase, playback pauses so you can say it out loud, then goes on, also with the screen off. The phrase loop takes precedence; ads play through without pauses.</string>
-    <string name="settings_hands_free_gap">Pause after each phrase</string>
-    <string name="settings_hands_free_gap_factor">%1$s× the phrase\'s length</string>
-    <plurals name="settings_hands_free_gap_fixed">
+    <string name="settings_pause_to_repeat_summary">After each phrase, playback pauses so you can say it back, then goes on. Works with the screen off. The phrase loop takes precedence; ads play through.</string>
+    <string name="settings_pause_to_repeat_gap">Pause after each phrase</string>
+    <string name="settings_pause_to_repeat_gap_factor">%1$s× the phrase\'s length</string>
+    <plurals name="settings_pause_to_repeat_gap_fixed">
         <item quantity="one">%1$d second</item>
         <item quantity="other">%1$d seconds</item>
     </plurals>
-    <string name="settings_hands_free_twice">Play each phrase twice</string>
-    <string name="settings_hands_free_twice_summary">Hear the phrase again before the pause.</string>
-    <string name="settings_hands_free_tone">Tone at each pause</string>
-    <string name="settings_hands_free_tone_summary">A short, quiet beep, so the pause is clearly on purpose.</string>
+    <string name="settings_pause_to_repeat_twice">Play each phrase twice</string>
+    <string name="settings_pause_to_repeat_twice_summary">Hear the phrase again before the pause.</string>
+    <string name="settings_pause_to_repeat_tone">Tone at each pause</string>
+    <string name="settings_pause_to_repeat_tone_summary">A short, quiet beep, so the pause is clearly on purpose.</string>
     <string name="settings_section_sync">Sync (experimental)</string>
     <string name="settings_sync_summary">Keeps subscriptions, played episodes, positions and Up Next in step between your devices through one file you keep in Google Drive (or another storage app). Create it on one device and choose the same file on the others. The app reads and writes only that file and makes no network request for it; the storage app moves it, and the file is visible there. Downloads, transcripts and settings aren\'t synced.</string>
     <string name="settings_sync_file">Sync file: %1$s</string>

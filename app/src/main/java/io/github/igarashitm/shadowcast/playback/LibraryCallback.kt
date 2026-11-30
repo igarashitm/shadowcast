@@ -33,7 +33,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The playback service's library session callbacks (#48): who may connect ([ControllerPolicy]),
- * the custom commands (hands-free shadowing, #66, and repeat phrase), the browse tree for Android
+ * the custom commands (Pause to repeat, #66, and repeat phrase), the browse tree for Android
  * Auto and other browsers ([LibraryTree]), and playing a browsed episode, resolved here from its
  * id so browse items never carry the file's URI.
  */

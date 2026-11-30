@@ -1,8 +1,10 @@
 package io.github.igarashitm.shadowcast.transcript
 
 /**
- * Hands-free shadowing (#66): after each phrase, playback pauses long enough to say it out loud,
- * then goes on. This is the plain part, ticked by the playback service with the position, so it
+ * Pause to repeat (#66): after each phrase, playback pauses long enough to say it out loud,
+ * then goes on. "Shadowing" in the code (this object, ShadowingController, the setting keys) is
+ * this user-facing "Pause to repeat"; the names stayed to keep saved settings and controllers
+ * working. This is the plain part, ticked by the playback service with the position, so it
  * works with the screen off; the service pauses, seeks and resumes as it says.
  */
 object Shadowing {

@@ -18,7 +18,7 @@ class NowPlaying {
     val loadedId = MutableStateFlow<String?>(null)
     val stored = MutableStateFlow<PlayingPhrases?>(null)
 
-    /** The phrase loop is on in the player (#66: it takes precedence over hands-free shadowing). */
+    /** The phrase loop is on in the player (#66: it takes precedence over Pause to repeat). */
     val looping = MutableStateFlow(false)
 
     fun phrases(playingId: String?): PlayingPhrases? = PhraseSourcing.merge(playingId, view.value, stored.value)

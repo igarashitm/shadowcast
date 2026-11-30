@@ -1539,7 +1539,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(dictionaryOffer = null) }
     }
 
-    /** Whether hands-free shadowing is on (#66); the playback service does the pausing. */
+    /** Whether Pause to repeat is on (#66); the playback service does the pausing. */
     val shadowing: StateFlow<Boolean> = settings.settings
         .map { it.shadowing }
         .stateIn(viewModelScope, SharingStarted.Eagerly, settings.current.shadowing)
