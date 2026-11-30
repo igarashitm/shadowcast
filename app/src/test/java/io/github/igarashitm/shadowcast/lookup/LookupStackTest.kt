@@ -31,8 +31,10 @@ class LookupStackTest {
     private fun request(expression: String, source: LookupLanguage = english, answer: LookupLanguage = japanese) =
         LookupRequest(expression, "The cascade fed a tributary.", "About rivers", source, answer)
 
-    private fun answered(request: LookupRequest, vararg lines: AnswerLine) =
-        LookupCard(request, LookupStatus.Answer(lines.toList().withWords(breaker), done = true))
+    private fun answered(request: LookupRequest, vararg lines: AnswerLine) = LookupCard(
+        request,
+        LookupStatus.Answer(listOf(AnswerSection.Translation(lines.toList().withWords(breaker))), done = true),
+    )
 
     private val root = answered(
         request("cascade"),
@@ -79,7 +81,13 @@ class LookupStackTest {
     fun notesAndUnfinishedAnswersCannotBeSelected() {
         assertNull(LookupStack.of(root).select(2, 0).selection)
         val loading =
-            LookupCard(request("x"), LookupStatus.Answer(listOf(AnswerLine(null, "partial", english)), done = false))
+            LookupCard(
+                request("x"),
+                LookupStatus.Answer(
+                    listOf(AnswerSection.Translation(listOf(AnswerLine(null, "partial", english)))),
+                    done = false,
+                ),
+            )
         assertNull(LookupStack.of(loading).select(0, 0).selection)
         assertNull(LookupStack.of(root).nestedRequest())
     }
@@ -93,8 +101,8 @@ class LookupStackTest {
 
     @Test
     fun cardsStackAndTheTrailJumpsBack() {
-        val second = LookupCard(request("tributary", english, english), LookupStatus.Loading())
-        val third = LookupCard(request("本流", japanese, japanese), LookupStatus.Loading())
+        val second = LookupCard(request("tributary", english, english), LookupStatus.Loading)
+        val third = LookupCard(request("本流", japanese, japanese), LookupStatus.Loading)
         val stack = LookupStack.of(root).select(0, 0).push(second).push(third)
 
         assertEquals(listOf("cascade", "tributary", "本流"), stack.trail)
@@ -109,7 +117,7 @@ class LookupStackTest {
 
     @Test
     fun lateUpdatesForACardLeftBehindAreDropped() {
-        val second = LookupCard(request("tributary", english, english), LookupStatus.Loading())
+        val second = LookupCard(request("tributary", english, english), LookupStatus.Loading)
         val stack = LookupStack.of(root).push(second)
         val done = LookupStatus.Answer(emptyList(), done = true)
 
@@ -121,7 +129,7 @@ class LookupStackTest {
     @Test
     fun depthIsBoundedByDroppingTheOldest() {
         var stack = LookupStack.of(root)
-        repeat(LookupStack.MAX_DEPTH + 5) { stack = stack.push(LookupCard(request("w$it"), LookupStatus.Loading())) }
+        repeat(LookupStack.MAX_DEPTH + 5) { stack = stack.push(LookupCard(request("w$it"), LookupStatus.Loading)) }
 
         assertEquals(LookupStack.MAX_DEPTH, stack.cards.size)
         assertEquals("w${LookupStack.MAX_DEPTH + 4}", stack.top.request.expression)
@@ -142,12 +150,48 @@ class LookupStackTest {
     fun theLimitedMarkGoesOnTheCardItAnswers() {
         val request = LookupRequest("hang", "get the hang", null, LookupLanguage.ENGLISH, LookupLanguage.ENGLISH)
         val other = request.copy(expression = "other")
-        val stack = LookupStack.of(LookupCard(request, LookupStatus.Loading()))
+        val stack = LookupStack.of(LookupCard(request, LookupStatus.Loading))
         assertEquals(LookupMessage.GeminiOff, stack.withLimited(request, LookupMessage.GeminiOff).top.limited)
         assertEquals(
             "a late update for another card is dropped",
             null,
             stack.withLimited(other, LookupMessage.GeminiOff).top.limited,
         )
+    }
+
+    @Test
+    fun askingShowsAnEmptyExplanationUnderTheEntry() {
+        val request = request("run")
+        val entry = AnswerSection.Dictionary("English (Wiktionary)", listOf(AnswerLine(null, "run", english)), "CC")
+        val loading = LookupStack.of(LookupCard(request, LookupStatus.Loading))
+        assertEquals(
+            LookupStatus.Answer(listOf(AnswerSection.Explanation(LookupSource.GeminiNano, emptyList())), done = false),
+            loading.asking(request, LookupSource.GeminiNano).top.status,
+        )
+        val withEntry = loading.withStatus(request, LookupStatus.Answer(listOf(entry), done = false))
+        val asked = withEntry.asking(request, LookupSource.OnDevice("Qwen"))
+        assertEquals(
+            listOf(entry, AnswerSection.Explanation(LookupSource.OnDevice("Qwen"), emptyList())),
+            (asked.top.status as LookupStatus.Answer).sections,
+        )
+        assertEquals("asked once", asked, asked.asking(request, LookupSource.GeminiNano))
+        val done = withEntry.withStatus(request, LookupStatus.Answer(listOf(entry), done = true))
+        assertEquals(done, done.asking(request, LookupSource.GeminiNano))
+        assertEquals("another card's update", loading, loading.asking(request("walk"), LookupSource.GeminiNano))
+    }
+
+    @Test
+    fun linesAreNumberedAcrossSections() {
+        val request = request("run")
+        val entry = AnswerSection.Dictionary("pack", listOf(AnswerLine(null, "run fast", english)), "CC")
+        val explanation = AnswerSection.Explanation(
+            LookupSource.GeminiNano,
+            listOf(AnswerLine("Meaning", "to move quickly", english)),
+        )
+        val sections = listOf(entry, explanation).sectionsWithWords(breaker)
+        val stack = LookupStack.of(LookupCard(request, LookupStatus.Answer(sections, done = true)))
+            .select(line = 1, word = 2)
+        assertEquals("quickly", stack.selectedText)
+        assertEquals("to move quickly", stack.nestedRequest()?.context)
     }
 }

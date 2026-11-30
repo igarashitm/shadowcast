@@ -63,6 +63,7 @@ class DictionaryStore(
             hit,
             LookupLanguage.of(info?.targetLanguage ?: request.answer.code),
             info?.attribution.orEmpty(),
+            info?.name.orEmpty(),
         )
     }
 

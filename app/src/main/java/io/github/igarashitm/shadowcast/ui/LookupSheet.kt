@@ -23,6 +23,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -53,6 +56,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -62,7 +66,9 @@ import io.github.igarashitm.shadowcast.ai.LlmChoice
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
+import io.github.igarashitm.shadowcast.lookup.AnswerSection
 import io.github.igarashitm.shadowcast.lookup.LookupAudio
+import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupMessage
 import io.github.igarashitm.shadowcast.lookup.LookupRequest
@@ -150,7 +156,7 @@ fun LookupSheet(
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.weight(1f),
                 )
-                if (limited != null) {
+                if (limited != null && !card.hasSections) {
                     AssistChip(
                         onClick = { explainingLimited = true },
                         label = { Text("ⓘ " + stringResource(R.string.player_lookup_limited)) },
@@ -202,13 +208,7 @@ fun LookupSheet(
             llmOffer?.let { LlmOfferRow(it, llmState, actions) }
             Spacer(Modifier.height(12.dp))
             when (val status = card.status) {
-                is LookupStatus.Loading -> Progress(
-                    when (val source = status.source) {
-                        LookupSource.GeminiNano -> stringResource(R.string.player_asking_gemini)
-                        is LookupSource.OnDevice -> stringResource(R.string.player_asking_model, source.name)
-                        LookupSource.Other -> stringResource(R.string.player_looking_up)
-                    },
-                )
+                LookupStatus.Loading -> Progress(stringResource(R.string.player_looking_up))
 
                 LookupStatus.DownloadingModel -> Progress(stringResource(R.string.player_downloading_gemini))
 
@@ -220,30 +220,51 @@ fun LookupSheet(
                 )
 
                 is LookupStatus.Answer -> {
-                    status.lines.forEachIndexed { i, line ->
-                        val selected = stack.selection?.takeIf { it.line == i }?.words
-                        AnswerText(line, selected, enabled = status.done, index = i, actions = actions)
+                    val chipOn = limitedSection(status.sections).takeIf { limited != null }
+                    var first = 0
+                    status.sections.forEachIndexed { i, section ->
+                        SectionCard(
+                            section,
+                            first,
+                            stack,
+                            enabled = status.done,
+                            onLimited = { explainingLimited = true }.takeIf { i == chipOn },
+                            actions = actions,
+                        )
+                        first += section.lines.size
                     }
-                    if (!status.done) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                    val asking = status.sections.lastOrNull()?.let(::isAsking) == true
+                    if (!status.done && !asking) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
 
                 is LookupStatus.NoEntry -> {
+                    val onLimited = { explainingLimited = true }.takeIf { limited != null }
                     if (missingPack == null) {
-                        Text(
-                            stringResource(R.string.player_no_entry, status.expression) +
-                                if (status.multiWord) {
-                                    " " + stringResource(
-                                        R.string.player_no_entry_fewer_words,
-                                    )
-                                } else {
-                                    ""
-                                },
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+                        SheetCard(
+                            MaterialTheme.colorScheme.surfaceContainerLow,
+                            onLimited.takeIf { status.translation.isEmpty() },
+                            header = { SectionHeader("📖", stringResource(R.string.player_section_dictionary_plain)) },
+                        ) {
+                            Text(
+                                stringResource(R.string.player_no_entry, status.expression) +
+                                    if (status.multiWord) {
+                                        " " + stringResource(R.string.player_no_entry_fewer_words)
+                                    } else {
+                                        ""
+                                    },
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                     }
-                    status.translation.forEachIndexed { i, line ->
-                        val selected = stack.selection?.takeIf { it.line == i }?.words
-                        AnswerText(line, selected, enabled = true, index = i, actions = actions)
+                    if (status.translation.isNotEmpty()) {
+                        SectionCard(
+                            AnswerSection.Translation(status.translation),
+                            0,
+                            stack,
+                            enabled = true,
+                            onLimited = onLimited,
+                            actions = actions,
+                        )
                     }
                 }
 
@@ -257,6 +278,148 @@ fun LookupSheet(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Whether the card shows sections, whose headers carry the Limited indicator instead of the title row. */
+private val LookupCard.hasSections: Boolean
+    get() = when (val status = status) {
+        is LookupStatus.Answer -> status.sections.isNotEmpty()
+        is LookupStatus.NoEntry -> true
+        else -> false
+    }
+
+/**
+ * The section whose header shows the Limited indicator: the one answering in Gemini Nano's place
+ * (an on-device model's explanation or a translation), else the last one.
+ */
+private fun limitedSection(sections: List<AnswerSection>): Int =
+    sections.indexOfLast { it !is AnswerSection.Dictionary }.takeIf { it >= 0 } ?: sections.lastIndex
+
+/** An explanation still being asked for: nothing but notes in it yet. */
+private fun isAsking(section: AnswerSection): Boolean =
+    section is AnswerSection.Explanation && section.lines.all { it.note != null }
+
+/**
+ * One section of the answer as its own card, under a header naming its source: the dictionary
+ * (with its attribution as the footer), the explanation in context from a model (tinted, as it
+ * reads the sentence rather than the word alone), or a translation. [first] is the number of its
+ * first line among all the card's lines, as selections count them.
+ */
+@Composable
+private fun SectionCard(
+    section: AnswerSection,
+    first: Int,
+    stack: LookupStack,
+    enabled: Boolean,
+    onLimited: (() -> Unit)?,
+    actions: LookupSheetActions,
+) {
+    val colors = MaterialTheme.colorScheme
+    val container = when (section) {
+        is AnswerSection.Explanation -> colors.secondaryContainer.copy(alpha = 0.45f)
+        else -> colors.surfaceContainerLow
+    }
+    val asking = isAsking(section)
+    SheetCard(
+        container,
+        onLimited,
+        header = {
+            when (section) {
+                is AnswerSection.Dictionary -> SectionHeader(
+                    "📖",
+                    if (section.pack.isEmpty()) {
+                        stringResource(R.string.player_section_dictionary_plain)
+                    } else {
+                        stringResource(R.string.player_section_dictionary, section.pack)
+                    },
+                )
+
+                is AnswerSection.Explanation -> SectionHeader(
+                    "✦",
+                    if (asking) askingText(section.source) else explanationTitle(section.source),
+                    progress = asking,
+                )
+
+                is AnswerSection.Translation -> SectionHeader("⇄", stringResource(R.string.player_section_translation))
+            }
+        },
+    ) {
+        section.lines.forEachIndexed { i, line ->
+            val index = first + i
+            val selected = stack.selection?.takeIf { it.line == index }?.words
+            AnswerText(line, selected, enabled = enabled, index = index, actions = actions)
+        }
+        if (section is AnswerSection.Dictionary && section.attribution.isNotEmpty()) {
+            Text(
+                section.attribution,
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun askingText(source: LookupSource): String = when (source) {
+    LookupSource.GeminiNano -> stringResource(R.string.player_asking_gemini)
+    is LookupSource.OnDevice -> stringResource(R.string.player_asking_model, source.name)
+    LookupSource.Other -> stringResource(R.string.player_looking_up)
+}
+
+@Composable
+private fun explanationTitle(source: LookupSource): String = when (source) {
+    LookupSource.GeminiNano -> stringResource(R.string.player_section_explanation, GEMINI_NANO)
+    is LookupSource.OnDevice -> stringResource(R.string.player_section_explanation, source.name)
+    LookupSource.Other -> stringResource(R.string.player_section_explanation_plain)
+}
+
+private const val GEMINI_NANO = "Gemini Nano"
+
+/** A card of the sheet with a small [header] row, the Limited indicator at its end when [onLimited] is given. */
+@Composable
+private fun SheetCard(
+    container: Color,
+    onLimited: (() -> Unit)?,
+    header: @Composable () -> Unit,
+    body: @Composable () -> Unit,
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = container),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { header() }
+                if (onLimited != null) {
+                    TextButton(onClick = onLimited) {
+                        Text("ⓘ " + stringResource(R.string.player_lookup_limited))
+                    }
+                }
+            }
+            body()
+        }
+    }
+}
+
+/** A section's small, muted title: an [icon] character and its [title], with a spinner while [progress]. */
+@Composable
+private fun SectionHeader(icon: String, title: String, progress: Boolean = false) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+        Text(icon, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(end = 6.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (progress) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.padding(start = 8.dp).size(14.dp))
         }
     }
 }

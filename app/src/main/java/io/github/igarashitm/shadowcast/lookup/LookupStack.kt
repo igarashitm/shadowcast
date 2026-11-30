@@ -4,11 +4,15 @@ import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.transcript.WordSelection
 
 sealed interface LookupStatus {
-    /** Waiting for an answer from [source]: a model by name, or the dictionary and translation. */
-    data class Loading(val source: LookupSource = LookupSource.Other) : LookupStatus
+    /** Waiting for the dictionary, a translation or a model to start answering. */
+    data object Loading : LookupStatus
     data object DownloadingModel : LookupStatus
     data class DownloadingTranslation(val language: LookupLanguage) : LookupStatus
-    data class Answer(val lines: List<AnswerLine>, val done: Boolean) : LookupStatus
+
+    /** The answer so far, as cards ([AnswerSection]); [lines] numbers their lines across them. */
+    data class Answer(val sections: List<AnswerSection>, val done: Boolean) : LookupStatus {
+        val lines: List<AnswerLine> get() = sections.lines
+    }
     data class Unavailable(val message: LookupMessage) : LookupStatus
 
     /** No dictionary entry and no model for [expression] ([LookupUpdate.NoEntry]); [translation] may follow. */
@@ -67,13 +71,24 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
     fun withStatus(request: LookupRequest, status: LookupStatus): LookupStack =
         if (top.request == request) copy(cards = cards.dropLast(1) + top.copy(status = status)) else this
 
-    /** While the top card for [request] is still loading, says it now waits for [source]. */
-    fun asking(request: LookupRequest, source: LookupSource): LookupStack =
-        if (top.request == request && top.status is LookupStatus.Loading) {
-            copy(cards = cards.dropLast(1) + top.copy(status = LookupStatus.Loading(source)))
-        } else {
-            this
+    /**
+     * The top card for [request] now waits for [source]'s explanation: an empty
+     * [AnswerSection.Explanation] goes under what it shows so far, whose header says who is asked.
+     */
+    fun asking(request: LookupRequest, source: LookupSource): LookupStack {
+        if (top.request != request) return this
+        val sections = when (val status = top.status) {
+            LookupStatus.Loading -> emptyList()
+
+            is LookupStatus.Answer -> status.sections.takeIf {
+                !status.done && it.none { s -> s is AnswerSection.Explanation }
+            } ?: return this
+
+            else -> return this
         }
+        val status = LookupStatus.Answer(sections + AnswerSection.Explanation(source, emptyList()), done = false)
+        return copy(cards = cards.dropLast(1) + top.copy(status = status))
+    }
 
     /** Marks the top card as answered without Gemini Nano, for [reason], when it still answers [request]. */
     fun withLimited(request: LookupRequest, reason: LookupMessage): LookupStack =
@@ -127,6 +142,15 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
         )
 
         fun of(card: LookupCard): LookupStack = LookupStack(listOf(card))
+    }
+}
+
+/** Fills in [AnswerLine.words] for every line of every section. */
+fun List<AnswerSection>.sectionsWithWords(breaker: WordBreaker): List<AnswerSection> = map { section ->
+    when (section) {
+        is AnswerSection.Dictionary -> section.copy(lines = section.lines.withWords(breaker))
+        is AnswerSection.Explanation -> section.copy(lines = section.lines.withWords(breaker))
+        is AnswerSection.Translation -> section.copy(lines = section.lines.withWords(breaker))
     }
 }
 

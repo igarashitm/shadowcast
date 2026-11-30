@@ -67,6 +67,8 @@ class LookupEngineTest {
     private suspend fun lookUp(engine: LookupEngine, language: LookupLanguage, direct: Boolean = false) =
         engine.lookUp(request(language), direct).toList().filterNot { it is LookupUpdate.Asking }
 
+    private val LookupUpdate.Answer.lines: List<AnswerLine> get() = sections.lines
+
     private fun LookupUpdate.shown(): List<String> = (this as LookupUpdate.Answer).lines.map { line ->
         val text = line.text + line.support?.let { " ($it)" }.orEmpty()
         line.note?.toString() ?: line.label?.let { "$it: $text" } ?: text
@@ -136,6 +138,10 @@ class LookupEngineTest {
             answers.dropLast(1).map { it.shown() },
         )
         assertFalse(answers.dropLast(1).any { it.done })
+        for (answer in answers) {
+            val section = answer.sections.single() as AnswerSection.Explanation
+            assertEquals(LookupSource.GeminiNano, section.source)
+        }
         val expected = lookUp(engine(), LookupLanguage.JAPANESE).last()
         assertEquals(expected, answers.last())
         val example = answers.last().lines.last()
@@ -289,6 +295,7 @@ class LookupEngineTest {
         ),
         glosses,
         "From Wiktionary, by its contributors, CC BY-SA 4.0 and GFDL.",
+        "English (Wiktionary)",
     )
 
     private fun dictionaryEngine(
@@ -310,11 +317,16 @@ class LookupEngineTest {
                 "get the hang of · verb",
                 "1: (idiomatic) To begin to understand.",
                 "“You'll get the hang of it.”",
-                "From Wiktionary, by its contributors, CC BY-SA 4.0 and GFDL.",
             ),
             last.shown(),
         )
-        assertNull(last.lines.last().language)
+        val dictionary = last.sections.single() as AnswerSection.Dictionary
+        assertEquals("English (Wiktionary)", dictionary.pack)
+        assertEquals(
+            "the attribution is the card's footer",
+            entry(LookupLanguage.ENGLISH).attribution,
+            dictionary.attribution,
+        )
     }
 
     @Test
@@ -326,6 +338,21 @@ class LookupEngineTest {
         assertEquals("get the hang of · verb", (updates.first() as LookupUpdate.Answer).shown().first())
         val last = updates.last() as LookupUpdate.Answer
         assertEquals("get the hang of · verb", last.shown().first())
+        for (update in updates.filterIsInstance<LookupUpdate.Answer>()) {
+            assertTrue(update.sections.first() is AnswerSection.Dictionary)
+        }
+        val (dictionary, explanation) = last.sections
+        assertEquals(entry(LookupLanguage.ENGLISH).attribution, (dictionary as AnswerSection.Dictionary).attribution)
+        assertEquals(LookupSource.GeminiNano, (explanation as AnswerSection.Explanation).source)
+        assertEquals(
+            listOf(
+                "Meaning: to learn how to do something.",
+                "Nuance: casual idiom.",
+                "Example: You'll get the hang of it soon.",
+            ),
+            explanation.lines.map { "${it.label}: ${it.text}" },
+        )
+        assertTrue(dictionary.lines.none { it.label == "Meaning" })
         val shown = last.shown()
         assertTrue(
             shown.toString(),
@@ -349,6 +376,13 @@ class LookupEngineTest {
         assertEquals("(idiomatic) [en] あることを行うこと。", sense.text)
         assertEquals(LookupLanguage.ENGLISH, sense.language)
         assertTrue(last.shown().any { it.startsWith("「[en] 行動」") })
+        val (dictionary, translation) = last.sections
+        assertTrue(dictionary is AnswerSection.Dictionary)
+        assertEquals(
+            "without a model the translation is its own section under the entry",
+            listOf("「[en] 行動」", "[en] 行動を起こす。"),
+            (translation as AnswerSection.Translation).lines.map { it.text },
+        )
     }
 
     @Test

@@ -10,8 +10,16 @@ fun interface DictionarySource {
     suspend fun find(request: LookupRequest): DictionaryResult?
 }
 
-/** A dictionary entry found for a lookup: its definitions are in [glosses]; [attribution] names the source. */
-data class DictionaryResult(val hit: DictionaryHit, val glosses: LookupLanguage, val attribution: String)
+/**
+ * A dictionary entry found for a lookup: its definitions are in [glosses]; [attribution] names the
+ * source, and [pack] is the pack's name for the card's header.
+ */
+data class DictionaryResult(
+    val hit: DictionaryHit,
+    val glosses: LookupLanguage,
+    val attribution: String,
+    val pack: String = "",
+)
 
 /** A dictionary entry as lines of a lookup card. */
 object DictionaryAnswer {
@@ -51,7 +59,8 @@ object DictionaryAnswer {
     /**
      * The headword (with reading and part of speech), numbered definitions passed through
      * [gloss] (a translation, when the pack's language isn't the lookup language), examples in
-     * the expression's language [source], and the pack's attribution, as its licence asks.
+     * the expression's language [source]. The pack's attribution goes under them as the card's
+     * footer ([AnswerSection.Dictionary]), as its licence asks.
      */
     suspend fun lines(
         result: DictionaryResult,
@@ -75,7 +84,6 @@ object DictionaryAnswer {
                 for (example in sense.examples) out += AnswerLine(null, "“$example”", source)
             }
         }
-        out += AnswerLine(null, result.attribution, null)
         return out
     }
 }

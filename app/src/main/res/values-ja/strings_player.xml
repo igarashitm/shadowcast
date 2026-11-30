@@ -152,6 +152,11 @@
     <string name="player_dictionary_card">説明を表示するには %1$s辞書（%2$s）をダウンロードしてください。</string>
     <string name="player_dictionary_card_downloading">%1$s辞書をダウンロードしています… %2$d%%</string>
     <string name="player_dictionary_card_failed">%1$s辞書（%2$s）をダウンロードできませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="player_section_dictionary">辞書 · %1$s</string>
+    <string name="player_section_dictionary_plain">辞書</string>
+    <string name="player_section_explanation">この文脈では · %1$s</string>
+    <string name="player_section_explanation_plain">この文脈では</string>
+    <string name="player_section_translation">翻訳 · 端末内</string>
     <string name="player_no_entry">「%1$s」の辞書の項目はありません。</string>
     <string name="player_no_entry_fewer_words">単語を減らしてみてください。</string>
     <!-- %1$s is a downloaded model's own name, e.g. Gemma 4 E2B. -->

@@ -60,6 +60,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.LookupUpdate
 import io.github.igarashitm.shadowcast.lookup.StandardVoice
 import io.github.igarashitm.shadowcast.lookup.WordBreaker
+import io.github.igarashitm.shadowcast.lookup.sectionsWithWords
 import io.github.igarashitm.shadowcast.lookup.withWords
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
@@ -1807,7 +1808,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         offerLlm(request)
         lookupJob?.cancel()
         _state.update {
-            it.copy(lookup = place(LookupCard(request, LookupStatus.Loading(), missingPack = missingPack)))
+            it.copy(lookup = place(LookupCard(request, LookupStatus.Loading, missingPack = missingPack)))
         }
         lookupJob = viewModelScope.launch {
             try {
@@ -1829,7 +1830,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                             LookupStatus.DownloadingTranslation(update.language)
 
                         is LookupUpdate.Answer -> LookupStatus.Answer(
-                            if (update.done) update.lines.withWords(WORD_BREAKER) else update.lines,
+                            if (update.done) update.sections.sectionsWithWords(WORD_BREAKER) else update.sections,
                             update.done,
                         )
 

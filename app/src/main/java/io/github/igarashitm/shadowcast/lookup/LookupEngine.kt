@@ -58,14 +58,36 @@ data class AnswerLine(
     }
 }
 
+/**
+ * One card of an answer, under a header naming where it comes from: a dictionary entry, the
+ * explanation in context from a model, or a machine translation when no model answers. Lines are
+ * numbered across the sections in order, for selecting words to look up further.
+ */
+sealed interface AnswerSection {
+    val lines: List<AnswerLine>
+
+    /** An entry from the dictionary pack [pack] (its name), with the [attribution] its licence asks for. */
+    data class Dictionary(val pack: String, override val lines: List<AnswerLine>, val attribution: String) :
+        AnswerSection
+
+    /** The explanation in context from [source]; no [lines] yet while it is being asked. */
+    data class Explanation(val source: LookupSource, override val lines: List<AnswerLine>) : AnswerSection
+
+    /** A translation of the expression and its sentence, when no model answers. */
+    data class Translation(override val lines: List<AnswerLine>) : AnswerSection
+}
+
+/** The lines of all [sections] in order, as they are numbered for selection. */
+val List<AnswerSection>.lines: List<AnswerLine> get() = flatMap { it.lines }
+
 sealed interface LookupUpdate {
     data object DownloadingModel : LookupUpdate
 
     /** The translation model for [language] is downloading (first use only). */
     data class DownloadingTranslation(val language: LookupLanguage) : LookupUpdate
 
-    /** The answer so far; [done] once it is complete. */
-    data class Answer(val lines: List<AnswerLine>, val done: Boolean) : LookupUpdate
+    /** The answer so far, as [sections]; [done] once it is complete. */
+    data class Answer(val sections: List<AnswerSection>, val done: Boolean) : LookupUpdate
     data class Unavailable(val reason: LookupMessage) : LookupUpdate
 
     /**
@@ -109,7 +131,9 @@ class LookupEngine(
      */
     fun lookUp(request: LookupRequest, answerDirectly: Boolean = false): Flow<LookupUpdate> = flow {
         val found = findEntry(request)
-        val entry = found?.let { dictionaryLines(request, it) }
+        val entry = found?.let {
+            listOf(AnswerSection.Dictionary(it.pack, dictionaryLines(request, it), it.attribution))
+        }
         if (entry != null) emit(LookupUpdate.Answer(entry, done = false))
         val senses = found?.hit?.entries.orEmpty().flatMap { it.senses }.map { it.gloss }
         val explained = Explainer.LANGUAGE
@@ -126,6 +150,7 @@ class LookupEngine(
         val explanationLanguage = if (direct) request.answer else explained
         val answerIn = request.answer.englishName.takeIf { direct }
         var explanation = ""
+        var source: LookupSource = LookupSource.Other
         val progressive = Progressive(request)
         explainer.explain(
             request.expression,
@@ -140,7 +165,10 @@ class LookupEngine(
 
                 is ExplainUpdate.Limited -> emit(LookupUpdate.Limited(it.reason))
 
-                is ExplainUpdate.Asking -> emit(LookupUpdate.Asking(it.source))
+                is ExplainUpdate.Asking -> {
+                    source = it.source
+                    emit(LookupUpdate.Asking(it.source))
+                }
 
                 is ExplainUpdate.Text -> {
                     explanation = it.text
@@ -150,7 +178,8 @@ class LookupEngine(
                         lines(explanation, explanationLanguage, request.source)
                     }
                     if (shown != null) {
-                        emit(LookupUpdate.Answer(entry.orEmpty() + noted(request, shown), done = false))
+                        val section = AnswerSection.Explanation(source, noted(request, shown))
+                        emit(LookupUpdate.Answer(entry.orEmpty() + section, done = false))
                     }
                 }
 
@@ -178,7 +207,8 @@ class LookupEngine(
         } else {
             lines(explanation, explanationLanguage, request.source)
         }
-        emit(LookupUpdate.Answer(entry.orEmpty() + noted(request, answer), done = true))
+        val section = AnswerSection.Explanation(source, noted(request, answer))
+        emit(LookupUpdate.Answer(entry.orEmpty() + section, done = true))
     }
 
     /**
@@ -189,7 +219,7 @@ class LookupEngine(
     private fun noEntry(request: LookupRequest, reason: LookupMessage, fallback: LookupUpdate): LookupUpdate {
         if (reason != LookupMessage.GeminiOff && reason != LookupMessage.GeminiUnavailable) return fallback
         val translation = when {
-            fallback is LookupUpdate.Answer -> fallback.lines
+            fallback is LookupUpdate.Answer -> fallback.sections.lines
             fallback is LookupUpdate.Unavailable && fallback.reason is LookupMessage.SameLanguage -> emptyList()
             else -> return fallback
         }
@@ -205,9 +235,9 @@ class LookupEngine(
     }
 
     /** [update] with the dictionary [entry] first; an entry turns "unavailable" into an answer. */
-    private fun withEntry(update: LookupUpdate, entry: List<AnswerLine>?): LookupUpdate = when {
+    private fun withEntry(update: LookupUpdate, entry: List<AnswerSection>?): LookupUpdate = when {
         entry == null -> update
-        update is LookupUpdate.Answer -> update.copy(lines = entry + update.lines)
+        update is LookupUpdate.Answer -> update.copy(sections = entry + update.sections)
         else -> LookupUpdate.Answer(entry, done = true)
     }
 
@@ -377,13 +407,11 @@ class LookupEngine(
         }
         log.i("Gemini Nano unavailable ($reason); showing a translation instead")
         val answer = request.answer
-        return LookupUpdate.Answer(
-            listOf(
-                AnswerLine(null, "「${translate(request.expression, request.source, answer)}」", answer),
-                AnswerLine(null, translate(request.context.trim(), request.source, answer), answer),
-            ),
-            done = true,
+        val lines = listOf(
+            AnswerLine(null, "「${translate(request.expression, request.source, answer)}」", answer),
+            AnswerLine(null, translate(request.context.trim(), request.source, answer), answer),
         )
+        return LookupUpdate.Answer(listOf(AnswerSection.Translation(lines)), done = true)
     }
 
     private companion object {
