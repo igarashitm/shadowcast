@@ -264,6 +264,7 @@
     <string name="library_preview_back">‹ Results</string>
     <string name="library_open">Open</string>
     <string name="library_preview_latest">Latest episodes</string>
+    <string name="library_type_to_search_category">Type a search to find podcasts in %1$s.</string>
     <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
     <string name="category_arts">Arts</string>
     <string name="category_business">Business</string>

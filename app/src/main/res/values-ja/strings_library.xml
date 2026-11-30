@@ -215,6 +215,7 @@
     <string name="library_preview_back">‹ 検索結果</string>
     <string name="library_open">開く</string>
     <string name="library_preview_latest">最新のエピソード</string>
+    <string name="library_type_to_search_category">%1$s のポッドキャストを探すには、検索する言葉を入力してください。</string>
     <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
     <string name="category_arts">アート</string>
     <string name="category_business">ビジネス</string>

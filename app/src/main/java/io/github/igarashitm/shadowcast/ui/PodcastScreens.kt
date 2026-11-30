@@ -225,6 +225,14 @@ fun AddPodcastDialog(
                     searchToggles = true,
                     labelCategories = true,
                 )
+                val category = page.filters.category
+                if (page.query.isEmpty() && category != null) {
+                    Text(
+                        stringResource(R.string.library_type_to_search_category, categoryLabel(category)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
                 if (page.query.isNotEmpty()) {
                     SearchResults(
                         page,
