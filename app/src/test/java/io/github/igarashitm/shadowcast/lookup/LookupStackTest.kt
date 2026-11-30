@@ -85,17 +85,10 @@ class LookupStackTest {
     }
 
     @Test
-    fun draggingOntoAnotherLineOrTappingWithoutSelectionChangesNothing() {
+    fun draggingOntoAnotherLineChangesNothing() {
         val stack = LookupStack.of(root).select(0, 1)
         assertSame(stack, stack.dragTo(1, 3))
-        assertNull(LookupStack.of(root).adjust(0, 2).selection)
-    }
-
-    @Test
-    fun tapMovesTheNearerEnd() {
-        val stack = LookupStack.of(root).select(0, 1).dragTo(0, 4).adjust(0, 0)
-        assertEquals(0..4, stack.selection!!.words.range)
-        assertEquals(0..1, stack.clearSelection().select(0, 0).adjust(0, 1).selection!!.words.range)
+        assertNull(LookupStack.of(root).dragTo(0, 2).selection)
     }
 
     @Test

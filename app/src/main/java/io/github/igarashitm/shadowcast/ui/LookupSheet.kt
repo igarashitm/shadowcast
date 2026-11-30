@@ -4,7 +4,6 @@ import android.content.Intent
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -79,7 +78,6 @@ class LookupSheetActions(
     val onBackTo: (Int) -> Unit,
     val onWordLongPress: (line: Int, word: Int) -> Unit,
     val onWordDrag: (line: Int, word: Int) -> Unit,
-    val onWordTap: (line: Int, word: Int) -> Unit,
     val onLookUpSelection: () -> Unit,
     val onClearSelection: () -> Unit,
     val onPlayHere: () -> Unit,
@@ -200,7 +198,6 @@ fun LookupSheet(
                 offer?.let { DictionaryOfferRow(it, actions) }
             }
             llmOffer?.let { LlmOfferRow(it, llmState, actions) }
-            stack.selectedText?.let { SelectionBar(it, actions.onLookUpSelection, actions.onClearSelection) }
             Spacer(Modifier.height(12.dp))
             when (val status = card.status) {
                 LookupStatus.Loading -> Progress(stringResource(R.string.player_asking_gemini))
@@ -461,30 +458,9 @@ private fun Trail(trail: List<String>, onBackTo: (Int) -> Unit) {
     }
 }
 
-@Composable
-private fun SelectionBar(text: String, onLookUp: () -> Unit, onCancel: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, shape = MaterialTheme.shapes.medium) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(R.string.player_quoted, text),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
-            Button(onClick = onLookUp) { Text(stringResource(R.string.player_look_up)) }
-        }
-    }
-}
-
 /**
- * One answer line. When [enabled] and written in a language, long-press and drag select its
- * words; a tap moves the nearer end of a selection already in this line.
+ * One answer line. When [enabled] and written in a language, a long-press (and an optional drag)
+ * selects its words, and lifting the finger or mouse button looks them up as a further card.
  */
 @Composable
 private fun AnswerText(
@@ -530,10 +506,9 @@ private fun AnswerText(
                 detectDragGesturesAfterLongPress(
                     onDragStart = { position -> wordAt(position)?.let { actions.onWordLongPress(index, it) } },
                     onDrag = { change, _ -> wordAt(change.position)?.let { actions.onWordDrag(index, it) } },
+                    onDragEnd = actions.onLookUpSelection,
+                    onDragCancel = actions.onClearSelection,
                 )
-            }
-            .pointerInput(line, index) {
-                detectTapGestures(onTap = { position -> wordAt(position)?.let { actions.onWordTap(index, it) } })
             },
     )
 }

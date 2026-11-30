@@ -17,27 +17,6 @@ data class WordSelection(val anchor: Int, val first: Int, val last: Int) {
         WordSelection(anchor, maxOf(index, anchor - MAX_WORDS + 1), anchor)
     }
 
-    /**
-     * Tapping a word moves the nearer end of the selection to it, extending or shrinking it; the
-     * other end becomes the anchor for further drags.
-     */
-    fun adjust(index: Int): WordSelection {
-        val moveFirst = when {
-            index < first -> true
-            index > last -> false
-            else -> index - first <= last - index
-        }
-        return if (moveFirst) {
-            WordSelection(
-                last,
-                last,
-                last,
-            ).dragTo(index)
-        } else {
-            WordSelection(first, first, first).dragTo(index)
-        }
-    }
-
     companion object {
         const val MAX_WORDS = 20
 

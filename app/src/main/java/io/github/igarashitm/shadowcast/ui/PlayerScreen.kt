@@ -406,7 +406,6 @@ internal fun PlayerScreen(
                 onBackTo = vm::lookupBackTo,
                 onWordLongPress = vm::startAnswerSelection,
                 onWordDrag = vm::dragAnswerSelection,
-                onWordTap = vm::tapAnswerWord,
                 onLookUpSelection = vm::lookUpAnswerSelection,
                 onClearSelection = vm::clearAnswerSelection,
                 onPlayHere = vm::playAsSaidHere,

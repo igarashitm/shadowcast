@@ -120,7 +120,6 @@
     <string name="player_as_said_here">この場面の発音</string>
     <string name="player_standard_voice">標準の発音</string>
     <string name="player_dictionary_offer">%1$s辞書（%2$s）を入手すると、定義と発音をオフラインですぐに表示できます。後から 設定 › 辞書 でも入手できます。</string>
-    <string name="player_look_up">調べる</string>
     <string name="player_asking_gemini">Gemini Nano に問い合わせています…</string>
     <string name="player_downloading_gemini">Gemini Nano をダウンロードしています（初回のみ）…</string>
     <string name="player_downloading_lookup_translation">%1$sの翻訳モデルをダウンロードしています（初回のみ、約30 MB）…</string>

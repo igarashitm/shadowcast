@@ -171,7 +171,6 @@
     <string name="player_standard_voice">Standard</string>
     <!-- %1$s is the dictionary's name, %2$s its size, e.g. "12 MB". -->
     <string name="player_dictionary_offer">Get the %1$s dictionary (%2$s) for instant definitions and pronunciations, offline. You can also do this later in Settings › Dictionaries.</string>
-    <string name="player_look_up">Look up</string>
     <string name="player_asking_gemini">Asking Gemini Nano…</string>
     <string name="player_downloading_gemini">Downloading Gemini Nano (first time only)…</string>
     <!-- The argument is a language name, e.g. "Japanese". -->

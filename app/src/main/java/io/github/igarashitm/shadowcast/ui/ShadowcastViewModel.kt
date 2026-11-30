@@ -1754,8 +1754,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     fun dragAnswerSelection(line: Int, word: Int) = updateLookup { it.dragTo(line, word) }
 
-    fun tapAnswerWord(line: Int, word: Int) = updateLookup { it.adjust(line, word) }
-
     fun clearAnswerSelection() = updateLookup { it.clearSelection() }
 
     /** Looks up the words selected in the answer, as a new card on top. */

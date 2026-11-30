@@ -80,12 +80,6 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
         return copy(selection = current.copy(words = current.words.dragTo(word)))
     }
 
-    /** A tap on [word]: moves the nearer end of a selection in the same line. */
-    fun adjust(line: Int, word: Int): LookupStack {
-        val current = selection?.takeIf { it.line == line && selectable(line, word) } ?: return this
-        return copy(selection = current.copy(words = current.words.adjust(word)))
-    }
-
     fun clearSelection(): LookupStack = copy(selection = null)
 
     /** The selected text, from the first selected word's start to the last one's end. */
