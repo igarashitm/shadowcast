@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.ai.LlmChoice
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
@@ -485,10 +486,14 @@ private fun AnswerText(
         ""
     }
     val highlight = MaterialTheme.colorScheme.tertiaryContainer
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val text = buildAnnotatedString {
         if (prefix.isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(prefix) }
         append(body)
         append(common)
+        line.support?.let { support ->
+            withStyle(SpanStyle(color = muted, fontSize = 0.9.em)) { append(" ($support)") }
+        }
         if (selected != null) {
             val start = prefix.length + line.words[selected.first].first
             val end = prefix.length + line.words[selected.last].last + 1

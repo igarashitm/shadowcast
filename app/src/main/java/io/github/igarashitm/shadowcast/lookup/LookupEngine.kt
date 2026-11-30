@@ -40,7 +40,9 @@ data class LookupRequest(
  * ranges of the words in [text], filled in once the answer is complete ([WordBreaker]).
  *
  * A [note] line shows the app's own words instead of [text], and a [common] headword gets the word
- * "common" after it; the sheet words both in the device's language (#64).
+ * "common" after it; the sheet words both in the device's language (#64). [support] is shown after
+ * [text] in parentheses, muted, such as an example sentence's translation; [words] cover only
+ * [text], so it isn't looked up.
  */
 data class AnswerLine(
     val label: String?,
@@ -49,6 +51,7 @@ data class AnswerLine(
     val words: List<IntRange> = emptyList(),
     val note: AnswerNote? = null,
     val common: Boolean = false,
+    val support: String? = null,
 ) {
     companion object {
         fun note(note: AnswerNote): AnswerLine = AnswerLine(null, "", null, note = note)
@@ -339,20 +342,14 @@ class LookupEngine(
         }
     }
 
-    /** One field of the answer translated, the example kept with its translation below it. */
+    /** One field of the answer translated, the example kept as written with its translation as support. */
     private suspend fun translatedField(request: LookupRequest, field: AnswerField): List<AnswerLine> {
         if (field.label == "Japanese") return emptyList()
         val answer = request.answer
         val label = field.label?.let { answer.labels?.get(it) ?: translate(it, Explainer.LANGUAGE, answer) }
         return if (field.label == EXAMPLE) {
-            listOfNotNull(
-                AnswerLine(label, field.value, request.source),
-                if (request.source != answer) {
-                    AnswerLine(null, translate(field.value, request.source, answer), answer)
-                } else {
-                    null
-                },
-            )
+            val support = if (request.source != answer) translate(field.value, request.source, answer) else null
+            listOf(AnswerLine(label, field.value, request.source, support = support))
         } else {
             listOf(AnswerLine(label, translate(field.value, Explainer.LANGUAGE, answer), answer))
         }

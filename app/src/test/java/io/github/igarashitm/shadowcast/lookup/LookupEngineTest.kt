@@ -68,7 +68,8 @@ class LookupEngineTest {
         engine.lookUp(request(language), direct).toList().filterNot { it is LookupUpdate.Asking }
 
     private fun LookupUpdate.shown(): List<String> = (this as LookupUpdate.Answer).lines.map { line ->
-        line.note?.toString() ?: line.label?.let { "$it: ${line.text}" } ?: line.text
+        val text = line.text + line.support?.let { " ($it)" }.orEmpty()
+        line.note?.toString() ?: line.label?.let { "$it: $text" } ?: text
     }
 
     @Test
@@ -91,16 +92,17 @@ class LookupEngineTest {
                 "「[ja] get the hang of it」",
                 "意味: [ja] to learn how to do something.",
                 "ニュアンス: [ja] casual idiom.",
-                "例文: You'll get the hang of it soon.",
-                "[ja] You'll get the hang of it soon.",
+                "例文: You'll get the hang of it soon. ([ja] You'll get the hang of it soon.)",
             ),
             last.shown(),
         )
         assertEquals(
             listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH),
-            last.lines.take(4).map { it.language },
+            last.lines.map { it.language },
         )
-        assertEquals(LookupLanguage.JAPANESE, last.lines.last().language)
+        val example = last.lines.last()
+        assertEquals("You'll get the hang of it soon.", example.text)
+        assertEquals("[ja] You'll get the hang of it soon.", example.support)
         assertTrue(last.done)
     }
 
@@ -136,6 +138,10 @@ class LookupEngineTest {
         assertFalse(answers.dropLast(1).any { it.done })
         val expected = lookUp(engine(), LookupLanguage.JAPANESE).last()
         assertEquals(expected, answers.last())
+        val example = answers.last().lines.last()
+        assertEquals("例文", example.label)
+        assertEquals(LookupLanguage.ENGLISH, example.language)
+        assertEquals("[ja] You'll get the hang of it soon.", example.support)
     }
 
     @Test
@@ -228,6 +234,7 @@ class LookupEngineTest {
             last.shown(),
         )
         assertEquals(listOf(null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE), last.lines.map { it.language })
+        assertNull("no translation of a sentence already in the lookup language", last.lines.last().support)
         assertEquals(listOf("en" to "ja"), translator.pairs)
     }
 
