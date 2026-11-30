@@ -327,6 +327,7 @@ fun ShadowcastApp(
                     onSearch = podcastsVm::search,
                     onSearchFilters = podcastsVm::setSearchFilters,
                     onCancelAdd = podcastsVm::cancelAdd,
+                    canBrowseCategories = podcastsVm.canBrowseCategories,
                     preview = PreviewActions(
                         onOpen = podcastsVm::openPreview,
                         onBack = podcastsVm::closePreview,

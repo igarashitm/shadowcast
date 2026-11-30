@@ -175,6 +175,7 @@ fun AddPodcastDialog(
     onImportOpml: () -> Unit,
     onDismiss: () -> Unit,
     preview: PreviewActions,
+    canBrowseCategories: Boolean = false,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
     val isAddress = PodcastSearch.isAddress(input)
@@ -236,7 +237,22 @@ fun AddPodcastDialog(
                     searchToggles = true,
                     labelCategories = true,
                 )
-                if (page.query.isNotEmpty()) {
+                val category = page.filters.category
+                if (page.browsing != null && page.results.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.library_trending_in, categoryLabel(page.browsing)),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                } else if (page.query.isEmpty() && category != null && !canBrowseCategories) {
+                    Text(
+                        stringResource(R.string.library_type_to_search_category, categoryLabel(category)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+                if (page.query.isNotEmpty() || page.browsing != null) {
                     SearchResults(
                         page,
                         subscribedFeeds,
@@ -286,7 +302,7 @@ private fun SearchResults(
     }
     if (page.hiddenByFilters) {
         val category = page.filters.category
-        if (category != null) {
+        if (category != null && page.query.isNotEmpty()) {
             Column {
                 Text(
                     pluralStringResource(
