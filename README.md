@@ -91,6 +91,7 @@ each is a direct request to the podcast publisher's or directory's own servers:
 | Car artwork ([#48](https://github.com/igarashitm/shadowcast/issues/48)) | The podcast's or episode's artwork URL (https only) | A plain HTTP GET for the image, cached on the device, so Android Auto (which reads only local images) can show it | When Android Auto browses the library |
 | Podcast search ([#24](https://github.com/igarashitm/shadowcast/issues/24)) | [Apple Podcasts Search API](https://performance-partners.apple.com/search-api) (`itunes.apple.com`) | Only the text you type in the search box (no country, language or device details) | In use: when you search in *Add podcast*, which searches as you type (half a second after typing stops), unless turned off in *Settings › Podcast search* |
 | Podcast search, fyyd ([#71](https://github.com/igarashitm/shadowcast/issues/71)) | [fyyd](https://fyyd.de/dev/) (`api.fyyd.de`) | Only the text you type in the search box | In use: searched together with Apple in *Add podcast*, unless turned off in *Settings › Podcast search* |
+| Podcast search, Podcast Index ([#71](https://github.com/igarashitm/shadowcast/issues/71)) | [Podcast Index](https://podcastindex-org.github.io/docs-api/) (`api.podcastindex.org`) | The text you type in the search box; when you pick a category with nothing typed, that category and the study language (never a country). Requests carry the app's API key and a signature, which identify the app, not you | In use, in builds that have the app's Podcast Index key: searched together with the others, and for trending shows by category, unless turned off in *Settings › Podcast search* |
 
 Episode audio is requested from the enclosure URL exactly as the feed publishes it, following any
 redirects. Every request uses HTTPS: `http://` addresses in feeds and redirects are upgraded, since
@@ -99,8 +100,8 @@ listeners, which is how many shows get paid, so Shadowcast deliberately doesn't 
 
 Requests carry no identifier, cookie or account information. As with any podcast app, the
 servers you fetch from see your IP address and the app's User-Agent. Search terms go to the
-podcast directories turned on in *Settings › Podcast search* (Apple Podcasts and fyyd) only when
-you search.
+podcast directories turned on in *Settings › Podcast search* (Apple Podcasts, fyyd and, in builds
+with its key, Podcast Index) only when you search or browse a category.
 
 On-device AI models (Gemini Nano, the speech recognition model) are downloaded and updated by
 Android's AICore and Google Play services, not by Shadowcast. Translation models are the exception:
