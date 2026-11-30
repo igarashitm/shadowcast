@@ -123,6 +123,7 @@ class LookupEngine(
         val explanationLanguage = if (direct) request.answer else explained
         val answerIn = request.answer.englishName.takeIf { direct }
         var explanation = ""
+        val progressive = Progressive(request)
         explainer.explain(
             request.expression,
             request.context,
@@ -140,12 +141,14 @@ class LookupEngine(
 
                 is ExplainUpdate.Text -> {
                     explanation = it.text
-                    emit(
-                        LookupUpdate.Answer(
-                            entry.orEmpty() + noted(request, lines(explanation, explanationLanguage, request.source)),
-                            done = false,
-                        ),
-                    )
+                    val shown = if (translate) {
+                        progressive.completed(explanation)
+                    } else {
+                        lines(explanation, explanationLanguage, request.source)
+                    }
+                    if (shown != null) {
+                        emit(LookupUpdate.Answer(entry.orEmpty() + noted(request, shown), done = false))
+                    }
                 }
 
                 is ExplainUpdate.Unavailable -> {
@@ -168,7 +171,7 @@ class LookupEngine(
         }
         if (explanation.isEmpty()) return@flow
         val answer = if (translate) {
-            translated(request, explanation)
+            progressive.finished(explanation)
         } else {
             lines(explanation, explanationLanguage, request.source)
         }
@@ -295,26 +298,64 @@ class LookupEngine(
             AnswerLine(field.label, field.value, if (field.label == EXAMPLE) source else explanation)
         }
 
-    /** The answer with each field translated, the example kept with its translation below it. */
-    private suspend fun translated(request: LookupRequest, explanation: String): List<AnswerLine> {
-        val answer = request.answer
-        val lines = mutableListOf<AnswerLine>()
-        if (request.source != answer) {
-            lines += AnswerLine(null, "「${translate(request.expression, request.source, answer)}」", answer)
+    /**
+     * A translated answer built while the explanation streams, so the card never shows the
+     * untranslated text: a field is translated once it is complete, which is when the next label
+     * starts ([completed]), and the last one when the stream ends ([finished]).
+     */
+    private inner class Progressive(private val request: LookupRequest) {
+        private val lines = mutableListOf<AnswerLine>()
+        private var done = 0
+        private var started = false
+
+        /** The translated lines so far, or null while no new field has completed. */
+        suspend fun completed(explanation: String): List<AnswerLine>? {
+            val fields = LookupAnswer.parse(explanation)
+            return if (translateUpTo(fields, fields.size - 1)) lines.toList() else null
         }
-        for (field in LookupAnswer.parse(explanation)) {
-            if (field.label == "Japanese") continue
-            val label = field.label?.let { answer.labels?.get(it) ?: translate(it, Explainer.LANGUAGE, answer) }
-            if (field.label == EXAMPLE) {
-                lines += AnswerLine(label, field.value, request.source)
-                if (request.source != answer) {
-                    lines += AnswerLine(null, translate(field.value, request.source, answer), answer)
+
+        suspend fun finished(explanation: String): List<AnswerLine> {
+            val fields = LookupAnswer.parse(explanation)
+            translateUpTo(fields, fields.size)
+            return lines.toList()
+        }
+
+        private suspend fun translateUpTo(fields: List<AnswerField>, count: Int): Boolean {
+            if (count <= done) return false
+            if (!started) {
+                started = true
+                if (request.source != request.answer) {
+                    lines +=
+                        AnswerLine(
+                            null,
+                            "「${translate(request.expression, request.source, request.answer)}」",
+                            request.answer,
+                        )
                 }
-            } else {
-                lines += AnswerLine(label, translate(field.value, Explainer.LANGUAGE, answer), answer)
             }
+            for (field in fields.subList(done, count)) lines += translatedField(request, field)
+            done = count
+            return true
         }
-        return lines
+    }
+
+    /** One field of the answer translated, the example kept with its translation below it. */
+    private suspend fun translatedField(request: LookupRequest, field: AnswerField): List<AnswerLine> {
+        if (field.label == "Japanese") return emptyList()
+        val answer = request.answer
+        val label = field.label?.let { answer.labels?.get(it) ?: translate(it, Explainer.LANGUAGE, answer) }
+        return if (field.label == EXAMPLE) {
+            listOfNotNull(
+                AnswerLine(label, field.value, request.source),
+                if (request.source != answer) {
+                    AnswerLine(null, translate(field.value, request.source, answer), answer)
+                } else {
+                    null
+                },
+            )
+        } else {
+            listOf(AnswerLine(label, translate(field.value, Explainer.LANGUAGE, answer), answer))
+        }
     }
 
     private suspend fun translate(text: String, source: LookupLanguage, target: LookupLanguage): String =

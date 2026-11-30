@@ -105,6 +105,40 @@ class LookupEngineTest {
     }
 
     @Test
+    fun translatedAnswersFillInFieldByFieldWithoutShowingEnglish() = runTest {
+        val model = FakeModel(
+            chunks = listOf(
+                "Meaning: to learn",
+                " how to do something.\nNu",
+                "ance: casual idiom.\n",
+                "Example: You'll get the hang of it soon.",
+            ),
+        )
+        val updates = lookUp(engine(model), LookupLanguage.JAPANESE)
+        val answers = updates.filterIsInstance<LookupUpdate.Answer>()
+
+        for (answer in answers) {
+            for (line in answer.lines.filter { it.language == LookupLanguage.ENGLISH }) {
+                assertEquals(answer.shown().toString(), "例文", line.label)
+            }
+        }
+        assertEquals(
+            listOf(
+                listOf("「[ja] get the hang of it」", "意味: [ja] to learn how to do something."),
+                listOf(
+                    "「[ja] get the hang of it」",
+                    "意味: [ja] to learn how to do something.",
+                    "ニュアンス: [ja] casual idiom.",
+                ),
+            ),
+            answers.dropLast(1).map { it.shown() },
+        )
+        assertFalse(answers.dropLast(1).any { it.done })
+        val expected = lookUp(engine(), LookupLanguage.JAPANESE).last()
+        assertEquals(expected, answers.last())
+    }
+
+    @Test
     fun otherLanguagesTranslateTheLabelsToo() = runTest {
         val last = lookUp(engine(), LookupLanguage.of("es")).last()
         assertTrue(last.shown()[1], last.shown()[1].startsWith("[es] Meaning: [es] to learn"))
