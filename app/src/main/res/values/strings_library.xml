@@ -72,6 +72,11 @@
     <!-- Joins the filters in library_filtered_out. -->
     <string name="library_filter_desc_separator">", "</string>
     <string name="library_clear_filters">Clear filters</string>
+    <plurals name="library_search_not_in_category">
+        <item quantity="one">The %1$s result for “%2$s” isn\'t in %3$s. Keep typing, or clear the category.</item>
+        <item quantity="other">None of the %1$s results for “%2$s” are in %3$s. Keep typing, or clear the category.</item>
+    </plurals>
+    <string name="library_clear_category">Clear category</string>
     <string name="library_filter_unplayed">Unplayed</string>
     <string name="library_filter_played">Played</string>
     <string name="library_sort_newest">Newest first</string>

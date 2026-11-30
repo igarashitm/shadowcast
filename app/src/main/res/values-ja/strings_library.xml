@@ -60,6 +60,10 @@
     <string name="library_filter_desc_transcripts">文字起こしあり</string>
     <string name="library_filter_desc_separator">、</string>
     <string name="library_clear_filters">条件をクリア</string>
+    <plurals name="library_search_not_in_category">
+        <item quantity="other">「%2$s」の検索結果 %1$s 件に、%3$s のものはありません。続けて入力するか、カテゴリを解除してください。</item>
+    </plurals>
+    <string name="library_clear_category">カテゴリを解除</string>
     <string name="library_filter_unplayed">未再生</string>
     <string name="library_filter_played">再生済み</string>
     <string name="library_sort_newest">新しい順</string>

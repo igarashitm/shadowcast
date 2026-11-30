@@ -55,6 +55,7 @@ class PodcastSearchTest {
             val url = server.takeRequest().url
             assertEquals("Around the House", url.queryParameter("term"))
             assertEquals("podcast", url.queryParameter("media"))
+            assertEquals("200", url.queryParameter("limit"))
             assertEquals(setOf("term", "media", "entity", "limit"), url.queryParameterNames)
         }
     }

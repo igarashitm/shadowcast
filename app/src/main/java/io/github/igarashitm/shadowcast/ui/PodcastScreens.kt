@@ -274,7 +274,27 @@ private fun SearchResults(
         return
     }
     if (page.hiddenByFilters) {
-        FilteredOut(page.results.size, page.filters, onClear = { onFilters(ShowFilters()) })
+        val category = page.filters.category
+        if (category != null) {
+            Column {
+                Text(
+                    pluralStringResource(
+                        R.plurals.library_search_not_in_category,
+                        page.results.size,
+                        Formats.number(page.results.size.toLong()),
+                        page.query,
+                        categoryLabel(category),
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                TextButton(onClick = { onFilters(page.filters.copy(category = null)) }) {
+                    Text(stringResource(R.string.library_clear_category))
+                }
+            }
+        } else {
+            FilteredOut(page.results.size, page.filters, onClear = { onFilters(ShowFilters()) })
+        }
         return
     }
     LazyColumn(Modifier.padding(top = 8.dp).heightIn(max = 360.dp), state = listState) {

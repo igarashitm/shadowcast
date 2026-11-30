@@ -68,7 +68,9 @@ class PodcastSearch(private val client: OkHttpClient, private val endpoint: Stri
 
     companion object {
         private const val ENDPOINT = "https://itunes.apple.com/search"
-        private const val LIMIT = 25
+
+        /** The API's maximum: a short word matches many shows, and the filter chips need enough of them. */
+        private const val LIMIT = 200
 
         fun parse(json: String): List<SearchResult> {
             val results = JSONObject(json).getJSONArray("results")
