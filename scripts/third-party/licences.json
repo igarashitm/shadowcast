@@ -34,7 +34,7 @@
   "bundled": [
     {"name": "SCOWL word lists 2020.12.07 (sizes 10–35), as app/src/main/assets/common-words.txt", "licence": "SCOWL licence (permissive; notice in common-words-LICENSE.txt)", "url": "http://wordlist.aspell.net/"},
     {"name": "mecab-ipadic 2.7.0 (inside Kuromoji)", "licence": "NAIST licence (no-warranty notice in kuromoji-ipadic-NOTICE.md)", "url": "https://github.com/atilika/kuromoji"},
-    {"name": "Material Symbols and Material Icons (google/material-design-icons), as drawables in app/src/main/res/drawable: ic_bug_report and ic_settings (Material Symbols); ic_download, ic_loop, ic_next_phrase, ic_pause, ic_play, ic_previous_phrase and ic_rewind (Material Icons)", "licence": "Apache-2.0", "url": "https://github.com/google/material-design-icons"}
+    {"name": "Material Symbols and Material Icons (google/material-design-icons), as drawables in app/src/main/res/drawable: ic_bug_report, ic_settings and ic_volume_up (Material Symbols); ic_download, ic_loop, ic_next_phrase, ic_pause, ic_play, ic_previous_phrase and ic_rewind (Material Icons)", "licence": "Apache-2.0", "url": "https://github.com/google/material-design-icons"}
   ],
   "downloaded": [
     {"name": "WeSpeaker ResNet34-LM speaker model (default for speaker labels), as converted by sherpa-onnx", "licence": "CC BY 4.0 (trained on VoxCeleb)", "url": "https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models"},

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -26,6 +27,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -271,8 +274,17 @@ private fun Hearing(request: LookupRequest, actions: LookupSheetActions) {
     )
     if (!here && !standard) return
     Row {
-        if (here) TextButton(onClick = actions.onPlayHere) { Text(stringResource(R.string.player_as_said_here)) }
-        if (standard) TextButton(onClick = actions.onSpeak) { Text(stringResource(R.string.player_standard_voice)) }
+        if (here) SpeakButton(stringResource(R.string.player_as_said_here), actions.onPlayHere)
+        if (standard) SpeakButton(stringResource(R.string.player_standard_voice), actions.onSpeak)
+    }
+}
+
+/** A pronunciation button: the speaker icon and its [label], which is also what TalkBack reads. */
+@Composable
+private fun SpeakButton(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Icon(painterResource(R.drawable.ic_volume_up), contentDescription = null, modifier = Modifier.size(18.dp))
+        Text(label, modifier = Modifier.padding(start = 6.dp))
     }
 }
 

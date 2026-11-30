@@ -166,9 +166,9 @@
     <string name="player_no_voice">No %1$s text-to-speech voice is installed.</string>
     <string name="player_install_voice">Install voice</string>
     <string name="player_no_tts_engine">No text-to-speech engine is installed. Install one (e.g. Speech Services by Google) from the Play Store to hear a standard pronunciation.</string>
-    <string name="player_as_said_here">▶ As said here</string>
+    <string name="player_as_said_here">As said here</string>
     <!-- Plays the words in a standard text-to-speech voice. -->
-    <string name="player_standard_voice">▶ Standard</string>
+    <string name="player_standard_voice">Standard</string>
     <!-- %1$s is the dictionary's name, %2$s its size, e.g. "12 MB". -->
     <string name="player_dictionary_offer">Get the %1$s dictionary (%2$s) for instant definitions and pronunciations, offline. You can also do this later in Settings › Dictionaries.</string>
     <string name="player_look_up">Look up</string>
