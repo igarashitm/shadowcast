@@ -101,7 +101,6 @@ fun LibraryScreen(
     onSearchFilters: (ShowFilters) -> Unit,
     onCancelAdd: () -> Unit,
     preview: PreviewActions,
-    canBrowseCategories: Boolean,
     onRefreshPodcasts: () -> Unit,
     onShowSettings: () -> Unit,
     onShowDebug: (() -> Unit)?,
@@ -187,7 +186,6 @@ fun LibraryScreen(
             onImportOpml = { opmlPicker.launch(OPML_TYPES) },
             onDismiss = onCancelAdd,
             preview = preview,
-            canBrowseCategories = canBrowseCategories,
         )
     }
 

@@ -123,7 +123,6 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     private val sync = app.container.sync
     private val chapters = app.container.chapters
     private val directories = app.container.directories
-    private val podcastIndex = app.container.podcastIndex
     private val languageIdentifier = app.container.languageIdentifier
 
     /** Language guesses by feed URL, kept while the app runs so repeated searches don't identify again. */
@@ -320,7 +319,6 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 page = state.page.copy(
                     query = query,
                     results = results,
-                    browsing = null,
                     languages = languageGuesses.filterKeys { key -> results.any { it.feedUrl == key } },
                     nowMs = System.currentTimeMillis(),
                     detecting = results.any { it.language == null && it.feedUrl !in languageGuesses },
@@ -347,71 +345,8 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         updatePage { it.copy(detecting = false) }
     }
 
-    /**
-     * Changes the search filters, which apply to the results on screen and to the next searches.
-     * With nothing typed, choosing a category browses its trending shows (#71), and clearing it
-     * goes back to an empty page.
-     */
-    fun setSearchFilters(filters: ShowFilters) {
-        val before = _add.value?.page?.filters?.category
-        updatePage { it.copy(filters = filters) }
-        if (searchInput.value.isNotBlank() || filters.category == before) return
-        val category = filters.category
-        if (category != null && canBrowse()) {
-            runBrowse(category)
-        } else if (category == null && _add.value?.page?.browsing != null) {
-            searchJob?.cancel()
-            _add.update {
-                it?.copy(searching = false, page = it.page.copy(query = "", results = emptyList(), browsing = null))
-            }
-        }
-    }
-
-    /** Whether choosing a category with nothing typed can list trending shows: Podcast Index is in the build and on. */
-    private fun canBrowse(): Boolean {
-        val disabled = getApplication<Application>().container.settings.current.disabledDirectories
-        return podcastIndex != null && Directory.PodcastIndex.name !in disabled
-    }
-
-    /** Whether Add podcast can browse categories, for its hint when it can't. */
-    val canBrowseCategories: Boolean get() = canBrowse()
-
-    private fun runBrowse(category: String) {
-        val index = podcastIndex ?: return
-        searchJob?.cancel()
-        val language = _add.value?.page?.studyLanguage ?: return
-        val cacheKey = "\u0000trending:$category:$language"
-        _add.update { it?.copy(searching = true, message = null) }
-        searchJob = viewModelScope.launch {
-            val results = searchCache[cacheKey]?.get(Directory.PodcastIndex) ?: try {
-                DebugLog.i("Podcasts", "Trending in $category ($language) from Podcast Index")
-                index.trending(category, language).also { searchCache[cacheKey] = mapOf(Directory.PodcastIndex to it) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                DebugLog.w("Podcasts", "Trending in $category failed", e)
-                val message = (e as? SearchException)?.reason?.toUiText() ?: UiText.of(R.string.library_search_failed)
-                _add.update { it?.copy(searching = false, message = message) }
-                return@launch
-            }
-            _add.update { state ->
-                state?.copy(
-                    searching = false,
-                    message = null,
-                    failedDirectories = emptyList(),
-                    page = state.page.copy(
-                        query = "",
-                        results = results,
-                        browsing = category,
-                        languages = languageGuesses.filterKeys { key -> results.any { it.feedUrl == key } },
-                        nowMs = System.currentTimeMillis(),
-                        detecting = results.any { it.language == null && it.feedUrl !in languageGuesses },
-                    ),
-                )
-            }
-            identifyLanguages(results)
-        }
-    }
+    /** Changes the search filters, which apply to the results on screen and to the next searches. */
+    fun setSearchFilters(filters: ShowFilters) = updatePage { it.copy(filters = filters) }
 
     private fun updatePage(change: (SearchPage) -> SearchPage) {
         _add.update { state -> state?.copy(page = change(state.page)) }

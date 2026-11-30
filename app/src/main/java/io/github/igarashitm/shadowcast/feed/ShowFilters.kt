@@ -144,8 +144,6 @@ data class SearchPage(
     val studyLanguage: String,
     val nowMs: Long,
     val detecting: Boolean = false,
-    /** The category whose trending shows [results] are, when browsing with nothing typed (#71). */
-    val browsing: String? = null,
 ) {
     private val facts: List<ShowFacts> get() = results.map { it.facts(languages[it.feedUrl]) }
 

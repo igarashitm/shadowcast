@@ -20,16 +20,6 @@ val abis = listOf("arm64-v8a", "x86_64")
 val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
 val baseVersionCode = runNumber ?: 1
 
-/**
- * A credential given to the build, never committed: a Gradle property (in ~/.gradle/gradle.properties)
- * locally, or an environment variable that CI fills from a repository secret. Empty when absent.
- */
-fun buildSecret(property: String, env: String): String =
-    (providers.gradleProperty(property).orNull ?: System.getenv(env)).orEmpty().trim()
-
-/** As a Java string literal for buildConfigField. */
-fun javaString(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-
 /** True when a release APK is being built, which splits by ABI (see `splits` below). */
 val splitByAbi = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 
@@ -48,17 +38,6 @@ android {
         targetSdk = 36
         versionCode = baseVersionCode
         versionName = "0.1.${runNumber ?: 0}"
-        // Podcast Index search (#71) needs an API key and secret; builds without them leave it out.
-        buildConfigField(
-            "String",
-            "PODCAST_INDEX_KEY",
-            javaString(buildSecret("podcastIndexApiKey", "PODCASTINDEX_API_KEY")),
-        )
-        buildConfigField(
-            "String",
-            "PODCAST_INDEX_SECRET",
-            javaString(buildSecret("podcastIndexApiSecret", "PODCASTINDEX_API_SECRET")),
-        )
         if (!splitByAbi) {
             ndk {
                 abiFilters += listOf("arm64-v8a", "x86_64")
@@ -111,7 +90,6 @@ android {
 
     buildFeatures {
         compose = true
-        buildConfig = true
     }
 
     packaging {

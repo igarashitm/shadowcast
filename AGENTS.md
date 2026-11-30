@@ -38,11 +38,6 @@ debug keystore: store and key password `android`, alias `androiddebugkey`), so e
 as an update. Use the same file as `~/.android/debug.keystore` to make local builds match. It's a
 debug key, not a release key, but it still stays out of the repository.
 
-Podcast Index search needs an API key and secret: CI passes the `PODCASTINDEX_API_KEY` and
-`PODCASTINDEX_API_SECRET` secrets to the build, and locally set `podcastIndexApiKey` and
-`podcastIndexApiSecret` in `~/.gradle/gradle.properties` (never in the repository). Without them the
-build works and simply leaves Podcast Index out of search.
-
 ## Rules
 
 ### Commits

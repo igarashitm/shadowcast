@@ -30,7 +30,6 @@ import io.github.igarashitm.shadowcast.feed.FyydSearch
 import io.github.igarashitm.shadowcast.feed.LanguageIdentifier
 import io.github.igarashitm.shadowcast.feed.MlKitLanguageIdentifier
 import io.github.igarashitm.shadowcast.feed.PodcastDirectory
-import io.github.igarashitm.shadowcast.feed.PodcastIndexSearch
 import io.github.igarashitm.shadowcast.feed.PodcastSearch
 import io.github.igarashitm.shadowcast.lookup.MlKitTranslator
 import io.github.igarashitm.shadowcast.lookup.Translator
@@ -80,16 +79,7 @@ class AppContainer(app: Application) {
     val chapters: Chapters by lazy { Chapters(http) }
 
     /** The directories Add podcast searches (#71), each one the user can turn off in Settings. */
-    val directories: List<PodcastDirectory> by lazy {
-        listOfNotNull(PodcastSearch(http), FyydSearch(http), podcastIndex)
-    }
-
-    /** Podcast Index (#71), when this build has its key and secret; it also lists trending shows by category. */
-    val podcastIndex: PodcastIndexSearch? by lazy {
-        val key = BuildConfig.PODCAST_INDEX_KEY
-        val secret = BuildConfig.PODCAST_INDEX_SECRET
-        if (PodcastIndexSearch.isAvailable(key, secret)) PodcastIndexSearch(http, key, secret) else null
-    }
+    val directories: List<PodcastDirectory> by lazy { listOf(PodcastSearch(http), FyydSearch(http)) }
     val languageIdentifier: LanguageIdentifier by lazy { MlKitLanguageIdentifier() }
     val speakerModels: SpeakerModelStore by lazy {
         SpeakerModelStore(File(app.filesDir, "models/speaker"), downloader, SherpaSpeakerEmbedder::validate)

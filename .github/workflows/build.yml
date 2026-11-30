@@ -43,10 +43,6 @@ jobs:
   build:
     name: Verify and build
     runs-on: ubuntu-latest
-    env:
-      # Podcast Index search (#71); a build without them leaves Podcast Index out.
-      PODCASTINDEX_API_KEY: ${{ secrets.PODCASTINDEX_API_KEY }}
-      PODCASTINDEX_API_SECRET: ${{ secrets.PODCASTINDEX_API_SECRET }}
     outputs:
       apk: ${{ steps.apk.outputs.name }}
     steps:
@@ -68,12 +64,6 @@ jobs:
             echo "DEBUG_KEYSTORE_PATH=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
           else
             echo "::warning::DEBUG_KEYSTORE_BASE64 secret not set; this APK can't update one from another build"
-          fi
-
-      - name: Podcast Index credentials
-        run: |
-          if [ -z "$PODCASTINDEX_API_KEY" ] || [ -z "$PODCASTINDEX_API_SECRET" ]; then
-            echo "::warning::PODCASTINDEX_API_KEY/PODCASTINDEX_API_SECRET not set; this APK searches without Podcast Index"
           fi
 
       - name: Formatting (ktlint via Spotless)
