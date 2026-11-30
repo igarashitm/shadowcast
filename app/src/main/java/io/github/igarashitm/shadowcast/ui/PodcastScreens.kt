@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,6 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -49,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -61,10 +64,16 @@ import io.github.igarashitm.shadowcast.data.EpisodeFilter
 import io.github.igarashitm.shadowcast.data.EpisodeProgress
 import io.github.igarashitm.shadowcast.data.EpisodeSort
 import io.github.igarashitm.shadowcast.data.LibraryPage
+import io.github.igarashitm.shadowcast.data.PodcastOrder
+import io.github.igarashitm.shadowcast.data.PodcastSection
+import io.github.igarashitm.shadowcast.data.PodcastSort
+import io.github.igarashitm.shadowcast.data.PodcastSorting
 import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.db.DownloadState
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
+import io.github.igarashitm.shadowcast.data.primaryCategory
 import io.github.igarashitm.shadowcast.data.progress
+import io.github.igarashitm.shadowcast.feed.AppleCategories
 import io.github.igarashitm.shadowcast.feed.FeedText
 import io.github.igarashitm.shadowcast.feed.FeedUrls
 import io.github.igarashitm.shadowcast.feed.PodcastSearch
@@ -73,6 +82,7 @@ import io.github.igarashitm.shadowcast.feed.SearchResult
 import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.feed.ShowNotes
 import io.github.igarashitm.shadowcast.language.Languages
+import java.text.Collator
 
 /** The subscriptions list shown in the library's Podcasts tab; pull down to check all feeds. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,7 +94,16 @@ fun PodcastList(
     contentPadding: PaddingValues,
     onOpen: (Long) -> Unit,
     onFilters: (ShowFilters) -> Unit,
+    onSort: (PodcastSort) -> Unit,
 ) {
+    val locale = LocalConfiguration.current.locales[0]
+    val collator = remember(locale) { Collator.getInstance(locale).apply { strength = Collator.SECONDARY } }
+    val names = categoryNames()
+    val name = { category: String -> names[category] ?: category }
+    val chips = remember(library.primaries, collator, names) { PodcastSorting.chips(library.primaries, collator, name) }
+    val sections = remember(library, collator, names) {
+        PodcastSorting.sections(library.shown, library.sort, collator, { it.primaryCategory }, name)
+    }
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         Column {
             if (library.podcasts.size > 1) {
@@ -92,9 +111,12 @@ fun PodcastList(
                     ShowFilterChips(
                         library.filters,
                         library.languageChoices,
-                        library.categories,
+                        chips.map { it.first },
                         onFilters,
                         transcriptsToggle = library.anyTranscripts || library.filters.hasTranscripts,
+                        labelCategories = true,
+                        categoryCounts = chips.toMap(),
+                        leading = { PodcastSortButton(library.sort, onSort) },
                     )
                 }
             }
@@ -106,7 +128,7 @@ fun PodcastList(
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             } else {
-                PodcastListContent(library.shown, contentPadding, onOpen)
+                PodcastListContent(sections, contentPadding, onOpen, name)
             }
         }
     }
@@ -114,11 +136,12 @@ fun PodcastList(
 
 @Composable
 private fun PodcastListContent(
-    podcasts: List<PodcastWithCount>,
+    sections: List<PodcastSection>,
     contentPadding: PaddingValues,
     onOpen: (Long) -> Unit,
+    categoryName: (String) -> String,
 ) {
-    if (podcasts.isEmpty()) {
+    if (sections.all { it.podcasts.isEmpty() }) {
         Box(Modifier.fillMaxSize().padding(contentPadding).padding(32.dp), contentAlignment = Alignment.Center) {
             Text(
                 stringResource(R.string.library_podcasts_empty),
@@ -132,28 +155,44 @@ private fun PodcastListContent(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxSize().padding(contentPadding),
     ) {
-        items(podcasts, key = { it.podcast.id }) { item ->
-            Card(Modifier.fillMaxWidth().clickable { onOpen(item.podcast.id) }) {
-                Row(Modifier.padding(12.dp)) {
-                    Artwork(item.podcast.artworkUrl, 56.dp, Modifier.padding(end = 12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(item.podcast.title, style = MaterialTheme.typography.titleMedium)
-                        val summary = listOfNotNull(
-                            item.podcast.author,
-                            item.latestPublishedAt?.let { recentDate(it) },
-                            episodeCount(item.episodeCount),
-                            item.unplayedCount.takeIf { it > 0 }
-                                ?.let { pluralStringResource(R.plurals.library_unplayed_count, it, it) },
-                            item.podcast.lastRefreshError?.let {
-                                stringResource(R.string.library_last_refresh_failed_short)
-                            },
-                        )
-                        Text(
-                            summary.joinToString(stringResource(R.string.common_separator)),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+        for (section in sections) {
+            if (section.grouped) {
+                item(key = "header-${section.category}") {
+                    Text(
+                        section.category?.let(categoryName) ?: stringResource(R.string.library_no_category),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+            podcastItems(section.podcasts, onOpen)
+        }
+    }
+}
+
+private fun LazyListScope.podcastItems(podcasts: List<PodcastWithCount>, onOpen: (Long) -> Unit) {
+    items(podcasts, key = { it.podcast.id }) { item ->
+        Card(Modifier.fillMaxWidth().clickable { onOpen(item.podcast.id) }) {
+            Row(Modifier.padding(12.dp)) {
+                Artwork(item.podcast.artworkUrl, 56.dp, Modifier.padding(end = 12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(item.podcast.title, style = MaterialTheme.typography.titleMedium)
+                    val summary = listOfNotNull(
+                        item.podcast.author,
+                        item.latestPublishedAt?.let { recentDate(it) },
+                        episodeCount(item.episodeCount),
+                        item.unplayedCount.takeIf { it > 0 }
+                            ?.let { pluralStringResource(R.plurals.library_unplayed_count, it, it) },
+                        item.podcast.lastRefreshError?.let {
+                            stringResource(R.string.library_last_refresh_failed_short)
+                        },
+                    )
+                    Text(
+                        summary.joinToString(stringResource(R.string.common_separator)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -507,7 +546,61 @@ private val CATEGORY_LABELS = mapOf(
 )
 
 @Composable
-private fun categoryLabel(category: String): String = CATEGORY_LABELS[category]?.let { stringResource(it) } ?: category
+private fun categoryLabel(category: String): String = CATEGORY_LABELS[category]?.let { stringResource(it) }
+    ?: if (category == AppleCategories.OTHER) stringResource(R.string.category_other) else category
+
+/** Every top-level category's shown name, and Other's, for sorting by name outside composition. */
+@Composable
+private fun categoryNames(): Map<String, String> =
+    (ShowFilters.TOP_LEVEL_CATEGORIES + AppleCategories.OTHER).associateWith { categoryLabel(it) }
+
+private val PODCAST_ORDER_LABELS = listOf(
+    PodcastOrder.Title to R.string.library_sort_title,
+    PodcastOrder.Subscribed to R.string.library_sort_subscribed,
+    PodcastOrder.Category to R.string.library_sort_category,
+    PodcastOrder.Updated to R.string.library_sort_updated,
+)
+
+/** The Podcasts tab's order: "Sort: Title ↑", opening the four orders and the direction. */
+@Composable
+private fun PodcastSortButton(sort: PodcastSort, onSort: (PodcastSort) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val label = PODCAST_ORDER_LABELS.first { it.first == sort.order }.second
+    Box {
+        TextButton(onClick = { open = true }) {
+            Text(stringResource(R.string.library_sort_button, stringResource(label), if (sort.ascending) "↑" else "↓"))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for ((order, name) in PODCAST_ORDER_LABELS) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(name)) },
+                    leadingIcon = { RadioButton(selected = order == sort.order, onClick = null) },
+                    onClick = {
+                        open = false
+                        if (order != sort.order) onSort(PodcastSort(order))
+                    },
+                )
+            }
+            HorizontalDivider()
+            for (ascending in listOf(true, false)) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(
+                                if (ascending) R.string.library_sort_ascending else R.string.library_sort_descending,
+                            ),
+                        )
+                    },
+                    leadingIcon = { RadioButton(selected = ascending == sort.ascending, onClick = null) },
+                    onClick = {
+                        open = false
+                        if (ascending != sort.ascending) onSort(sort.copy(ascending = ascending))
+                    },
+                )
+            }
+        }
+    }
+}
 
 /**
  * Filter chips for a list of shows, shared by search and the library: languages (with All),
@@ -524,11 +617,15 @@ private fun ShowFilterChips(
     searchToggles: Boolean = false,
     transcriptsToggle: Boolean = false,
     labelCategories: Boolean = false,
+    categoryCounts: Map<String, Int> = emptyMap(),
+    leading: (@Composable () -> Unit)? = null,
 ) {
     Row(
         Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        leading?.invoke()
         for (language in languages) {
             FilterChip(
                 selected = filters.language == language,
@@ -572,7 +669,10 @@ private fun ShowFilterChips(
             FilterChip(
                 selected = filters.category == category,
                 onClick = { onFilters(filters.copy(category = category.takeIf { filters.category != it })) },
-                label = { Text(if (labelCategories) categoryLabel(category) else category) },
+                label = {
+                    val label = if (labelCategories) categoryLabel(category) else category
+                    Text(categoryCounts[category]?.let { "$label $it" } ?: label)
+                },
             )
         }
     }

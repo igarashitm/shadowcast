@@ -94,6 +94,9 @@ data class Settings(
      * to false before the first release.
      */
     val debugMenu: Boolean = true,
+    /** The Podcasts tab's order (a `PodcastOrder` name) and direction, app-wide and not synced. */
+    val podcastOrder: String = "Title",
+    val podcastAscending: Boolean = true,
     /** Podcast directories Add podcast doesn't search (#71), by `Directory` name; all are searched by default. */
     val disabledDirectories: Set<String> = emptySet(),
     /** The sync file's document URI (#70, experimental), or empty while sync is off. */
@@ -167,6 +170,8 @@ class AppSettings(private val prefs: SharedPreferences) {
             putBoolean(KEY_DEBUG_MENU, next.debugMenu)
             putString(KEY_SYNC_FILE, next.syncFile)
             putStringSet(KEY_DISABLED_DIRECTORIES, next.disabledDirectories)
+            putString(KEY_PODCAST_ORDER, next.podcastOrder)
+            putBoolean(KEY_PODCAST_ASCENDING, next.podcastAscending)
         }
         _settings.value = next
     }
@@ -220,6 +225,8 @@ class AppSettings(private val prefs: SharedPreferences) {
             syncFile = prefs.getString(KEY_SYNC_FILE, null) ?: defaults.syncFile,
             disabledDirectories = prefs.getStringSet(KEY_DISABLED_DIRECTORIES, null)?.toSet()
                 ?: defaults.disabledDirectories,
+            podcastOrder = prefs.getString(KEY_PODCAST_ORDER, null) ?: defaults.podcastOrder,
+            podcastAscending = prefs.getBoolean(KEY_PODCAST_ASCENDING, defaults.podcastAscending),
         )
     }
 
@@ -260,5 +267,7 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_DEBUG_MENU = "debugMenu"
         const val KEY_SYNC_FILE = "syncFile"
         const val KEY_DISABLED_DIRECTORIES = "disabledDirectories"
+        const val KEY_PODCAST_ORDER = "podcastOrder"
+        const val KEY_PODCAST_ASCENDING = "podcastAscending"
     }
 }

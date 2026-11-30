@@ -314,6 +314,7 @@ fun ShadowcastApp(
                     podcasts = podcasts,
                     library = podcastLibrary,
                     onLibraryFilters = podcastsVm::setLibraryFilters,
+                    onLibrarySort = podcastsVm::setPodcastSort,
                     refreshingPodcasts = refreshingPodcasts,
                     addPodcast = addPodcast,
                     import = import,

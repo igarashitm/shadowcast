@@ -42,25 +42,39 @@ class LibraryPageTest {
 
     @Test
     fun languageFromTheFeedKeepsUnknownSubscriptions() {
-        assertEquals(listOf(english, old, tech), page.copy(filters = ShowFilters(language = "en")).shown)
-        assertEquals(listOf(japanese, old), page.copy(filters = ShowFilters(language = "ja")).shown)
+        assertEquals(listOf(english, old, tech), page.copy(requested = ShowFilters(language = "en")).shown)
+        assertEquals(listOf(japanese, old), page.copy(requested = ShowFilters(language = "ja")).shown)
         assertEquals(listOf("en", "ja"), page.languageChoices)
     }
 
     @Test
     fun categoryAndTranscriptsCombine() {
-        assertEquals(listOf("Education", "Language Learning", "Technology"), page.categories)
-        assertEquals(listOf(english, japanese), page.copy(filters = ShowFilters(category = "Education")).shown)
-        assertEquals(listOf(english), page.copy(filters = ShowFilters(hasTranscripts = true)).shown)
+        assertEquals(listOf("Education", "Education", null, "Technology"), page.primaries)
+        assertEquals(listOf(english, japanese), page.copy(requested = ShowFilters(category = "Education")).shown)
+        assertEquals(
+            "a subcategory isn't a chip of its own",
+            ShowFilters(category = null),
+            page.copy(requested = ShowFilters(category = "Language Learning")).filters,
+        )
+        assertEquals(listOf(english), page.copy(requested = ShowFilters(hasTranscripts = true)).shown)
         assertTrue(page.anyTranscripts)
         assertFalse(page.copy(podcasts = listOf(japanese)).anyTranscripts)
     }
 
     @Test
+    fun aCategoryNoSubscriptionHasAnyMoreFallsBackToAll() {
+        val chosen = page.copy(requested = ShowFilters(category = "Technology"))
+        assertEquals(listOf(tech), chosen.shown)
+        val afterUnsubscribe = chosen.copy(podcasts = listOf(english, japanese, old))
+        assertEquals(null, afterUnsubscribe.filters.category)
+        assertEquals(listOf(english, japanese, old), afterUnsubscribe.shown)
+    }
+
+    @Test
     fun hiddenByFiltersOnlyWhenTheLibraryIsNotEmpty() {
-        assertTrue(page.copy(filters = ShowFilters(language = "ja", category = "Technology")).hiddenByFilters)
+        assertTrue(page.copy(requested = ShowFilters(language = "ja", category = "Technology")).hiddenByFilters)
         assertFalse(page.hiddenByFilters)
-        assertFalse(page.copy(podcasts = emptyList(), filters = ShowFilters(hasTranscripts = true)).hiddenByFilters)
+        assertFalse(page.copy(podcasts = emptyList(), requested = ShowFilters(hasTranscripts = true)).hiddenByFilters)
     }
 
     @Test

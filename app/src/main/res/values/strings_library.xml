@@ -294,4 +294,13 @@
     <string name="category_technology">Technology</string>
     <string name="category_true_crime">True Crime</string>
     <string name="category_tv_film">TV &amp; Film</string>
+    <string name="category_other">Other</string>
+    <string name="library_no_category">No category</string>
+    <string name="library_sort_title">Title</string>
+    <string name="library_sort_subscribed">Subscribed</string>
+    <string name="library_sort_category">Category</string>
+    <string name="library_sort_updated">Recently updated</string>
+    <string name="library_sort_button">Sort: %1$s %2$s</string>
+    <string name="library_sort_ascending">Ascending</string>
+    <string name="library_sort_descending">Descending</string>
 </resources>

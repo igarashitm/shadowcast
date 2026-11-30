@@ -244,4 +244,13 @@
     <string name="category_technology">テクノロジー</string>
     <string name="category_true_crime">トゥルークライム</string>
     <string name="category_tv_film">テレビ/映画</string>
+    <string name="category_other">その他</string>
+    <string name="library_no_category">カテゴリなし</string>
+    <string name="library_sort_title">タイトル</string>
+    <string name="library_sort_subscribed">購読日</string>
+    <string name="library_sort_category">カテゴリ</string>
+    <string name="library_sort_updated">最近の更新</string>
+    <string name="library_sort_button">並び順: %1$s %2$s</string>
+    <string name="library_sort_ascending">昇順</string>
+    <string name="library_sort_descending">降順</string>
 </resources>

@@ -57,6 +57,7 @@ import androidx.compose.ui.zIndex
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.LibraryPage
+import io.github.igarashitm.shadowcast.data.PodcastSort
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
 import io.github.igarashitm.shadowcast.feed.ShowFilters
 
@@ -87,6 +88,7 @@ fun LibraryScreen(
     podcasts: List<PodcastWithCount>,
     library: LibraryPage,
     onLibraryFilters: (ShowFilters) -> Unit,
+    onLibrarySort: (PodcastSort) -> Unit,
     refreshingPodcasts: Boolean,
     addPodcast: AddPodcastState?,
     import: ImportState,
@@ -153,6 +155,7 @@ fun LibraryScreen(
                         PaddingValues(),
                         onOpenPodcast,
                         onLibraryFilters,
+                        onLibrarySort,
                     )
                 }
 

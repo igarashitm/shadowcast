@@ -13,6 +13,8 @@ import io.github.igarashitm.shadowcast.data.EpisodeListing
 import io.github.igarashitm.shadowcast.data.EpisodeSort
 import io.github.igarashitm.shadowcast.data.FetchedFeed
 import io.github.igarashitm.shadowcast.data.LibraryPage
+import io.github.igarashitm.shadowcast.data.PodcastOrder
+import io.github.igarashitm.shadowcast.data.PodcastSort
 import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.Retranscribe
 import io.github.igarashitm.shadowcast.data.db.PodcastEntity
@@ -147,8 +149,20 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The Podcasts tab: subscriptions with the filters the user chose, kept in settings across restarts. */
     val library: StateFlow<LibraryPage> = combine(podcasts, app.container.settings.settings) { list, settings ->
-        LibraryPage(list, settings.libraryFilters, settings.studyLanguage)
+        val order = PodcastOrder.entries.firstOrNull { it.name == settings.podcastOrder } ?: PodcastOrder.Title
+        LibraryPage(
+            list,
+            settings.libraryFilters,
+            settings.studyLanguage,
+            PodcastSort(order, settings.podcastAscending),
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryPage(emptyList(), ShowFilters(), "en"))
+
+    fun setPodcastSort(sort: PodcastSort) {
+        getApplication<Application>().container.settings.update {
+            it.copy(podcastOrder = sort.order.name, podcastAscending = sort.ascending)
+        }
+    }
 
     fun setLibraryFilters(filters: ShowFilters) {
         getApplication<Application>().container.settings.update { it.withLibraryFilters(filters) }
