@@ -19,7 +19,8 @@ interface PodcastDao {
             "AS unplayedCount, " +
             "EXISTS (SELECT 1 FROM episodes WHERE episodes.podcastId = podcasts.id AND " +
             "(transcriptUrl IS NOT NULL OR textTranscriptUrl IS NOT NULL)) " +
-            "AS hasTranscripts " +
+            "AS hasTranscripts, " +
+            "(SELECT MAX(publishedAt) FROM episodes WHERE episodes.podcastId = podcasts.id) AS latestPublishedAt " +
             "FROM podcasts ORDER BY title COLLATE NOCASE",
     )
     fun observeAll(): Flow<List<PodcastWithCount>>

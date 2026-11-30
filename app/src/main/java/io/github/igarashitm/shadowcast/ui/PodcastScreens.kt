@@ -140,6 +140,7 @@ private fun PodcastListContent(
                         Text(item.podcast.title, style = MaterialTheme.typography.titleMedium)
                         val summary = listOfNotNull(
                             item.podcast.author,
+                            item.latestPublishedAt?.let { recentDate(it) },
                             episodeCount(item.episodeCount),
                             item.unplayedCount.takeIf { it > 0 }
                                 ?.let { pluralStringResource(R.plurals.library_unplayed_count, it, it) },
@@ -333,6 +334,7 @@ private fun SearchResults(
                     )
                     val details = listOfNotNull(
                         result.author,
+                        result.releasedAt?.let { recentDate(it) },
                         result.genres.firstOrNull()?.let { categoryLabel(it) },
                         result.episodeCount?.let { episodeCount(it) },
                         if (result.explicit) stringResource(R.string.library_explicit) else null,
@@ -470,6 +472,15 @@ private fun PreviewHeader(state: PreviewState, subscribing: Boolean, message: Ui
             ShowNotesText(notes, Modifier.padding(top = 8.dp), maxLines = COLLAPSED_NOTES_LINES * 2)
         }
     }
+}
+
+/** A show's latest episode date as the lists show it ([RecentDate]). */
+@Composable
+internal fun recentDate(ms: Long): String = when (val date = RecentDate.of(ms, System.currentTimeMillis())) {
+    RecentDate.Today -> stringResource(R.string.library_date_today)
+    RecentDate.Yesterday -> stringResource(R.string.library_date_yesterday)
+    is RecentDate.DaysAgo -> pluralStringResource(R.plurals.library_date_days_ago, date.days, date.days)
+    is RecentDate.On -> date.text
 }
 
 /** Apple's top-level categories in the device's language; others (subcategories) as Apple names them. */

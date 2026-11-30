@@ -267,6 +267,13 @@
     <string name="library_type_to_search_category">Type a search to find podcasts in %1$s.</string>
     <string name="library_search_directory_failed">Couldn\'t search %1$s just now; these are the other directories\' results.</string>
     <string name="library_search_no_directories">No podcast directory is turned on. Turn one on in Settings › Podcast search.</string>
+    <!-- A show's latest episode date on its row. -->
+    <string name="library_date_today">Today</string>
+    <string name="library_date_yesterday">Yesterday</string>
+    <plurals name="library_date_days_ago">
+        <item quantity="one">%1$d day ago</item>
+        <item quantity="other">%1$d days ago</item>
+    </plurals>
     <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
     <string name="category_arts">Arts</string>
     <string name="category_business">Business</string>

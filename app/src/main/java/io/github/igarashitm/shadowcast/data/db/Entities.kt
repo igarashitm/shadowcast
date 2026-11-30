@@ -137,4 +137,6 @@ data class PodcastWithCount(
     @ColumnInfo(name = "unplayedCount") val unplayedCount: Int,
     /** Some episode links a publisher transcript; a query, not a column (about 1 ms per 30,000 episodes). */
     @ColumnInfo(name = "hasTranscripts") val hasTranscripts: Boolean = false,
+    /** When the newest episode was published, if any episode says. */
+    @ColumnInfo(name = "latestPublishedAt") val latestPublishedAt: Long? = null,
 )

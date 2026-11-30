@@ -218,6 +218,12 @@
     <string name="library_type_to_search_category">%1$s のポッドキャストを探すには、検索する言葉を入力してください。</string>
     <string name="library_search_directory_failed">%1$s を検索できませんでした。他のディレクトリの結果を表示しています。</string>
     <string name="library_search_no_directories">ポッドキャストのディレクトリがすべてオフです。設定 › ポッドキャスト検索でオンにしてください。</string>
+    <!-- A show's latest episode date on its row. -->
+    <string name="library_date_today">今日</string>
+    <string name="library_date_yesterday">昨日</string>
+    <plurals name="library_date_days_ago">
+        <item quantity="other">%1$d日前</item>
+    </plurals>
     <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
     <string name="category_arts">アート</string>
     <string name="category_business">ビジネス</string>
