@@ -239,6 +239,9 @@ class DictionaryStore(
         }
     }.getOrNull()
 
+    /** The installed pack [id]'s headwords, or null when it isn't installed. */
+    suspend fun headwords(id: String): List<String>? = withContext(Dispatchers.IO) { pack(id)?.headwords() }
+
     @Synchronized
     private fun pack(id: String): DictionaryPack? {
         open[id]?.let { return it.second }

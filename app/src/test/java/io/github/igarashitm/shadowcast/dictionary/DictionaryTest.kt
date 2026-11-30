@@ -30,6 +30,14 @@ class DictionaryTest {
     private val jmdict by lazy { pack("ja-en") }
 
     @Test
+    fun aPackListsItsHeadwordsByKey() {
+        val words = english.headwords()
+        assertTrue(words.isNotEmpty())
+        assertTrue(words.all { it == DictionaryPack.key(it) })
+        assertEquals(words.size, words.toSet().size)
+    }
+
+    @Test
     fun packsDescribeThemselves() {
         val meta = english.meta()
         assertEquals("en-en", meta["id"])

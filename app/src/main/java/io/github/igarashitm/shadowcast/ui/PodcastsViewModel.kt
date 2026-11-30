@@ -36,6 +36,8 @@ import io.github.igarashitm.shadowcast.feed.SearchMerge
 import io.github.igarashitm.shadowcast.feed.SearchPage
 import io.github.igarashitm.shadowcast.feed.SearchResult
 import io.github.igarashitm.shadowcast.feed.ShowFilters
+import io.github.igarashitm.shadowcast.feed.WordCompletion
+import io.github.igarashitm.shadowcast.transcript.CommonWords
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -269,13 +271,16 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
             }
             _add.update { it?.copy(searching = true) }
             DebugLog.i("Podcasts", "Searching ${enabled.joinToString { it.directory.displayName }} for \"$query\"")
+            val appleQuery = if (enabled.any { it.directory == Directory.Apple }) completion().complete(query) else null
+            if (appleQuery != null) DebugLog.i("Podcasts", "Search \"$query\" → Apple \"$appleQuery\"")
             val answers = LinkedHashMap<Directory, List<SearchResult>>()
             val failed = LinkedHashMap<Directory, SearchError?>()
             coroutineScope {
                 for (directory in enabled) {
                     launch {
                         try {
-                            answers[directory.directory] = directory.search(query)
+                            val asked = if (directory.directory == Directory.Apple) appleQuery ?: query else query
+                            answers[directory.directory] = directory.search(asked)
                             showAnswers(query, answers, failed.keys.toList(), searching = true)
                         } catch (e: CancellationException) {
                             throw e
@@ -301,6 +306,26 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
             val results = showAnswers(query, answers, failed.keys.toList(), searching = false)
             identifyLanguages(results)
         }
+    }
+
+    /** The completion for Apple's half-typed last words, with the words it was built from. */
+    private var wordCompletion: Pair<String, WordCompletion>? = null
+
+    /**
+     * Apple's last-word completion ([WordCompletion]), built once per word source: the installed
+     * English dictionary pack's headwords, else the bundled common-words list.
+     */
+    private suspend fun completion(): WordCompletion {
+        val dictionaries = getApplication<Application>().container.dictionaries
+        val source = if (ENGLISH_PACK in dictionaries.installed()) ENGLISH_PACK else COMMON_WORDS
+        wordCompletion?.takeIf { it.first == source }?.let { return it.second }
+        val built = withContext(Dispatchers.Default) {
+            val words = (if (source == ENGLISH_PACK) dictionaries.headwords(ENGLISH_PACK) else null)
+                ?: CommonWords.load(getApplication())
+            WordCompletion(words)
+        }
+        wordCompletion = source to built
+        return built
     }
 
     /** Shows the merged [answers] so far ([SearchMerge]); returns the results shown. */
@@ -733,6 +758,8 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
+        const val ENGLISH_PACK = "en-en"
+        const val COMMON_WORDS = "common-words"
         const val KEEP_NEWEST = 1
         const val IMPORT_PARALLELISM = 4
     }

@@ -38,6 +38,9 @@ interface DictionaryPack {
     /** Lemma keys for an inflected form's key, from the pack's form-of data. */
     fun lemmas(key: String): List<String>
 
+    /** Every entry's key, e.g. to complete a half-typed search word (#71). */
+    fun headwords(): List<String>
+
     companion object {
         /**
          * The key an entry is stored and looked up by: NFKC, lower case, typographic apostrophes
@@ -97,4 +100,7 @@ class SqlDictionaryPack(private val rows: SqlRows) : DictionaryPack {
 
     override fun lemmas(key: String): List<String> =
         rows.query("SELECT lemma FROM forms WHERE form = ?", listOf(key)).mapNotNull { it["lemma"] }.distinct()
+
+    override fun headwords(): List<String> =
+        rows.query("SELECT DISTINCT key FROM entries", emptyList()).mapNotNull { it["key"] }
 }
