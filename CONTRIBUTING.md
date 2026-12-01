@@ -60,7 +60,7 @@ in English.
 ## Device checks
 
 Changes that need a device get a checklist item in issue
-[#38](https://github.com/igarashitm/shadowcast/issues/38), which the maintainer works through on real
+[#74](https://github.com/igarashitm/shadowcast/issues/74), which the maintainer works through on real
 hardware.
 
 ## Code of conduct
