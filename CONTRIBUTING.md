@@ -6,6 +6,11 @@ change looks like and how changes are checked. [`AGENTS.md`](AGENTS.md) holds th
 (architecture, code style, tests, privacy), written for people and coding agents alike; please read
 it before a larger change.
 
+## Pull requests
+
+**Pull requests aren't accepted yet.** To report a problem or suggest a change, please open an
+issue first.
+
 ## Build and test
 
 You need JDK 17 and the Android SDK (`compileSdk` 36). Then:
@@ -57,12 +62,6 @@ in English.
 Changes that need a device get a checklist item in issue
 [#38](https://github.com/igarashitm/shadowcast/issues/38), which the maintainer works through on real
 hardware.
-
-## Contributor licence agreement
-
-> **To be decided.** Whether contributions need a contributor licence agreement, and its text, will
-> be settled before outside contributions are accepted. Until then, please open an issue to discuss a
-> change before sending a pull request.
 
 ## Code of conduct
 

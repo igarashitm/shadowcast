@@ -1,40 +1,70 @@
 # Shadowcast
 
-An Android app for English listening and shadowing practice with podcast audio.
-
-Open an episode, read along as the transcript highlights the word being spoken, and tap any word to jump there and play. Transcripts are generated on-device, so there are no episode limits or API costs.
+Shadowcast is an Android podcast player for language learners. It turns any podcast into
+listening and shadowing practice: open an episode, read along as the transcript highlights each
+word as it's spoken, tap a word to jump there, repeat a phrase until you can say it, and look up
+words and idioms in context. Transcription, lookups and translation run on the device, so there
+are no episode limits, no API costs and no account. It's built for English and Japanese learners.
 
 ## Status
 
-Early development. Opening an episode starts playback immediately and transcribes it on-device in the background, phrase by phrase from the start, so the transcript fills in ahead of where you're listening.
+Shadowcast is **pre-1.0 and under active development**. It is built for its author's own
+practice first, so features change quickly and breaking changes (settings, saved data, the sync
+file) are to be expected until 1.0. Debug builds of every push to `main` are published on the
+[`latest-debug` pre-release](https://github.com/igarashitm/shadowcast/releases/tag/latest-debug)
+([shadowcast-debug.apk](https://github.com/igarashitm/shadowcast/releases/download/latest-debug/shadowcast-debug.apk));
+they are signed with a stable debug key, so each one installs as an update over the previous one.
+There is no store release yet.
 
-Planned work is on the [Shadowcast board](https://github.com/users/igarashitm/projects/1), grouped into epics: podcast library, transcription quality and learning tools. Out of scope for now: cloud sync between devices, accounts and recommendations.
+## Screenshots
 
-## Features (prototype)
+_TODO: the player with a highlighted transcript, the lookup sheet with its dictionary and
+explanation cards, and podcast search._
 
-- **Podcasts**: search the Apple Podcasts directory by name (filter the results by language, guessed on the device and set to the language you study by default, by category, active in the last 3 months, or without explicit shows) and subscribe in one tap, paste an RSS or Atom feed address, or import an OPML export from another podcast app (Podcast Addict, Snipd, …); each podcast's page shows its description, categories and website and lists its episodes, and each episode has a page with its show notes (links open in the browser; images and scripts are never loaded) and chapters. Feeds are checked in the background, and each podcast keeps its newest unplayed episodes downloaded (3 by default, on Wi-Fi). Tap any other episode to download it (in the background, resumable) into `Android/media/io.github.igarashitm.shadowcast/<podcast>/`; downloaded episodes play and transcribe like local files. Episodes are marked played near the end, or by hand. The Podcasts tab filters your subscriptions the same way, by the feed's language, its categories, or *Has transcripts*, and remembers the choice.
-- **Settings**: export subscriptions as OPML, refresh interval, Wi-Fi only, a storage limit for automatic downloads, removing played downloads after a day or a week, the transcription *Engine* (Automatic, Parakeet or ML Kit Basic) and its Parakeet model, *Use Gemini Nano for lookups if available* (off behaves like a device without it), and *About › Model credits*.
-- **Sync between devices (experimental)**: subscriptions, played marks, positions and Up Next through one file in Google Drive (or another storage app) that every device picks in *Settings › Sync*; see Privacy below.
-- **Up Next**: new downloads join a queue (at the end, at the front, or not at all, per podcast) that plays through in order when an episode ends; a phrase loop keeps you where you are. Drag to reorder, or use *Play next* on any episode; played episodes leave it. The player has Details, Transcript and Up Next pages (swipe or tap the tabs). A mini player keeps the current episode at hand while browsing, and on app start offers the one play would resume (paused where you left it).
-- **Recent**: recently opened episodes and audio files with playback position and transcript progress; reopening resumes where you left off.
-- **Background transcription**, on the device: [ML Kit GenAI Speech Recognition](https://developers.google.com/ml-kit/genai/speech-recognition/android) with Gemini Nano ("Advanced") where AICore supports it; elsewhere NVIDIA's [Parakeet TDT](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), once you download a model (the first transcription offers *High accuracy*, 0.6B, 661 MB, or *Standard*, 110M, 137 MB, recommending one for the device); ML Kit's classic model ("Basic") until then or when chosen in Settings. In the benchmark on a MediaTek tablet ([#40](https://github.com/igarashitm/shadowcast/issues/40)) Parakeet had a word error rate of about 10% against Basic's 18%, and ran 2.5 to 10 times faster. Saved as it goes, and resumed if interrupted. While the app is open and idle, the next two downloaded Up Next episodes are transcribed ahead, so their transcripts are usually ready when they start. To redo several transcripts, e.g. after switching engines, use *Re-transcribe downloaded episodes* on a podcast's page or *Re-transcribe* in Settings (by the engine that made them); they are queued the same way, the episode you're playing goes first, and Cancel stops the ones still waiting.
-- **Languages**: each episode has a spoken language: the one chosen on the podcast's page (⋮ › Language), else the feed's `<language>`, else the study language set in Settings (English or 日本語; opened files choose theirs in the player menu). It decides the recognizer locale, lookups and translation. Japanese episodes are transcribed by ML Kit with ja-JP (Advanced where available, otherwise Basic, which Google marks beta for Japanese); the English-only parts switch off with a note: Parakeet, and Gemini Nano explanations, which are marked as possibly unreliable outside English. Name correction works for Japanese by reading (below).
-- **Publisher transcripts**: when a feed links a timed transcript ([`podcast:transcript`](https://podcasting2.org/docs/podcast-namespace/tags/transcript) as WebVTT, SRT or JSON), it is used instead of on-device transcription: names spelled right and real timings, with no waiting. Untimed transcripts (HTML or plain text, like The Changelog's) are timed by the on-device transcription of the same audio: the publisher's words, with speaker names, take the recognized words' times, and words recognition missed still appear in place (*Publisher (timed on device)*). The publisher's and the on-device transcript are kept side by side; the player menu switches between them instantly and remembers the choice per episode. A podcast whose feed links transcripts shows *Has transcripts* on its page. Hosts often insert ads when an episode is downloaded, which the publisher's transcript doesn't have, so Shadowcast syncs the transcript with the downloaded audio: it recognizes a few short samples on the device (a few percent of the episode), matches them to the transcript, and marks the inserted ads (*Ad · tap to skip*).
-- **Read-along**: the word being spoken is highlighted and the transcript follows playback. Tap any word to jump there.
-- **Speaker labels**: turn on *Speaker labels* in Settings and on-device transcripts mark who is speaking (Speaker 1, Speaker 2…; tap a name to rename it), from a voice model that runs on the device ([sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)). The default model is downloaded once; you can also pick a model file you downloaded yourself, for example one licensed for personal use only. Publisher transcripts use the names they contain. Once an episode is transcribed, all its phrases are grouped by voice again, which fixes labels the first pass merged or split while it was streaming. A name you give stays with that voice: later phrases, a restart, and the podcast's next episodes, where remembered voices are named automatically (tap the name and choose *Not …* if one is wrong). An untimed publisher transcript that names its speakers (The Changelog) names the voices too. While transcription falls behind, voice embeddings wait and are computed after it finishes.
-- **Transcript translation**: *Translate…* in the player menu puts an on-device translation (ML Kit Translation) under every phrase, starting from where you are listening and keeping up with a transcription in progress. Saved per episode and language; works offline once the language model is downloaded, and without Gemini Nano.
-- **Shadowing controls**: a seek bar, previous/next phrase, loop the current phrase, -3s, 0.75x / 0.85x / 1.0x.
-- **Background playback**: keeps playing with the screen off, with the media notification, lock screen and headset controls; previous/next there also move phrase by phrase. Pauses when headphones disconnect. After a reboot, or once the app has stopped, play on a headset or the system's media controls resumes the last episode where you left it; if that one was finished, the first episode in Up Next starts from its saved position instead (a finished episode is never started over).
-- **Lookup**: long-press a word and drag across an idiom or short clause (up to 20 words, across phrases), and lift your finger for a meaning, nuance and example from Gemini Nano via the ML Kit Prompt API, with the episode's title and show notes as background. Choose the lookup language in the sheet: English by default; in Japanese (or Korean, Chinese, Spanish, …) every part is translated on-device with ML Kit Translation, and devices without Gemini Nano get a translation of the expression and its sentence. Long-press and drag inside an answer to look up a word from it (in any language, e.g. Japanese, split into words by ICU); lookups stack in the sheet, with Back and a trail of earlier lookups to jump to.
-- **Offline dictionaries**: download English, Japanese or Japanese → English packs in *Settings › Dictionaries*. A lookup shows the dictionary entry at once, idioms first ("got the hang of it" finds *get the hang of*) and in dictionary form ("getting" → *get*, 食べました → 食べる), with Gemini Nano's explanation above it where available; without Gemini Nano the entry is the answer. Answers stay in your lookup language: a same-language dictionary, a bilingual one, or a translation of the definitions.
-- **Pause to repeat**: playback pauses after each phrase so you can say it back, then goes on, also with the screen off (the logic is in the playback service). The gap is 0.75×, 1× or 1.5× the phrase's length (at least a second) or a fixed 3 or 5 s; optionally each phrase plays twice first, and a short quiet tone marks the pause (off by default). The phrase loop takes precedence, ads (#56) play through without a pause, and Up Next continues with the mode on. Toggle it in the player's ⋮ menu, Settings, or the media notification, which sends a session command, so it works without opening the app.
-- **Android Auto and Wear OS (listen only)**: the playback service is a Media3 library service, so Android Auto lists Up Next, Downloads, Podcasts (with their downloaded episodes) and Recent, plays from them like the app (from where you left off, Up Next continuing), takes voice requests ("play … on Shadowcast"), and shows *Repeat phrase* and *Pause to repeat* buttons, as do the notification and the watch's media controls. No transcripts on car screens. Pause to repeat works there too: the service reads the playing episode's phrases itself. Only the app, Android Auto, Assistant, the Wear OS app, System UI and controllers Android vouches for may connect (`playback/ControllerPolicy`), the named apps only with their known signing certificates; others are rejected and logged. Android Auto apps on Google Play go through Google's car app quality review; a personal build needs Android Auto's developer mode with *Unknown sources* turned on.
-- **Pronunciation**: lookups show the pack's IPA (UK and US where Wiktionary has them) or the Japanese reading and pitch-accent type, and offer *▶ As said here* (the selected words from the episode, then back to where you were) and, for one or two words, *▶ Standard* (Android's text-to-speech voice for the word's language, on the device). The first lookup offers the dictionary download on every device.
-- **On-device explanations without Gemini Nano (beta, off by default)**: with *Settings › Explain with an on-device model (beta)*, lookups on a device without Gemini Nano are explained by a downloaded open model (Gemma 4 E2B, or Qwen3.5 0.8B on devices with less memory; Apache-2.0, run with LiteRT-LM), asked with the same dictionary-based prompt. The first lookup offers the model with its size; a model better for a language would only be suggested when that language comes up. While it answers, Parakeet's memory is freed and transcription waits.
+## Features
 
-Nothing is tested on a real device yet.
+**Podcasts**
+- Search Apple Podcasts and fyyd together, filter by language, category and recent activity, or
+  browse category charts; subscribe by feed address or import an OPML file from another app.
+- Podcast and episode pages with show notes and chapters; background feed refresh and automatic
+  downloads of the newest episodes (Wi-Fi only by default).
+- Up Next queue with drag to reorder, Recent, a mini player, and played marks and positions that
+  resume where you left off.
 
-Later ideas: an exact-timing transcriber (ML Kit streaming mode) to compare against the estimates, record-and-compare for pronunciation, pitch/intonation overlay.
+**Transcripts**
+- On-device transcription in the background, phrase by phrase, so the transcript fills in ahead
+  of where you're listening: ML Kit GenAI Speech Recognition (with Gemini Nano where available),
+  or NVIDIA's Parakeet through sherpa-onnx once you download a model.
+- Publisher transcripts (`podcast:transcript`) are used when a feed has them; untimed ones are
+  timed against the audio on the device, and ads inserted into the download are marked so you can
+  skip them.
+- Names from the show notes correct misrecognized names, in English and Japanese.
+- Optional speaker labels, and an on-device translation under every phrase.
+
+**Practice**
+- Read-along highlighting that follows playback; tap any word to jump there.
+- Phrase-by-phrase navigation, a phrase loop, -3 s, and 0.75× / 0.85× / 1.0× speed.
+- **Pause to repeat**: playback pauses after each phrase so you can say it back, also with the
+  screen off and from the media notification.
+
+**Lookups**
+- Long-press a word and drag across an idiom or short clause, then lift your finger.
+- The sheet shows the offline dictionary entry (English and Japanese Wiktionary, JMdict) and,
+  in its own card, an explanation in context from Gemini Nano or, on devices without it, an
+  optional on-device open model (beta).
+- Answers are in your lookup language, translated on the device; pronunciation from the
+  dictionary, the words as said in the episode, and a text-to-speech voice.
+- Look up words inside an answer; lookups stack with Back and a trail.
+
+**Listening anywhere**
+- Background playback with notification, lock screen and headset controls (previous/next move by
+  phrase).
+- Android Auto and Wear OS media controls (listen only).
+- Sync between devices (experimental, off by default): subscriptions, played marks, positions and
+  Up Next through one file in a storage app you choose. See [Privacy](#privacy-and-network-access).
+
+Shadowcast needs Android 12 or newer. Gemini Nano features need a device whose AICore supports
+them; everything else works without it.
 
 ## How transcription works
 
@@ -113,25 +143,19 @@ Adding any other network connection requires updating this section first (see [A
 
 ## Building
 
-Requirements: JDK 17 and the Android SDK (Android Studio installs both). Minimum Android version is 12 (API 31).
+You need JDK 17 and the Android SDK (Android Studio installs both).
 
 ```bash
-./gradlew assembleDebug   # APK lands in app/build/outputs/apk/debug/
-./gradlew spotlessApply   # format code (ktlint)
-./gradlew verify          # formatting, Android Lint, unit tests
+./gradlew :app:assembleDebug   # debug APK in app/build/outputs/apk/debug/
+./gradlew verify               # formatting, Android Lint and unit tests, as CI runs them
 ```
 
-Or open the folder in [Android Studio](https://developer.android.com/studio) and press Run.
+[AGENTS.md](AGENTS.md) has the development rules (architecture, code style, tests, commits) and
+[CONTRIBUTING.md](CONTRIBUTING.md) how to get involved.
 
-Every push to `main` is built by GitHub Actions and published as the `latest-debug` pre-release, so the newest debug APK is always at the same link: [shadowcast-debug.apk](https://github.com/igarashitm/shadowcast/releases/download/latest-debug/shadowcast-debug.apk). It's signed with a stable debug key, so it installs as an update over the previous build. The release notes name the build (`0.1.<run>`), its commit and the build date. Pull request builds don't keep an APK; build one locally to try a change. While the repository is private, the link needs a GitHub login.
-
-The build downloads the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) Android library (Apache-2.0) from its GitHub release once, checks its SHA-256, and keeps it in Gradle's cache, since it isn't published to a Maven repository. The APK includes arm64-v8a and x86_64 native libraries (phones, Intel Chromebooks and the usual emulator).
-
-Third-party models, downloaded on first use and never bundled (credits in *Settings › About › Model credits*): the default speaker model is WeSpeaker ResNet34-LM, trained on VoxCeleb (CC BY 4.0), as converted by sherpa-onnx; the speech models are NVIDIA's Parakeet TDT 0.6B v2 and Parakeet TDT 110M (CC BY 4.0), as int8 ONNX conversions by sherpa-onnx.
-
-Bundled data: `app/src/main/assets/common-words.txt`, the common English words that keep name correction away from ordinary words, comes from [SCOWL](http://wordlist.aspell.net/) 2020.12.07 (sizes 10 to 35, English and American) by Kevin Atkinson, under its permissive licence, whose notice ships beside it as `common-words-LICENSE.txt`. Japanese words are found with [Kuromoji](https://github.com/atilika/kuromoji) (Apache-2.0) and its bundled mecab-ipadic dictionary (NAIST; its licence asks that the no-warranty notice travel with it, so it ships as `kuromoji-ipadic-NOTICE.md` in the app's assets). Offline dictionaries (downloaded, not bundled): English and Japanese from Wiktionary (CC BY-SA 4.0 and GFDL, by its contributors, via wiktextract), and Japanese → English from JMdict, which this app uses in conformance with the licence of the Electronic Dictionary Research and Development Group (CC BY-SA 4.0); credits in *Settings › About › Model credits*.
-
-Unit test coverage (JaCoCo) is tracked on [Codecov](https://app.codecov.io/gh/igarashitm/shadowcast); the HTML report of each run is under its **coverage** artifact.
+The build downloads the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) Android library
+(Apache-2.0) from its GitHub release once and checks its SHA-256, since it isn't published to a
+Maven repository.
 
 ## Measuring accuracy
 
@@ -140,39 +164,23 @@ generated music) with known sentence timings. CI checks the phrase segmenter aga
 debug builds *Debug → Open test podcast* followed by *Timing report* measures, per sentence, how
 far the first highlighted word is from where speech really starts.
 
-## Contributing
+## Licence
 
-Development rules (commit convention, code style, architecture) are in [AGENTS.md](AGENTS.md).
-Commits follow [Conventional Commits](https://www.conventionalcommits.org); enable the local check with
-`git config core.hooksPath .githooks`.
+Shadowcast is free software, licensed under the GNU General Public License version 3 only
+(SPDX: `GPL-3.0-only`); see [LICENSE](LICENSE). An additional permission under section 7 allows
+combining it with Google Play services and ML Kit libraries; see
+[LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md).
 
-## Project layout
+Models and dictionaries are downloaded on first use and never bundled; each keeps its own licence,
+and the app credits them in *Settings › About › Model credits*. Models under non-commercial or
+research-only terms aren't used, as they conflict with the GPL. [THIRD_PARTY.md](THIRD_PARTY.md)
+lists the libraries, models and data with their licences.
 
-```
-app/src/main/java/io/github/igarashitm/shadowcast/
-├── MainActivity.kt
-├── AppContainer.kt              # app-wide singletons (database, repositories)
-├── feed/                        # RSS/Atom parsing, feed fetching (OkHttp), URL and date handling
-├── download/                    # resumable episode downloads (WorkManager)
-├── net/                         # shared HTTP client: User-Agent, https-only redirects
-├── playback/                    # Media3 playback service, phrase-by-phrase media buttons
-├── settings/                    # app preferences
-├── data/                        # Room database, episode store, podcast subscriptions, transcript files
-├── lookup/                      # Gemini Nano explanations
-├── audio/
-│   ├── AudioDecoder.kt          # MediaCodec decode -> 16 kHz mono PCM
-│   ├── LinearResampler.kt
-│   └── PhraseSegmenter.kt       # split at pauses
-├── transcript/
-│   ├── Transcript.kt            # TranscriptWord/Segment + active-word lookup
-│   ├── Transcriber.kt           # progressive transcription interface
-│   ├── MlKitTranscriber.kt
-│   └── WordTimingEstimator.kt
-└── ui/
-    ├── ShadowcastViewModel.kt   # library, player, transcription, lookup
-    ├── PodcastsViewModel.kt     # subscriptions and podcast pages
-    ├── LibraryScreen.kt         # Podcasts and Recent tabs
-    ├── PodcastScreens.kt        # subscriptions list, add dialog, podcast page
-    ├── PlayerScreen.kt
-    └── LookupSheet.kt
-```
+Third-party models, downloaded on first use and never bundled (credits in *Settings › About › Model credits*): the default speaker model is WeSpeaker ResNet34-LM, trained on VoxCeleb (CC BY 4.0), as converted by sherpa-onnx; the speech models are NVIDIA's Parakeet TDT 0.6B v2 and Parakeet TDT 110M (CC BY 4.0), as int8 ONNX conversions by sherpa-onnx.
+
+Bundled data: `app/src/main/assets/common-words.txt`, the common English words that keep name correction away from ordinary words, comes from [SCOWL](http://wordlist.aspell.net/) 2020.12.07 (sizes 10 to 35, English and American) by Kevin Atkinson, under its permissive licence, whose notice ships beside it as `common-words-LICENSE.txt`. Japanese words are found with [Kuromoji](https://github.com/atilika/kuromoji) (Apache-2.0) and its bundled mecab-ipadic dictionary (NAIST; its licence asks that the no-warranty notice travel with it, so it ships as `kuromoji-ipadic-NOTICE.md` in the app's assets). Offline dictionaries (downloaded, not bundled): English and Japanese from Wiktionary (CC BY-SA 4.0 and GFDL, by its contributors, via wiktextract), and Japanese → English from JMdict, which this app uses in conformance with the licence of the Electronic Dictionary Research and Development Group (CC BY-SA 4.0); credits in *Settings › About › Model credits*.
+
+## Trademark
+
+The name "Shadowcast" and the app icon are not covered by the code licence. If you distribute a
+modified version publicly, give it another name and icon.
