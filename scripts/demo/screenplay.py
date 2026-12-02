@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Plays the README screencast's script on the emulator with adb, saving the stills into OUT_DIR.
+
+    screenplay.py OUT_DIR
+
+Starts on the library after flows/demo/prepare.yaml. record.sh records the screen around it.
+
+This uses adb rather than Maestro: while a transcript plays, its UI never settles, and Maestro waits
+several seconds before each step, which made a 30-second script take over 100 seconds. Here, taps
+go to positions read from the UI while it's still, and Maestro keeps the setup and the test flows.
+"""
+
+import os
+import re
+import subprocess
+import sys
+import time
+
+ADB = [os.path.join(os.environ.get("ANDROID_HOME", os.path.expanduser("~/Android/Sdk")), "platform-tools", "adb")]
+NODE = re.compile(r"<node [^>]*>")
+
+
+def adb(*args: str, **kwargs) -> subprocess.CompletedProcess:
+    return subprocess.run(ADB + list(args), check=True, capture_output=True, **kwargs)
+
+
+def screen() -> list[tuple[str, int, int]]:
+    """
+    The labelled nodes on screen (text or content description) with their centres, in reading
+    order: by top edge, since words on one line differ in height (descenders, commas).
+    """
+    adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
+    xml = adb("shell", "cat", "/sdcard/window.xml", text=True).stdout
+    nodes = []
+    for match in NODE.finditer(xml):
+        node = match.group(0)
+        label = re.search(r' text="([^"]*)"', node)[1] or re.search(r' content-desc="([^"]*)"', node)[1]
+        x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
+        if label:
+            nodes.append((y1, x1, (label, (x1 + x2) // 2, (y1 + y2) // 2)))
+    return [node for _, _, node in sorted(nodes)]
+
+
+def find(nodes, label: str, after=None) -> tuple[str, int, int]:
+    start = nodes.index(after) if after else 0
+    found = next((n for n in nodes[start:] if n[0] == label), None)
+    if found is None:
+        sys.exit(f'"{label}" is not on screen')
+    return found
+
+
+def tap(node) -> None:
+    adb("shell", "input", "tap", str(node[1]), str(node[2]))
+
+
+def still(out: str, name: str) -> None:
+    with open(os.path.join(out, f"{name}.png"), "wb") as file:
+        file.write(adb("exec-out", "screencap", "-p").stdout)
+
+
+def select(first, last) -> None:
+    """Long-press [first] and drag to [last], the gesture that selects a phrase to look up."""
+    event = lambda kind, x, y: adb("shell", "input", "motionevent", kind, str(x), str(y))
+    event("DOWN", first[1], first[2])
+    time.sleep(0.9)
+    steps = 8
+    for i in range(1, steps + 1):
+        event("MOVE", first[1] + (last[1] - first[1]) * i // steps, first[2] + (last[2] - first[2]) * i // steps)
+    event("UP", last[1], last[2])
+
+
+def main(out: str) -> None:
+    time.sleep(1)
+    tap(find(screen(), "Shadow Practice"))
+    time.sleep(1.5)
+    still(out, "library")
+    time.sleep(0.5)
+    tap(find(screen(), "Idioms you can use today"))
+    time.sleep(2)
+
+    player = screen()
+    tap(find(player, "⋮"))
+    time.sleep(0.8)
+    tap(find(screen(), "Pause to repeat"))
+    time.sleep(0.8)
+
+    tap(find(player, "Welcome"))
+    time.sleep(4)
+    still(out, "player")
+    time.sleep(8)
+
+    width, height = map(int, re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size", text=True).stdout).groups())
+    adb("shell", "input", "swipe", str(width // 2), str(height * 6 // 10), str(width // 2), str(height * 3 // 10), "400")
+    tap(find(screen(), "piece"))
+    time.sleep(3.5)
+
+    playing = [n for n in screen() if n[0] == "Pause"]
+    if playing:
+        tap(playing[0])
+        time.sleep(0.8)
+    words = screen()
+    piece = find(words, "piece")
+    select(piece, find(words, "cake,", after=piece))
+    time.sleep(3)
+    still(out, "lookup")
+    time.sleep(2)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(sys.argv[1])

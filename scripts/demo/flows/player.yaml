@@ -1,0 +1,23 @@
+# The publisher transcript shows speakers; tapping a word jumps there and plays.
+appId: io.github.igarashitm.shadowcast
+---
+- runFlow: common/setup.yaml
+- runFlow: common/open-episode.yaml
+- assertVisible: "Transcript: Publisher \\(WebVTT\\)"
+- assertVisible: "Linda"
+- scrollUntilVisible:
+    element: "dessert"
+- waitForAnimationToEnd
+# A playing transcript never settles, so taps don't wait for it.
+- tapOn:
+    text: "dessert"
+    waitToSettleTimeoutMs: 500
+    retryTapIfNoChange: false
+- tapOn:
+    text: "Pause"
+    waitToSettleTimeoutMs: 500
+    retryTapIfNoChange: false
+# Without the jump, playback from the start would still be under 0:20 here. The transcript is
+# scrolled to the tapped phrase (0:28), so no phrase time under 0:20 is on screen either.
+- assertNotVisible: "0:[01][0-9]"
+- assertVisible: "Play"

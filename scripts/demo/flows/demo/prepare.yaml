@@ -1,0 +1,13 @@
+# Before recording: a fresh app with the podcast, the Parakeet offer declined and the dictionary
+# downloaded, back on the library. Not part of the video.
+appId: io.github.igarashitm.shadowcast
+---
+- runFlow: ../common/setup.yaml
+- runFlow: ../common/open-episode.yaml
+- longPressOn: "Welcome"
+- runFlow: ../common/download-dictionary.yaml
+- tapOn: "Close sheet"
+- waitForAnimationToEnd
+- tapOn: "‹ Library"
+- tapOn: "‹ Podcasts"
+- assertVisible: "Shadow Practice"

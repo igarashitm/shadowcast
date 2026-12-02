@@ -1,0 +1,12 @@
+# Long-pressing a word opens the lookup sheet with the dictionary card.
+appId: io.github.igarashitm.shadowcast
+---
+- runFlow: common/setup.yaml
+- runFlow: common/open-episode.yaml
+- scrollUntilVisible:
+    element: "cake,"
+- waitForAnimationToEnd
+- longPressOn: "cake,"
+- assertVisible: "“cake”"
+- runFlow: common/download-dictionary.yaml
+- back

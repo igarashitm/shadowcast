@@ -1,0 +1,13 @@
+# From the podcast page, opens the episode on its transcript and declines the Parakeet offer, which
+# the emulator couldn't use anyway.
+appId: io.github.igarashitm.shadowcast
+---
+- tapOn: "Idioms you can use today"
+- runFlow:
+    when:
+      visible: "Better transcripts on this device"
+    commands:
+      - tapOn: "Not now"
+- extendedWaitUntil:
+    visible: "Welcome"
+    timeout: 20000

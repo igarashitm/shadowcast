@@ -1,0 +1,18 @@
+# A fresh app subscribed to the test podcast served by scripts/demo/serve.py, with the debug menu
+# off and the episode downloaded. Ends on the podcast page.
+appId: io.github.igarashitm.shadowcast
+---
+- launchApp:
+    clearState: true
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Enable debug menu"
+- tapOn: "Enable debug menu"
+- back
+- tapOn: "Add podcast"
+- tapOn: "Search by name, or paste a feed address"
+- inputText: ${FEED_URL || "http://10.0.2.2:8000/feed.xml"}
+- tapOn: "Subscribe"
+- extendedWaitUntil:
+    visible: ".*Downloaded"
+    timeout: 60000

@@ -1,0 +1,5 @@
+# Maestro workspace: `maestro test scripts/demo/flows` runs the top-level flows, each from a clean
+# app (#76). common/ holds the shared steps; demo/ holds the segments record.sh chains for the
+# README recording, which keep the app's state between them.
+flows:
+  - "*"

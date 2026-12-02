@@ -1,0 +1,9 @@
+# Subscribing by feed address shows the podcast with its episode and transcript badge.
+appId: io.github.igarashitm.shadowcast
+---
+- runFlow: common/setup.yaml
+- assertVisible: "Shadow Practice"
+- assertVisible: "Has transcripts"
+- assertVisible: "Idioms you can use today"
+- tapOn: "‹ Podcasts"
+- assertVisible: "Shadow Practice"

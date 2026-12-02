@@ -1,0 +1,12 @@
+# In an open lookup sheet: downloads the English dictionary (dictpack's public release) if it's
+# missing, then waits for the dictionary card.
+appId: io.github.igarashitm.shadowcast
+---
+- runFlow:
+    when:
+      visible: "Download the English.*dictionary.*"
+    commands:
+      - tapOn: "Download"
+- extendedWaitUntil:
+    visible: "Dictionary · English.*"
+    timeout: 180000
