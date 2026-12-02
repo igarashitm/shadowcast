@@ -16,6 +16,15 @@ file) are to be expected until 1.0. Debug builds of every push to `main` are pub
 they are signed with a stable debug key, so each one installs as an update over the previous one.
 There is no store release yet.
 
+Shadowcast is also a playground for **on-device AI**: how far local models (Gemini Nano,
+Parakeet, small open LLMs such as Gemma and Qwen) can go for transcription and lookups. Because of
+that, and because it serves its author's own practice first, the app is engineer-oriented for now:
+engine choices, model downloads, a debug menu with benchmarks, and some rough edges. A polished,
+beginner-friendly experience is possible, just not the focus yet.
+
+Most of the code is written with AI coding agents (Claude Code) under the author's direction and
+review; [AGENTS.md](AGENTS.md) is the brief they work from.
+
 ## Screenshots
 
 _TODO: the player with a highlighted transcript, the lookup sheet with its dictionary and
