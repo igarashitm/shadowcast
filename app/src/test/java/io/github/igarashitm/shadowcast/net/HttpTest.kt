@@ -28,6 +28,16 @@ class HttpTest {
     }
 
     @Test
+    fun keepsHttpWhereCleartextIsPermitted() {
+        val local = "http://10.0.2.2:8000/feed.xml".toHttpUrl()
+        assertEquals(local, Http.toHttps(local) { it == "10.0.2.2" })
+        assertEquals(
+            "https://example.com/a".toHttpUrl(),
+            Http.toHttps("http://example.com/a".toHttpUrl()) { it == "10.0.2.2" },
+        )
+    }
+
+    @Test
     fun passesEveryHopThroughUpgrade() {
         val seen = mutableListOf<String>()
         val client = Http.client { url -> url.also { seen += it.encodedPath } }

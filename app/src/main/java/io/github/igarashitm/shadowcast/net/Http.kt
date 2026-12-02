@@ -14,6 +14,8 @@ import okhttp3.Response
  * an http Triton Digital address, for example), and those hosts usually serve https too. So
  * redirects are followed here instead of by OkHttp, upgrading every hop to https; the publisher's
  * redirect chain is still followed as published.
+ *
+ * Hosts [Cleartext] permits stay on http (none in release builds).
  */
 object Http {
     const val USER_AGENT = "Shadowcast/0.1 (Android podcast app)"
@@ -29,7 +31,10 @@ object Http {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    fun toHttps(url: HttpUrl): HttpUrl = if (url.scheme != "http") {
+    fun toHttps(url: HttpUrl, cleartextPermitted: (String) -> Boolean = Cleartext.permitted): HttpUrl = if (
+        url.scheme != "http" ||
+        cleartextPermitted(url.host)
+    ) {
         url
     } else {
         url.newBuilder().scheme("https").apply { if (url.port == 80) port(443) }.build()

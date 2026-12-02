@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast
 
 import android.app.Application
 import android.os.storage.StorageManager
+import android.security.NetworkSecurityPolicy
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -34,6 +35,7 @@ import io.github.igarashitm.shadowcast.feed.PodcastDirectory
 import io.github.igarashitm.shadowcast.feed.PodcastSearch
 import io.github.igarashitm.shadowcast.lookup.MlKitTranslator
 import io.github.igarashitm.shadowcast.lookup.Translator
+import io.github.igarashitm.shadowcast.net.Cleartext
 import io.github.igarashitm.shadowcast.net.Http
 import io.github.igarashitm.shadowcast.playback.NowPlaying
 import io.github.igarashitm.shadowcast.settings.AppSettings
@@ -137,6 +139,7 @@ class ShadowcastApplication :
 
     override fun onCreate() {
         super.onCreate()
+        Cleartext.permitted = NetworkSecurityPolicy.getInstance()::isCleartextTrafficPermitted
         val settings = container.settings.current
         RefreshWorker.schedule(this, settings)
         RefreshWorker.refreshIfStale(this, settings)

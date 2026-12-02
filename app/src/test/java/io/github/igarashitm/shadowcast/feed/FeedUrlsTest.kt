@@ -17,6 +17,15 @@ class FeedUrlsTest {
     }
 
     @Test
+    fun keepsHttpWhereCleartextIsPermitted() {
+        val local = { host: String -> host == "10.0.2.2" }
+        assertEquals("http://10.0.2.2:8000/feed.xml", FeedUrls.normalize("http://10.0.2.2:8000/feed.xml", local))
+        assertEquals("http://10.0.2.2:8000/feed.xml", FeedUrls.normalize("feed:http://10.0.2.2:8000/feed.xml", local))
+        assertEquals("https://example.com/rss", FeedUrls.normalize("http://example.com/rss", local))
+        assertEquals("https://10.0.2.2:8000/feed.xml", FeedUrls.normalize("http://10.0.2.2:8000/feed.xml"))
+    }
+
+    @Test
     fun addsMissingScheme() {
         assertEquals("https://feeds.example.com/show", FeedUrls.normalize("feeds.example.com/show"))
     }

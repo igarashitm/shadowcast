@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        Debug builds only: cleartext to the emulator's host (10.0.2.2), where scripts/demo serves the
+        test podcast as a feed for the README recording (#75). Release builds keep Android's default
+        of refusing all cleartext. The lint suppression repeats the main manifest's, since lint checks
+        each manifest's <application> on its own.
+    -->
+    <application
+        android:networkSecurityConfig="@xml/network_security_config"
+        tools:ignore="MissingIntentFilterForMediaSearch" />
+</manifest>
