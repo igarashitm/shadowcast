@@ -64,6 +64,14 @@ class PhraseSourcingTest {
     }
 
     @Test
+    fun mergeComparesWithAnEmptyCandidate() {
+        val view = PlayingPhrases("a", phrases(0, 2_000))
+        val empty = PlayingPhrases("a", emptyList())
+        assertEquals(view, PhraseSourcing.merge("a", view, empty))
+        assertEquals(view, PhraseSourcing.merge("a", empty, view))
+    }
+
+    @Test
     fun anEpisodeChangeWithoutTheViewModelUsesTheStoredPhrases() {
         val stale = PlayingPhrases("a", phrases(0, 2_000, 4_000, 6_000))
         val next = PlayingPhrases("b", phrases(0))

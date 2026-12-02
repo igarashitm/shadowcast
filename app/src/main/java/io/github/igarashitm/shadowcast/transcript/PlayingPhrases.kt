@@ -56,7 +56,7 @@ object PhraseSourcing {
         val candidates = listOfNotNull(view, stored).filter { playingId != null && it.episodeId == playingId }
         return candidates.maxWithOrNull(
             compareBy<PlayingPhrases>({
-                it.segments.lastOrNull()?.endMs ?: -1
+                it.segments.lastOrNull()?.endMs ?: -1L
             }, { it.segments.size }).thenBy {
                 if (it ===
                     view
