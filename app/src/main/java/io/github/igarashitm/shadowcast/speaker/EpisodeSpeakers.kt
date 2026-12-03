@@ -8,7 +8,7 @@ import org.json.JSONObject
  * The names given to one episode's speakers (#41), kept with its transcript so they survive a
  * restart and reach phrases transcribed later. Keys are the tracker's labels ("Speaker 2").
  * [auto] says where a name the user didn't type came from ([SOURCE_PUBLISHER], [SOURCE_VOICE],
- * [SOURCE_INTRO], [SOURCE_INTRO_KNOWN], [SOURCE_ELIMINATION]);
+ * [SOURCE_INTRO], [SOURCE_INTRO_KNOWN], [SOURCE_MODEL], [SOURCE_MODEL_GUESS], [SOURCE_ELIMINATION]);
  * [rejected] holds names the user said a label isn't, so they are never put back on it.
  * [corrected] keeps, per label, the source of an automatic name the user renamed or rejected, for
  * the naming part of the Speaker report (#77).
@@ -76,12 +76,19 @@ data class EpisodeSpeakers(
         /** The last unnamed speaker, given the one host from the feed not named yet. */
         const val SOURCE_ELIMINATION = "elimination"
 
+        /** Named by the on-device model from the introductions ([IntroPrompt]), matching the feed. */
+        const val SOURCE_MODEL = "model"
+
+        /** Named by the model, sure of an introduction, but matching no one the feed lists. */
+        const val SOURCE_MODEL_GUESS = "model-guess"
+
         /**
          * Whether a name from [source] (null: the user's) teaches the podcast's voices. Names put
          * there by a voice match don't, nor introductions that matched only such a name: the
          * podcast learns from the user, the publisher and the feed, not from its own guesses.
          */
-        fun teaches(source: String?): Boolean = source != SOURCE_VOICE && source != SOURCE_INTRO_KNOWN
+        fun teaches(source: String?): Boolean =
+            source != SOURCE_VOICE && source != SOURCE_INTRO_KNOWN && source != SOURCE_MODEL_GUESS
 
         fun decode(json: String?): EpisodeSpeakers {
             if (json.isNullOrBlank()) return EpisodeSpeakers()
@@ -125,7 +132,8 @@ data class EpisodeSpeakers(
  * The speaker labels of a finished transcription (#41): [SpeakerClustering] over all phrases,
  * mapped onto the labels already shown, then named. A name the user gave wins; otherwise the
  * publisher's speakers name a label, then introductions in the episode ([IntroNames]), then the
- * podcast's remembered voices, and last the one host left ([IntroNames.eliminate]), never with a
+ * podcast's remembered voices, then the model's reading of the introductions ([IntroPrompt], when
+ * asked), and last the one host left ([IntroNames.eliminate]), never with a
  * name the user rejected for that label or one already used.
  */
 object SpeakerFinal {
@@ -140,6 +148,10 @@ object SpeakerFinal {
         val introFindings: List<IntroNames.Finding> = emptyList(),
         /** The label named by [IntroNames.eliminate], if any. */
         val eliminated: String? = null,
+        /** Labels with enough phrases still without a name, which the model can be asked about. */
+        val unnamed: Set<String> = emptySet(),
+        /** The opening phrases with their labels, for [IntroPrompt]. */
+        val opening: List<IntroNames.Phrase> = emptyList(),
     )
 
     fun compute(
@@ -150,6 +162,7 @@ object SpeakerFinal {
         voices: PodcastVoices = PodcastVoices(),
         settings: ClusterSettings = ClusterSettings(),
         candidates: List<IntroNames.Candidate> = emptyList(),
+        modelNames: Map<String, IntroPrompt.Answer> = emptyMap(),
     ): Result {
         val shownBySegment = segments.associate { it.index to it.speaker }
         val clusters = SpeakerClustering.cluster(phrases, settings)
@@ -170,7 +183,8 @@ object SpeakerFinal {
             next = next.autoNamed(label, name, EpisodeSpeakers.SOURCE_PUBLISHER)
         }
         val findings = mutableListOf<IntroNames.Finding>()
-        val intro = IntroNames.find(introPhrases(phrases, labels, segments), candidates, findings)
+        val labelled = introPhrases(phrases, labels, segments)
+        val intro = IntroNames.find(labelled, candidates, findings)
         for ((label, found) in intro) {
             if (label in next.names || label !in present) continue
             val used = next.names.values.any {
@@ -196,14 +210,26 @@ object SpeakerFinal {
             if (name in next.names.values) continue
             next = next.autoNamed(label, name, EpisodeSpeakers.SOURCE_VOICE)
         }
-        val eliminated = IntroNames.eliminate(
-            byLabel.mapValues {
-                it.value.size
-            },
-            next.names,
-            candidates,
-            next.rejected,
-        )
+        for ((label, answer) in modelNames) {
+            if (label in next.names || label !in present || answer.name in next.rejected[label].orEmpty()) continue
+            if (next.names.values.any {
+                    IntroNames.matches(it, answer.name) || IntroNames.matches(answer.name, it)
+                }
+            ) {
+                continue
+            }
+            val source =
+                if (answer.candidate?.fromFeed ==
+                    true
+                ) {
+                    EpisodeSpeakers.SOURCE_MODEL
+                } else {
+                    EpisodeSpeakers.SOURCE_MODEL_GUESS
+                }
+            next = next.autoNamed(label, answer.name, source)
+        }
+        val phraseCounts = byLabel.mapValues { it.value.size }
+        val eliminated = IntroNames.eliminate(phraseCounts, next.names, candidates, next.rejected)
         eliminated?.let { (label, host) -> next = next.autoNamed(label, host.name, EpisodeSpeakers.SOURCE_ELIMINATION) }
 
         val relabelled = HashMap<Int, String>()
@@ -224,7 +250,19 @@ object SpeakerFinal {
                 }
             }
             .toMap()
-        return Result(relabelled, next, learned, present.size, findings, eliminated?.first)
+        val stillUnnamed = phraseCounts.filter { (label, n) ->
+            n >= IntroNames.MIN_PHRASES && label !in next.names
+        }.keys
+        return Result(
+            relabelled,
+            next,
+            learned,
+            present.size,
+            findings,
+            eliminated?.first,
+            stillUnnamed,
+            IntroNames.openingPhrases(labelled),
+        )
     }
 
     /** The labelled phrases with their text, in order, for [IntroNames]. */

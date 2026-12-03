@@ -1,37 +1,47 @@
 package io.github.igarashitm.shadowcast.speaker
 
 import android.content.Context
+import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.lookup.LanguageModel
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /**
  * The speaker work around a transcript (#41), shared by the player and transcribing ahead: the
  * final pass after transcription ([finish]), renames that last and teach the podcast's voices
  * ([rename]), and "Not this person" ([reject]). Glue over [SpeakerFinal], which holds the logic.
  */
-class SpeakerPass(private val context: Context, private val store: EpisodeStore) {
+class SpeakerPass(
+    private val context: Context,
+    private val store: EpisodeStore,
+    private val gate: ModelGate = ModelGate(),
+) {
     private val lock = Mutex()
 
     /**
      * Relabels [episode]'s finished transcript from all its phrase voices, embedding the phrases
-     * that waited first (with [model]), and names speakers from [publisher] (in audio time) and the
-     * podcast's voices. Returns the transcript when it changed, else null.
+     * that waited first (with [model]), and names speakers from [publisher] (in audio time), the
+     * introductions, the podcast's voices and, for speakers still unnamed, the language model
+     * [namingModel] gives (#77; none: not asked). Returns the transcript when it changed, else null.
      */
     suspend fun finish(
         episode: Episode,
         model: File?,
         publisher: List<TranscriptSegment>,
         settings: ClusterSettings = ClusterSettings(),
+        namingModel: suspend () -> LanguageModel? = { null },
     ): List<TranscriptSegment>? = lock.withLock {
         val id = episode.id
         var voices = store.loadVoices(id)
@@ -41,16 +51,14 @@ class SpeakerPass(private val context: Context, private val store: EpisodeStore)
         val podcastVoices = episode.podcastId?.let { store.loadPodcastVoices(it) } ?: PodcastVoices()
         val candidates = store.speakerCandidates(id, podcastVoices.voices.map { it.name })
         val started = System.currentTimeMillis()
-        val result = withContext(Dispatchers.Default) {
-            SpeakerFinal.compute(
-                voices,
-                segments,
-                store.loadSpeakerNames(id),
-                publisher,
-                podcastVoices,
-                settings,
-                candidates,
-            )
+        val names = store.loadSpeakerNames(id)
+        suspend fun compute(answers: Map<String, IntroPrompt.Answer>) = withContext(Dispatchers.Default) {
+            SpeakerFinal.compute(voices, segments, names, publisher, podcastVoices, settings, candidates, answers)
+        }
+        var result = compute(emptyMap())
+        if (result.unnamed.isNotEmpty() && result.opening.isNotEmpty()) {
+            val answers = askModel(episode, result, candidates, namingModel)
+            if (answers.isNotEmpty()) result = compute(answers)
         }
         DebugLog.i(
             TAG,
@@ -89,6 +97,52 @@ class SpeakerPass(private val context: Context, private val store: EpisodeStore)
                 "introductions: ${found.ifEmpty { "none" }}; names by $sources" +
                 (result.eliminated?.let { "; $it by elimination" } ?: ""),
         )
+    }
+
+    /**
+     * The model's names for [result]'s unnamed speakers ([IntroPrompt]), or none when no model is
+     * there or it fails. The log says what it answered, by label and name, not the transcript.
+     */
+    private suspend fun askModel(
+        episode: Episode,
+        result: SpeakerFinal.Result,
+        candidates: List<IntroNames.Candidate>,
+        namingModel: suspend () -> LanguageModel?,
+    ): Map<String, IntroPrompt.Answer> {
+        val model = try {
+            namingModel()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugLog.w(TAG, "No language model for naming speakers", e)
+            null
+        } ?: return emptyMap()
+        val named = result.speakers.names.filterKeys { it !in result.unnamed }
+        val prompt = IntroPrompt.prompt(result.opening, result.unnamed, named, candidates)
+        val started = System.currentTimeMillis()
+        return try {
+            val answer =
+                withTimeout(MODEL_TIMEOUT_MS) { gate.withModel { model.generate(prompt).toList().joinToString("") } }
+            val answers = IntroPrompt.parse(answer, result.unnamed, candidates)
+            DebugLog.i(
+                TAG,
+                "Asked ${model.modelName ?: "Gemini Nano"} about ${result.unnamed.sorted()} in \"${episode.title}\" " +
+                    "(${System.currentTimeMillis() - started} ms): " +
+                    answers.entries.sortedBy { it.key }.joinToString { (label, a) ->
+                        "$label ${a.name}" + when {
+                            a.candidate?.fromFeed == true -> " (feed)"
+                            a.candidate != null -> " (known voice)"
+                            else -> " (sure, not in the feed)"
+                        }
+                    }.ifEmpty { "no usable names" },
+            )
+            answers
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugLog.w(TAG, "Asking the language model about the speakers of \"${episode.title}\" failed", e)
+            emptyMap()
+        }
     }
 
     /** Renames [from] to [to] in [episode] for good, and teaches the podcast that voice. */
@@ -164,6 +218,7 @@ class SpeakerPass(private val context: Context, private val store: EpisodeStore)
 
     private companion object {
         const val TAG = "Speakers"
+        const val MODEL_TIMEOUT_MS = 120_000L
         const val MIN_EMBED_MS = 1_000L
     }
 }

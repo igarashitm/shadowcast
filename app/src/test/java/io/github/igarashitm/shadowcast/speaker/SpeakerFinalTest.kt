@@ -160,6 +160,24 @@ class SpeakerFinalTest {
     }
 
     @Test
+    fun theModelNamesWhatTheRulesLeftAndOnlyFeedMatchesTeach() {
+        val first = SpeakerFinal.compute(phrases, saying("Hello."), EpisodeSpeakers(), candidates = emptyList())
+        assertEquals(setOf("Speaker 1", "Speaker 2"), first.unnamed)
+        assertEquals(phrases.size, first.opening.size)
+
+        val answers = mapOf(
+            "Speaker 1" to IntroPrompt.Answer("Alex Example", hosts[0], sure = false),
+            "Speaker 2" to IntroPrompt.Answer("Jordan", null, sure = true),
+        )
+        val result = SpeakerFinal.compute(phrases, saying("Hello."), EpisodeSpeakers(), modelNames = answers)
+        assertEquals(mapOf("Speaker 1" to "Alex Example", "Speaker 2" to "Jordan"), result.speakers.names)
+        assertEquals(EpisodeSpeakers.SOURCE_MODEL, result.speakers.auto["Speaker 1"])
+        assertEquals(EpisodeSpeakers.SOURCE_MODEL_GUESS, result.speakers.auto["Speaker 2"])
+        assertEquals(setOf("Alex Example"), result.learned.keys)
+        assertTrue(result.unnamed.isEmpty())
+    }
+
+    @Test
     fun correctionsOfAutomaticNamesAreKeptForTheReport() {
         val auto = EpisodeSpeakers()
             .autoNamed("Speaker 1", "Alex Example", EpisodeSpeakers.SOURCE_INTRO)

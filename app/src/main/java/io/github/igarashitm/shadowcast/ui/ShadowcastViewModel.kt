@@ -331,7 +331,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The open episode's running speaker labelling, whose centroids name recurring hosts live. */
     private var liveLabeling: SpeakerLabeling? = null
-    private val speakerPass = SpeakerPass(app, app.container.episodes)
+    private val speakerPass = SpeakerPass(app, app.container.episodes, app.container.modelGate)
     private var translationJob: Job? = null
 
     private val controllerFuture: ListenableFuture<MediaController> =
@@ -1184,6 +1184,20 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         return if (shown == label) update else update.copy(segment = update.segment.copy(speaker = shown))
     }
 
+    /**
+     * The language model that reads introductions the rules missed (#77): Gemini Nano when it's on
+     * and ready, else the downloaded on-device model the lookups would use, else none.
+     */
+    private suspend fun namingModel(): LanguageModel? {
+        if (settings.current.useGeminiNano &&
+            gemini.availability() == LanguageModel.Availability.AVAILABLE
+        ) {
+            return gemini
+        }
+        val onDevice = getApplication<Application>().container.onDeviceLookup
+        return onDevice.forLookup(Languages.ENGLISH, settings.current.onDeviceLlm, chosenLlm())
+    }
+
     /** Names on screen that the app put there itself, which the player lets the user reject. */
     private fun autoShown(): Set<String> = speakerNames.auto.keys.mapNotNull { speakerNames.names[it] }.toSet()
 
@@ -1201,6 +1215,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 model,
                 publisher,
                 ClusterSettings(centered = settings.current.debugCenterSpeakers),
+                ::namingModel,
             )
         } catch (e: CancellationException) {
             throw e

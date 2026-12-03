@@ -175,6 +175,13 @@ object IntroNames {
         return out
     }
 
+    /** The phrases introductions are looked for in: the opening and each label's first phrases, in order. */
+    fun openingPhrases(phrases: List<Phrase>): List<Phrase> {
+        if (phrases.isEmpty()) return emptyList()
+        val opening = opening(phrases)
+        return phrases.filter { it.index in opening }
+    }
+
     private fun opening(phrases: List<Phrase>): Set<Int> {
         val start = phrases.minOf { it.startMs }
         val firstOfLabel = phrases.groupBy { it.label }.values.flatMap { it.take(FIRST_PHRASES_PER_LABEL) }
