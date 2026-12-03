@@ -22,4 +22,6 @@ appId: io.github.igarashitm.shadowcast
 # Without the jump, playback from the start would still be under 0:06 here, and the first phrase
 # starts at 0:06, so no time under it is on screen.
 - assertNotVisible: "0:0[0-5]"
-- assertVisible: "Play"
+- extendedWaitUntil:
+    visible: "Play"
+    timeout: 10000
