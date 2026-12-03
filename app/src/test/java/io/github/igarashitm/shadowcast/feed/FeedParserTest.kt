@@ -84,6 +84,40 @@ class FeedParserTest {
     }
 
     @Test
+    fun parsesPersonsOnTheChannelAndItems() {
+        val feed = parser.parse(
+            """
+            <rss version="2.0" xmlns:podcast="https://podcastindex.org/namespace/1.0">
+              <channel>
+                <title>Show</title>
+                <podcast:person role="host" href="https://example.com/a">Alex  Example</podcast:person>
+                <podcast:person>Blair Sample</podcast:person>
+                <podcast:person role="Host">Alex  Example</podcast:person>
+                <podcast:person role="guest">   </podcast:person>
+                <item>
+                  <title>One</title>
+                  <podcast:person role="Guest" group="cast">Casey Guest</podcast:person>
+                </item>
+                <item><title>Two</title></item>
+              </channel>
+            </rss>
+            """.trimIndent().byteInputStream(),
+        )
+        assertEquals(listOf(FeedPerson("Alex Example", "host"), FeedPerson("Blair Sample", "host")), feed.persons)
+        assertEquals(listOf(FeedPerson("Casey Guest", "guest")), feed.episodes[0].persons)
+        assertEquals(emptyList<FeedPerson>(), feed.episodes[1].persons)
+    }
+
+    @Test
+    fun personsRoundTripThroughTheirColumn() {
+        val persons = listOf(FeedPerson("Alex Example"), FeedPerson("Casey Guest", "guest"))
+        assertEquals(persons, FeedPerson.decode(FeedPerson.encode(persons)))
+        assertNull(FeedPerson.encode(emptyList()))
+        assertEquals(emptyList<FeedPerson>(), FeedPerson.decode(null))
+        assertEquals(listOf(FeedPerson("Ok")), FeedPerson.decode("broken\n\tno role\nhost\t\nhost\tOk"))
+    }
+
+    @Test
     fun parsesAtom() {
         val feed = parse("atom-podcast.xml")
         assertEquals("Atom Cast", feed.title)

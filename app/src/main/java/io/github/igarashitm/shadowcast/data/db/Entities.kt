@@ -40,6 +40,8 @@ data class PodcastEntity(
     @ColumnInfo(defaultValue = "NULL") val languageOverride: String? = null,
     /** The order of the podcast's page. */
     @ColumnInfo(defaultValue = "NewestFirst") val episodeSort: EpisodeSort = EpisodeSort.NewestFirst,
+    /** The feed's `<podcast:person>` entries for the show (`FeedPerson.encode`), candidate speaker names (#77). */
+    @ColumnInfo(defaultValue = "NULL") val persons: String? = null,
 )
 
 /**
@@ -126,6 +128,8 @@ data class EpisodeEntity(
     @ColumnInfo(defaultValue = "NULL") val alignment: String? = null,
     /** The language the user chose for an opened file (#59); null for the study language. */
     @ColumnInfo(defaultValue = "NULL") val languageOverride: String? = null,
+    /** The feed's `<podcast:person>` entries for this episode (`FeedPerson.encode`), candidate speaker names (#77). */
+    @ColumnInfo(defaultValue = "NULL") val persons: String? = null,
 )
 
 enum class DownloadState { Queued, Downloading, Failed }

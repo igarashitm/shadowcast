@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.data
 
 import io.github.igarashitm.shadowcast.data.db.PodcastEntity
 import io.github.igarashitm.shadowcast.feed.Enclosure
+import io.github.igarashitm.shadowcast.feed.FeedPerson
 import io.github.igarashitm.shadowcast.feed.FeedValidators
 import io.github.igarashitm.shadowcast.feed.ParsedEpisode
 import io.github.igarashitm.shadowcast.feed.ParsedFeed
@@ -44,6 +45,18 @@ class FeedMergeTest {
         assertEquals(60_000L, a.durationMs)
         assertEquals(5L, a.addedAt)
         assertEquals(null, a.lastOpenedAt)
+    }
+
+    @Test
+    fun keepsThePersonsOfTheShowAndItsEpisodes() {
+        val guest = FeedPerson("Casey Guest", "guest")
+        val parsed = feed(item("a").copy(persons = listOf(guest))).copy(persons = listOf(FeedPerson("Alex Example")))
+
+        val episode = FeedMerge.episodes(7, parsed, existing = emptyList(), now = 5L).inserted.single()
+        val podcast = FeedMerge.podcast(parsed, "https://show", FeedValidators(), 5L, null)
+
+        assertEquals(listOf(guest), FeedPerson.decode(episode.persons))
+        assertEquals(listOf(FeedPerson("Alex Example")), FeedPerson.decode(podcast.persons))
     }
 
     @Test

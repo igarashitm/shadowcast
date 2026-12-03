@@ -12,6 +12,8 @@ data class ParsedFeed(
     val categories: List<String> = emptyList(),
     /** The channel's `<language>` as written, e.g. "en-us", or null when the feed doesn't say. */
     val language: String? = null,
+    /** The show's `<podcast:person>` entries. */
+    val persons: List<FeedPerson> = emptyList(),
 )
 
 data class ParsedEpisode(
@@ -25,6 +27,8 @@ data class ParsedEpisode(
     val transcripts: List<TranscriptLink>,
     /** A Podcasting 2.0 `<podcast:chapters>` JSON file. */
     val chaptersUrl: String? = null,
+    /** The episode's `<podcast:person>` entries. */
+    val persons: List<FeedPerson> = emptyList(),
 ) {
     /**
      * Identity used to recognize the same episode across refreshes: the GUID when the feed has one,

@@ -53,6 +53,7 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
         val episodes = mutableListOf<ParsedEpisode>()
         val categories = mutableListOf<String>()
         var language: String? = null
+        val persons = mutableListOf<FeedPerson>()
         forEachChild(p) {
             when (namespaceOf(p) to p.name) {
                 "" to "title" -> title = text(p)
@@ -65,6 +66,7 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
                 ITUNES to "summary" -> summary = text(p)
                 ITUNES to "image" -> itunesImage = attr(p, "href")
                 ITUNES to "category" -> parseCategory(p, categories)
+                PODCAST to "person" -> personOf(p)?.let { persons += it }
                 else -> skip(p)
             }
         }
@@ -77,6 +79,7 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
             episodes = episodes,
             categories = categories.distinct(),
             language = language,
+            persons = persons.distinct(),
         )
     }
 
@@ -103,6 +106,7 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
         var image: String? = null
         var chapters: String? = null
         val transcripts = mutableListOf<TranscriptLink>()
+        val persons = mutableListOf<FeedPerson>()
         forEachChild(p) {
             when (namespaceOf(p) to p.name) {
                 "" to "guid" -> guid = text(p)
@@ -117,6 +121,7 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
                 ITUNES to "image" -> image = attr(p, "href")
                 PODCAST to "transcript" -> transcriptOf(p)?.let { transcripts += it }
                 PODCAST to "chapters" -> chapters = attr(p, "url")
+                PODCAST to "person" -> personOf(p)?.let { persons += it }
                 else -> skip(p)
             }
         }
@@ -130,6 +135,7 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
             artworkUrl = image,
             transcripts = transcripts,
             chaptersUrl = chapters,
+            persons = persons.distinct(),
         )
     }
 
@@ -219,6 +225,12 @@ class FeedParser(private val newParser: () -> XmlPullParser = ::defaultParser) {
 
     private fun enclosureOf(p: XmlPullParser): Enclosure? = attr(p, "url")?.let { url ->
         Enclosure(url, attr(p, "type"), attr(p, "length")?.trim()?.toLongOrNull()?.takeIf { it > 0 })
+    }
+
+    private fun personOf(p: XmlPullParser): FeedPerson? {
+        val role = attr(p, "role")?.trim()?.lowercase()?.ifEmpty { null } ?: FeedPerson.HOST
+        val name = text(p)?.trim()?.replace(Regex("\\s+"), " ")?.ifEmpty { null } ?: return null
+        return FeedPerson(name, role)
     }
 
     private fun transcriptOf(p: XmlPullParser): TranscriptLink? {

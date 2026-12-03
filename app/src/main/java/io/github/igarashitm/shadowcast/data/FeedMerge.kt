@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.data
 
 import io.github.igarashitm.shadowcast.data.db.EpisodeEntity
 import io.github.igarashitm.shadowcast.data.db.PodcastEntity
+import io.github.igarashitm.shadowcast.feed.FeedPerson
 import io.github.igarashitm.shadowcast.feed.FeedValidators
 import io.github.igarashitm.shadowcast.feed.ParsedEpisode
 import io.github.igarashitm.shadowcast.feed.ParsedFeed
@@ -51,6 +52,7 @@ object FeedMerge {
             lastRefreshError = null,
             categories = feed.categories.joinToString(", ").ifEmpty { null },
             language = feed.language?.lowercase(),
+            persons = FeedPerson.encode(feed.persons),
         )
     }
 
@@ -118,6 +120,7 @@ object FeedMerge {
             textTranscriptUrl = untimed?.url,
             textTranscriptType = untimed?.type,
             chaptersUrl = item.chaptersUrl,
+            persons = FeedPerson.encode(item.persons),
         )
     }
 
