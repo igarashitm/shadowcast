@@ -47,6 +47,9 @@ scripts/demo/test.sh                      # both variants, every flow
 scripts/demo/test.sh ondevice -- player   # one variant, one flow
 ```
 
+CI runs the same script on every push to `main` (the `e2e` job in `.github/workflows/build.yml`,
+non-blocking for now), and uploads the Maestro and logcat logs when a flow fails.
+
 ## Pinned versions
 
 | Tool | Version |

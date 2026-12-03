@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Creates (once) and boots the fixed demo AVD, then prepares it for clean frames: light theme,
 # status-bar demo mode (fixed clock, full battery, no notifications). Leaves the emulator running.
-# Used by record.sh, and by CI later (#76).
+# Used by record.sh; CI (build.yml, e2e) boots the same image and device with android-emulator-runner.
 #
 #   scripts/demo/emulator.sh [--window]   # headless by default
 #

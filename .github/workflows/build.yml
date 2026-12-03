@@ -124,11 +124,11 @@ jobs:
             app/build/test-results/
           retention-days: 7
 
-      # Hands the APK to the publish job only; that job deletes it once it is on the release, so
-      # debug APKs (about 140 MB each) don't fill the Actions storage quota.
+      # Hands the APK to the publish and e2e jobs only; the cleanup job deletes it once they are
+      # done, so debug APKs (about 140 MB each) don't fill the Actions storage quota.
       - uses: actions/upload-artifact@v7
         id: handoff
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request'
         with:
           path: ${{ steps.apk.outputs.name }}
           archive: false
@@ -163,7 +163,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write
     concurrency:
       group: latest-debug
       cancel-in-progress: false
@@ -200,8 +199,95 @@ jobs:
               --prerelease --latest=false --title "Debug build (latest)" --notes "$notes"
           fi
 
+  # End-to-end smoke test (#76): the Maestro flows in scripts/demo/flows on an emulator, against the
+  # synthetic test podcast, with the publisher transcript and with on-device transcription
+  # (Parakeet TDT 110M). Non-blocking until it has been reliably green.
+  e2e:
+    name: End-to-end (emulator)
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 60
+    env:
+      MAESTRO_VERSION: 2.13.0
+      MAESTRO_SHA256: ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.apk }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Maestro
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$MAESTRO_VERSION/maestro.zip"
+          echo "$MAESTRO_SHA256  $RUNNER_TEMP/maestro.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "MAESTRO=$RUNNER_TEMP/maestro/bin/maestro" >> "$GITHUB_ENV"
+
+      - name: Model cache key
+        id: model
+        run: echo "key=$(python3 scripts/demo/models.py key)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/shadowcast-demo/models
+          key: asr-${{ steps.model.outputs.key }}
+
+      - name: Fetch the speech model
+        run: python3 scripts/demo/models.py fetch
+
+      - name: Run the flows
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        env:
+          APK: ${{ needs.build.outputs.apk }}
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 4096M
+          cores: 4
+          force-avd-creation: false
+          emulator-options: -no-window -no-snapshot -no-boot-anim -gpu swangle_indirect -no-audio -camera-back none -camera-front none
+          script: |
+            echo "Booted at $(date -u +%T)"
+            adb install -r -g "$APK"
+            TMPDIR="$RUNNER_TEMP" scripts/demo/test.sh || { adb logcat -d > "$RUNNER_TEMP/logcat.txt"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-logs
+          path: |
+            ${{ runner.temp }}/shadowcast-*.log
+            ${{ runner.temp }}/logcat.txt
+            ~/.maestro/tests/
+          retention-days: 3
+
+  cleanup:
+    name: Delete the hand-off APK
+    needs: [build, publish, e2e]
+    if: always() && needs.build.outputs.apk-artifact != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
       - name: Delete the hand-off artifact
-        if: always() && needs.build.outputs.apk-artifact != ''
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
