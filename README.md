@@ -27,8 +27,24 @@ review; [AGENTS.md](AGENTS.md) is the brief they work from.
 
 ## Screenshots
 
-_TODO: the player with a highlighted transcript, the lookup sheet with its dictionary and
-explanation cards, and podcast search._
+<p align="center">
+  <img src="docs/media/demo.webp" width="270" alt="Opening an episode: Parakeet transcribes it on the device, the highlight follows playback with Pause to repeat, a tap on a word jumps there, and long-pressing &quot;piece of cake&quot; opens its dictionary card">
+</p>
+
+<p align="center">
+  <img src="docs/media/library.png" width="250" alt="A podcast page with its episode downloaded">
+  <img src="docs/media/player.png" width="250" alt="The player transcribing on the device with Parakeet 110M, the spoken word highlighted">
+  <img src="docs/media/lookup.png" width="250" alt="The lookup sheet for &quot;piece of cake&quot; with its dictionary card">
+</p>
+
+Recorded on an Android emulator with a synthetic podcast made for this project, transcribed on the
+device by Parakeet TDT 110M; the transcript is the model's own output, slips included. How it's
+recorded: [scripts/demo](scripts/demo/README.md). Credits: the voices are piper's
+`en_US-ljspeech-high` and `en_US-norman-medium`, trained on public-domain LibriVox recordings; the
+dictionary text is from [Wiktionary](https://en.wiktionary.org) contributors under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), through the
+[dictpack](https://github.com/igarashitm/dictpack) English pack; Parakeet TDT 110M is NVIDIA's,
+under CC BY 4.0.
 
 ## Features
 
