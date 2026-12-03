@@ -82,6 +82,7 @@ import io.github.igarashitm.shadowcast.transcript.MlKitTranscriber
 import io.github.igarashitm.shadowcast.transcript.NameFixers
 import io.github.igarashitm.shadowcast.transcript.PhraseNavigation
 import io.github.igarashitm.shadowcast.transcript.PlayingPhrases
+import io.github.igarashitm.shadowcast.transcript.PublisherFallback
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.SourceFacts
@@ -97,6 +98,8 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptSource
 import io.github.igarashitm.shadowcast.transcript.TranscriptSources
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
+import io.github.igarashitm.shadowcast.transcript.TranscriptionError
+import io.github.igarashitm.shadowcast.transcript.TranscriptionException
 import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.TranslationPlan
@@ -214,6 +217,18 @@ data class PlayerState(
     /** Whether the open episode is an opened file, whose language is chosen in the player (podcasts set it on their page). */
     val isFile: Boolean = false,
 ) {
+    /** The transcript is shown as text only ([SyncState.TextOnly]): its times say nothing about the audio. */
+    val textOnly: Boolean
+        get() = sync == SyncState.TextOnly
+
+    /** Nothing on the device recognizes speech ([PublisherFallback]), so transcribing on the device isn't offered. */
+    val noRecognizer: Boolean
+        get() = sync == SyncState.PublisherTimings || sync == SyncState.TextOnly
+
+    /** The segments whose times are the audio's, for seeking, loops and phrases: none while [textOnly]. */
+    val timedSegments: List<TranscriptSegment>
+        get() = if (textOnly) emptyList() else segments
+
     /** What made the transcript shown, e.g. "Publisher (WebVTT)" or "ML Kit Basic". */
     val transcriptLabel: String?
         get() = if (source == TranscriptSource.PUBLISHER) episode?.publisherEngine else episode?.transcriptEngine
@@ -246,6 +261,15 @@ sealed interface SyncState {
     data object NeedsPermission : SyncState
     data class Synced(val ads: Int) : SyncState
     data class Failed(val message: UiText) : SyncState
+
+    /** Nothing on the device recognizes speech, so the publisher's timings are used as they are ([PublisherFallback]). */
+    data object PublisherTimings : SyncState
+
+    /**
+     * An untimed publisher transcript that nothing on the device can time ([PublisherFallback]):
+     * shown as text, without highlighting, jumping to words or phrase navigation.
+     */
+    data object TextOnly : SyncState
 }
 
 /**
@@ -389,7 +413,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { retranscribeCurrentFirst() }
         viewModelScope.launch {
             _state.map {
-                Triple(it.episode?.id, it.segments, it.adsBefore.values.toList())
+                Triple(it.episode?.id, it.timedSegments, it.adsBefore.values.toList())
             }.distinctUntilChanged().collect { (id, segments, ads) ->
                 nowPlaying.view.value = id?.let { PlayingPhrases(it, segments, ads) }
             }
@@ -566,7 +590,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val stored = AlignmentCodec.decode(episode.alignment)
         if (stored != null && stored.key == AudioFileKey.of(getApplication(), uri)) {
             val map =
-                stored.map ?: return SyncedView(raw, SyncState.Failed(UiText.of(R.string.player_sync_failed)), null)
+                stored.map ?: return SyncedView(raw, syncState(recognizerAvailable = true, failed = true), null)
             val problem = map.problem(raw.last().endMs, episode.durationMs)
             if (problem == null) return SyncedView(map.apply(raw), SyncState.Synced(map.ads.size), map)
             DebugLog.w("Sync", "Discarding the saved sync of \"${episode.title}\": it has $problem; syncing again")
@@ -603,14 +627,26 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         DebugLog.i("Sync", "Syncing the publisher transcript of \"${episode.title}\" with its audio")
         val language = languageOf(episode)
         val playing = player?.currentPosition?.takeIf { _state.value.episode?.id == episode.id && it > 0 }
-        val result = TranscriptAligner(
-            words,
-            durationMs,
-            TranscriberSampler(transcriber, uri, language),
-            Logger.debugLog("Sync"),
-            TextUnits.forLanguage(language),
-            firstAtMs = playing,
-        ).align()
+        val result = try {
+            TranscriptAligner(
+                words,
+                durationMs,
+                TranscriberSampler(transcriber, uri, language),
+                Logger.debugLog("Sync"),
+                TextUnits.forLanguage(language),
+                firstAtMs = playing,
+            ).align()
+        } catch (e: TranscriptionException) {
+            if (!PublisherFallback.meansNoRecognizer(e.error)) throw e
+            DebugLog.i(
+                "Sync",
+                "Can't sync \"${episode.title}\": ${e.message}; using the publisher's timings as they are",
+            )
+            if (_state.value.episode?.id == episode.id && _state.value.source == TranscriptSource.PUBLISHER) {
+                _state.update { it.copy(sync = syncState(recognizerAvailable = false, failed = false)) }
+            }
+            return
+        }
         val stored = when (result) {
             is Alignment.Aligned -> StoredAlignment(key, result.map)
             is Alignment.Failed -> StoredAlignment(key, null, result.reason)
@@ -625,12 +661,58 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 episode = it.episode?.copy(alignment = AlignmentCodec.encode(stored)),
                 segments = segments,
                 words = segments.flatMap { s -> s.words },
-                sync =
-                    map?.let { m -> SyncState.Synced(m.ads.size) }
-                        ?: SyncState.Failed(UiText.of(R.string.player_sync_failed)),
+                sync = map?.let { m -> SyncState.Synced(m.ads.size) }
+                    ?: syncState(recognizerAvailable = true, failed = true),
                 adsBefore = map?.adsBefore(segments).orEmpty(),
             )
         }
+    }
+
+    /** The note on a timed publisher transcript that wasn't synced ([PublisherFallback]); null once it is. */
+    private fun syncState(recognizerAvailable: Boolean, failed: Boolean): SyncState? =
+        when (PublisherFallback.decide(timed = true, recognizerAvailable = recognizerAvailable, failed = failed)) {
+            PublisherFallback.Outcome.PUBLISHER_TIMINGS -> SyncState.PublisherTimings
+            PublisherFallback.Outcome.FAILED -> SyncState.Failed(UiText.of(R.string.player_sync_failed))
+            PublisherFallback.Outcome.LINED_UP, PublisherFallback.Outcome.TEXT_ONLY -> null
+        }
+
+    /**
+     * Shows [episode]'s untimed publisher transcript as text, when on-device transcription, which
+     * would time it (#57), can't run here ([PublisherFallback.Outcome.TEXT_ONLY]). The text is
+     * fetched first if it isn't saved yet. False when there's no text to show.
+     */
+    private suspend fun showTextOnly(episode: Episode): Boolean {
+        val url = episode.textTranscriptUrl ?: return false
+        val type = episode.textTranscriptType ?: return false
+        val paragraphs = store.loadTextTranscript(episode.id) ?: try {
+            publisherTranscripts.loadText(url, type).also { store.saveTextTranscript(episode.id, it) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DebugLog.w("Transcription", "Untimed publisher transcript of \"${episode.title}\" couldn't be loaded", e)
+            return false
+        }
+        val segments = PublisherFallback.textOnly(paragraphs, languageOf(episode))
+        if (segments.isEmpty() || _state.value.episode?.id != episode.id) return false
+        DebugLog.i(
+            "Transcription",
+            "Showing the untimed publisher transcript of \"${episode.title}\" as text: " +
+                "${segments.size} phrases, no on-device recognition to time it",
+        )
+        _state.update {
+            it.copy(
+                segments = segments,
+                words = segments.flatMap { s -> s.words },
+                status = TranscriptStatus.Done,
+                source = TranscriptSource.PUBLISHER,
+                sync = SyncState.TextOnly,
+                adsBefore = emptyMap(),
+                loopSegment = null,
+                publisherNote = null,
+            )
+        }
+        startTranslation()
+        return true
     }
 
     // ---- Transcript translation ----
@@ -1353,6 +1435,22 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { resumeTranscriptionIfNeeded() }
     }
 
+    /**
+     * After on-device transcription failed with [error]: shows the untimed publisher transcript as
+     * text when that's what the episode was waiting for and nothing here can recognize speech.
+     */
+    private suspend fun untimedFallback(episode: Episode, error: TranscriptionError): Boolean {
+        val untimed = episode.transcriptUrl == null && episode.textTranscriptUrl != null
+        val chosen = TranscriptSource.of(episode.transcriptSource)
+        if (!untimed || chosen == TranscriptSource.DEVICE) return false
+        val outcome = PublisherFallback.decide(
+            timed = false,
+            recognizerAvailable = !PublisherFallback.meansNoRecognizer(error),
+            failed = true,
+        )
+        return outcome == PublisherFallback.Outcome.TEXT_ONLY && showTextOnly(episode)
+    }
+
     private fun startTranscription(episode: Episode, resume: ResumePoint) {
         val audio = episode.uri ?: return
         transcription = viewModelScope.launch {
@@ -1412,7 +1510,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.e("Transcription", "Failed", e)
-                _state.update { it.copy(status = TranscriptStatus.Failed(PlayerText.failure(e))) }
+                if (!(e is TranscriptionException && untimedFallback(episode, e.error))) {
+                    _state.update { it.copy(status = TranscriptStatus.Failed(PlayerText.failure(e))) }
+                }
             } finally {
                 liveLabeling = null
                 speakers?.embedder?.close()
@@ -1432,7 +1532,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 val player = player ?: break
                 val pos = player.currentPosition
                 val s = _state.value
-                val loop = s.loopSegment?.takeIf { !clipPlaying }?.let { s.segments.getOrNull(it) }
+                val loop = s.loopSegment?.takeIf { !clipPlaying }?.let { s.timedSegments.getOrNull(it) }
                 if (loop != null && (pos >= loop.endMs || pos < loop.startMs - 500)) {
                     player.seekTo(loop.startMs)
                     _state.update { it.copy(positionMs = loop.startMs) }
@@ -1641,7 +1741,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     fun seek(ms: Long) {
         clearSelection()
         _state.update { s ->
-            val target = activeSegmentIndex(s.segments, ms).takeIf { it >= 0 && ms < s.segments[it].endMs }
+            val timed = s.timedSegments
+            val target = activeSegmentIndex(timed, ms).takeIf { it >= 0 && ms < timed[it].endMs }
             s.copy(loopSegment = s.loopSegment?.let { target })
         }
         seekTo(ms)
@@ -1659,6 +1760,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Tap on a word: jump there and play. Selecting is long-press and drag ([startSelection]). */
     fun onWordTap(word: TranscriptWord) {
+        if (_state.value.textOnly) return
         _state.update { s -> s.copy(loopSegment = s.loopSegment?.let { word.segmentIndex }) }
         seekTo(word.startMs)
         player?.play()
@@ -1666,11 +1768,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Back to the start of the current phrase, or to the previous one if already near its start. */
     fun previousPhrase() {
+        if (_state.value.textOnly) return
         PhraseNavigation.previous(_state.value.segments, position)?.let(::goToSegment) ?: seekTo(0L)
     }
 
     fun nextPhrase() {
-        PhraseNavigation.next(_state.value.segments, position)?.let(::goToSegment)
+        PhraseNavigation.next(_state.value.timedSegments, position)?.let(::goToSegment)
     }
 
     private fun goToSegment(i: Int) {
@@ -1684,7 +1787,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             if (s.loopSegment != null) {
                 s.copy(loopSegment = null)
             } else {
-                val i = activeSegmentIndex(s.segments, position)
+                val i = activeSegmentIndex(s.timedSegments, position)
                 if (i < 0) s else s.copy(loopSegment = i)
             }
         }
@@ -1733,7 +1836,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 about,
                 source = LookupLanguage.of(_state.value.language),
                 answer = language,
-                clip = LookupAudio.clip(selected, s.segments),
+                clip = if (s.textOnly) null else LookupAudio.clip(selected, s.segments),
                 wordCount = selected.size,
             )
         lookUp(request) { LookupStack.of(it) }

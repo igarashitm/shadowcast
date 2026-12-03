@@ -24,6 +24,8 @@
         <item quantity="other">音声と同期しました。挿入された広告 %d 件に印を付けています</item>
     </plurals>
     <string name="player_sync_failed">この文字起こしを音声と同期できませんでした。代わりに「この端末で文字起こしする」をタップしてください。</string>
+    <string name="player_sync_publisher_timings">タイミングは配信元のものです。挿入された広告があるとずれることがあります。</string>
+    <string name="player_text_only">テキストのみ：この端末では音声に合わせられません。</string>
     <string name="player_timing_publisher">配信元の文字起こしを音声に合わせています。その間は端末内の文字起こしを表示します。</string>
     <string name="player_publisher_failed">配信元の文字起こしを読み込めませんでした（%1$s）。次にエピソードを開いたときにもう一度試します。</string>
     <string name="player_translation_downloading">%1$sの翻訳モデルをダウンロードしています…</string>

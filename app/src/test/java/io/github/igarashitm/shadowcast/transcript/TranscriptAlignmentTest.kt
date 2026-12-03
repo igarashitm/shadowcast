@@ -173,6 +173,16 @@ class TranscriptAlignmentTest {
     }
 
     @Test
+    fun noRecognizerIsNotReportedAsAMismatch() = runTest {
+        val unavailable = TranscriptionException(TranscriptionError.RecognizerUnavailable("Basic: unavailable"), "none")
+        val sampler = object : AudioSampler {
+            override suspend fun words(fromMs: Long, durationMs: Long): List<TimedWord> = throw unavailable
+        }
+        val thrown = runCatching { TranscriptAligner(transcript, transcriptMs, sampler, log).align() }.exceptionOrNull()
+        assertEquals(unavailable, thrown)
+    }
+
+    @Test
     fun aPreRollReadingLaterTranscriptTextIsRejected() = runTest {
         val audio = Audio(listOf(0L to 65_000L))
         val later = 30 * 60_000L

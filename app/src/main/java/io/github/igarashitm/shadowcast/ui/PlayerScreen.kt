@@ -161,8 +161,10 @@ internal fun PlayerScreen(
     val shadowing by vm.shadowing.collectAsStateWithLifecycle()
     // The phrase under the playhead, if any (positions between phrases, e.g. music, have none).
     // While a publisher transcript is being synced its times are the publisher's, not this
-    // download's (inserted ads shift them), so nothing is highlighted until the sync is done.
-    val holdHighlight = state.sync == SyncState.Syncing && state.source == TranscriptSource.PUBLISHER
+    // download's (inserted ads shift them), so nothing is highlighted until the sync is done. A
+    // transcript shown as text only has no times at all.
+    val holdHighlight =
+        (state.sync == SyncState.Syncing && state.source == TranscriptSource.PUBLISHER) || state.textOnly
     val activeSegment = activeSegmentIndex(state.segments, state.positionMs)
         .takeIf { !holdHighlight && it >= 0 && state.positionMs < state.segments[it].endMs } ?: -1
     val activeIndex = activeWordIndex(state.words, state.positionMs)
@@ -262,7 +264,8 @@ internal fun PlayerScreen(
                                 },
                             )
                         }
-                        if (TranscriptSource.PUBLISHER in state.sources) {
+                        val nothingOnDevice = state.noRecognizer && (state.episode?.transcribedMs ?: 0) == 0L
+                        if (TranscriptSource.PUBLISHER in state.sources && !nothingOnDevice) {
                             val showing = state.source
                             val other = if (showing == TranscriptSource.PUBLISHER) {
                                 TranscriptSource.DEVICE
@@ -384,7 +387,7 @@ internal fun PlayerScreen(
                             selection = state.selection,
                             autoScroll = state.isPlaying && state.selection == null && !holdHighlight,
                             onWordTap = vm::onWordTap,
-                            onGapTap = vm::playFrom,
+                            onGapTap = if (state.textOnly) { _ -> } else vm::playFrom,
                             onWordLongPress = vm::startSelection,
                             onSelectionDrag = vm::dragSelection,
                             onSelectionEnd = vm::explainSelection,
@@ -394,6 +397,7 @@ internal fun PlayerScreen(
                             autoSpeakers = state.autoSpeakers,
                             onRejectSpeaker = vm::rejectSpeakerName,
                             adsBefore = state.adsBefore,
+                            showTimes = !state.textOnly,
                         )
                     }
 
@@ -499,6 +503,14 @@ private fun SyncNote(sync: SyncState?, onRequestPermission: () -> Unit) {
         }
 
         is SyncState.Failed -> Text(sync.message.asString(), style = style, color = MaterialTheme.colorScheme.error)
+
+        SyncState.PublisherTimings -> Text(
+            stringResource(R.string.player_sync_publisher_timings),
+            style = style,
+            color = muted,
+        )
+
+        SyncState.TextOnly -> Text(stringResource(R.string.player_text_only), style = style, color = muted)
     }
 }
 
@@ -671,6 +683,7 @@ private fun Transcript(
     autoSpeakers: Set<String>,
     onRejectSpeaker: (String) -> Unit,
     adsBefore: Map<Int, AdSpan>,
+    showTimes: Boolean = true,
 ) {
     val listState = rememberLazyListState()
     val layout = remember { WordLayout() }
@@ -739,6 +752,7 @@ private fun Transcript(
                 translation = translations[segment.index],
                 adBefore = adsBefore[segment.index],
                 unspaced = unspaced,
+                showTime = showTimes,
             )
         }
     }
@@ -761,6 +775,7 @@ private fun SegmentRow(
     translation: String?,
     adBefore: AdSpan?,
     unspaced: Boolean = false,
+    showTime: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -802,15 +817,17 @@ private fun SegmentRow(
                     .padding(top = 6.dp, bottom = 2.dp),
             )
         }
-        Text(
-            if (isLooping) {
-                stringResource(R.string.player_looping, Formats.clock(segment.startMs))
-            } else {
-                Formats.clock(segment.startMs)
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = if (isLooping) colors.primary else colors.onSurfaceVariant,
-        )
+        if (showTime) {
+            Text(
+                if (isLooping) {
+                    stringResource(R.string.player_looping, Formats.clock(segment.startMs))
+                } else {
+                    Formats.clock(segment.startMs)
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isLooping) colors.primary else colors.onSurfaceVariant,
+            )
+        }
         if (segment.words.isEmpty()) {
             Text(
                 stringResource(R.string.player_no_speech, Formats.clock(segment.endMs - segment.startMs)),

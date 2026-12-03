@@ -29,6 +29,8 @@
         <item quantity="other">Synced with the audio; %d inserted ads marked</item>
     </plurals>
     <string name="player_sync_failed">Couldn\'t sync this transcript with the audio; tap Transcribe on device instead.</string>
+    <string name="player_sync_publisher_timings">Timings from the publisher; inserted ads may shift them.</string>
+    <string name="player_text_only">Text only: this device can\'t time it to the audio.</string>
     <string name="player_timing_publisher">Timing the publisher transcript with the audio; showing the on-device one meanwhile.</string>
     <!-- The argument is the error, as the network or parser gave it. -->
     <string name="player_publisher_failed">Couldn\'t load the publisher transcript (%1$s); it\'s tried again the next time you open the episode.</string>

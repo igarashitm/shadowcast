@@ -13,7 +13,9 @@ import kotlinx.coroutines.withContext
 /**
  * [AudioSampler] over the app's own [Transcriber] (ML Kit today, the #40 engine later): it
  * transcribes from the requested position, with the usual retries and through the shared model
- * gate, and stops once the range is covered. A failure counts as hearing nothing there.
+ * gate, and stops once the range is covered. A failure counts as hearing nothing there, except
+ * when nothing on the device can recognize the language ([PublisherFallback.meansNoRecognizer]):
+ * that is rethrown, so the sync isn't reported as a mismatch where it could never run.
  */
 class TranscriberSampler(
     private val transcriber: Transcriber,
@@ -35,6 +37,9 @@ class TranscriberSampler(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: TranscriptionException) {
+            if (PublisherFallback.meansNoRecognizer(e.error)) throw e
+            DebugLog.w("Sync", "Couldn't recognize ${fromMs / 1000}-${endMs / 1000} s", e)
         } catch (e: Exception) {
             DebugLog.w("Sync", "Couldn't recognize ${fromMs / 1000}-${endMs / 1000} s", e)
         }
