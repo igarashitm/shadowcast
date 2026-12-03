@@ -1,5 +1,5 @@
-# From the podcast page, opens the episode on its transcript and declines the Parakeet offer, which
-# the emulator couldn't use anyway.
+# From the podcast page, opens the episode on its transcript and declines the Parakeet offer if it
+# appears (when provision.sh gave it no model).
 appId: io.github.igarashitm.shadowcast
 ---
 - tapOn: "Idioms you can use today"

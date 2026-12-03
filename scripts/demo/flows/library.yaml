@@ -1,9 +1,14 @@
-# Subscribing by feed address shows the podcast with its episode and transcript badge.
+# Subscribing by feed address shows the podcast with its episode, and the transcript badge when the
+# feed links a transcript (VARIANT=publisher, the default).
 appId: io.github.igarashitm.shadowcast
 ---
 - runFlow: common/setup.yaml
 - assertVisible: "Shadow Practice"
-- assertVisible: "Has transcripts"
+- runFlow:
+    when:
+      true: ${VARIANT != "ondevice"}
+    commands:
+      - assertVisible: "Has transcripts"
 - assertVisible: "Idioms you can use today"
 - tapOn: "‹ Podcasts"
 - assertVisible: "Shadow Practice"

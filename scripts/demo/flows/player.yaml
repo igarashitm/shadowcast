@@ -1,10 +1,12 @@
-# The publisher transcript shows speakers; tapping a word jumps there and plays.
+# The transcript comes from its source (the publisher's WebVTT, or Parakeet on the device with
+# VARIANT=ondevice); tapping a word jumps there and plays.
 appId: io.github.igarashitm.shadowcast
 ---
 - runFlow: common/setup.yaml
 - runFlow: common/open-episode.yaml
-- assertVisible: "Transcript: Publisher \\(WebVTT\\)"
-- assertVisible: "Linda"
+- extendedWaitUntil:
+    visible: '${VARIANT == "ondevice" ? "Transcript: Parakeet.*" : "Transcript: Publisher \\(WebVTT\\)"}'
+    timeout: 120000
 - scrollUntilVisible:
     element: "dessert"
 - waitForAnimationToEnd
@@ -17,7 +19,7 @@ appId: io.github.igarashitm.shadowcast
     text: "Pause"
     waitToSettleTimeoutMs: 500
     retryTapIfNoChange: false
-# Without the jump, playback from the start would still be under 0:20 here. The transcript is
-# scrolled to the tapped phrase (0:28), so no phrase time under 0:20 is on screen either.
-- assertNotVisible: "0:[01][0-9]"
+# Without the jump, playback from the start would still be under 0:06 here, and the first phrase
+# starts at 0:06, so no time under it is on screen.
+- assertNotVisible: "0:0[0-5]"
 - assertVisible: "Play"

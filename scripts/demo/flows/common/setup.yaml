@@ -1,9 +1,9 @@
-# A fresh app subscribed to the test podcast served by scripts/demo/serve.py, with the debug menu
-# off and the episode downloaded. Ends on the podcast page.
+# The app, reset by scripts/demo/provision.sh just before (Maestro's clearState would also delete
+# the provisioned model), subscribed to the test podcast served by scripts/demo/serve.py, with the
+# debug menu off and the episode downloaded. Ends on the podcast page.
 appId: io.github.igarashitm.shadowcast
 ---
-- launchApp:
-    clearState: true
+- launchApp
 - tapOn: "Settings"
 - scrollUntilVisible:
     element: "Enable debug menu"

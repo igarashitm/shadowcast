@@ -3,7 +3,8 @@
 
     screenplay.py OUT_DIR
 
-Starts on the library after flows/demo/prepare.yaml. record.sh records the screen around it.
+Starts on the library after flows/demo/prepare.yaml. record.sh records the screen around it, then
+shortens the stretches where nothing moves (reading the UI, the Pause to repeat hold).
 
 This uses adb rather than Maestro: while a transcript plays, its UI never settles, and Maestro waits
 several seconds before each step, which made a 30-second script take over 100 seconds. Here, taps
@@ -76,28 +77,36 @@ def main(out: str) -> None:
     still(out, "library")
     time.sleep(0.5)
     tap(find(screen(), "Idioms you can use today"))
-    time.sleep(2)
 
+    # The player opens while Parakeet transcribes the episode; wait for its first phrase.
+    deadline = time.monotonic() + 60
     player = screen()
+    while not any(n[0] == "Welcome" for n in player) and time.monotonic() < deadline:
+        time.sleep(0.5)
+        player = screen()
+    play_button = find(player, "Play")
     tap(find(player, "⋮"))
     time.sleep(0.8)
     tap(find(screen(), "Pause to repeat"))
     time.sleep(0.8)
 
+    # The first phrase plays, Pause to repeat holds after it (record.sh shortens the hold), and
+    # the next phrase starts.
     tap(find(player, "Welcome"))
-    time.sleep(4)
+    time.sleep(1.2)
     still(out, "player")
-    time.sleep(8)
+    time.sleep(7)
+    tap(play_button)
+    time.sleep(0.6)
 
     width, height = map(int, re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size", text=True).stdout).groups())
     adb("shell", "input", "swipe", str(width // 2), str(height * 6 // 10), str(width // 2), str(height * 3 // 10), "400")
+    time.sleep(1)
     tap(find(screen(), "piece"))
-    time.sleep(3.5)
+    time.sleep(4)
+    tap(play_button)
+    time.sleep(0.6)
 
-    playing = [n for n in screen() if n[0] == "Pause"]
-    if playing:
-        tap(playing[0])
-        time.sleep(0.8)
     words = screen()
     piece = find(words, "piece")
     select(piece, find(words, "cake,", after=piece))

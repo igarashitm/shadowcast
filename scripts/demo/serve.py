@@ -3,9 +3,12 @@
 
 The emulator reaches the host at 10.0.2.2, so the app subscribes to
 http://10.0.2.2:<port>/feed.xml (debug builds allow cleartext to that address only).
+/feed-ondevice.xml is the same feed without the transcript link, so the app transcribes the
+episode on the device (the README demo, with Parakeet from provision.sh --ondevice).
 
 Served files, built from scripts/test-podcast's output:
   feed.xml         RSS with one episode and a <podcast:transcript>
+  feed-ondevice.xml  the same without <podcast:transcript>
   episode.mp3      app/src/test/resources/test-podcast/test-podcast.mp3
   transcript.vtt   WebVTT built from ground-truth.json, one cue per sentence with voice tags
   artwork.png      generated here (no text, no fonts needed)
@@ -69,8 +72,9 @@ def artwork(size: int = 600) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b"")
 
 
-def feed(base: str, truth: dict, audio_bytes: int) -> str:
+def feed(base: str, truth: dict, audio_bytes: int, transcript: bool = True) -> str:
     seconds = truth["durationMs"] // 1000
+    link = f'\n      <podcast:transcript url="{base}/transcript.vtt" type="text/vtt" language="en"/>' if transcript else ""
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0">
   <channel>
@@ -87,8 +91,7 @@ def feed(base: str, truth: dict, audio_bytes: int) -> str:
       <pubDate>{PUBLISHED}</pubDate>
       <description>Linda and Sam walk through a handful of common English idioms.</description>
       <itunes:duration>{seconds}</itunes:duration>
-      <enclosure url="{base}/episode.mp3" length="{audio_bytes}" type="audio/mpeg"/>
-      <podcast:transcript url="{base}/transcript.vtt" type="text/vtt" language="en"/>
+      <enclosure url="{base}/episode.mp3" length="{audio_bytes}" type="audio/mpeg"/>{link}
     </item>
   </channel>
 </rss>
@@ -100,6 +103,7 @@ def build(base: str) -> dict[str, tuple[bytes, str]]:
     audio = (FIXTURE / "test-podcast.mp3").read_bytes()
     return {
         "/feed.xml": (feed(base, truth, len(audio)).encode(), "application/rss+xml"),
+        "/feed-ondevice.xml": (feed(base, truth, len(audio), transcript=False).encode(), "application/rss+xml"),
         "/episode.mp3": (audio, "audio/mpeg"),
         "/transcript.vtt": (transcript(truth).encode(), "text/vtt"),
         "/artwork.png": (artwork(), "image/png"),
