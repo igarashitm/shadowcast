@@ -9,11 +9,13 @@ episode on the device (the README demo, with Parakeet from provision.sh --ondevi
 Served files, built from scripts/test-podcast's output:
   feed.xml         RSS with one episode and a <podcast:transcript>
   feed-ondevice.xml  the same without <podcast:transcript>
-  episode.mp3      app/src/test/resources/test-podcast/test-podcast.mp3
+  episode.mp3      app/src/test/resources/test-podcast/test-podcast.mp3, encoded from the
+                   committed WAV with ffmpeg when it's missing or older (it isn't committed)
   transcript.vtt   WebVTT built from ground-truth.json, one cue per sentence with voice tags
   artwork.png      generated here (no text, no fonts needed)
 
-Range requests are supported so the player can seek. Standard library only.
+Range requests are supported so the player can seek. Standard library only, plus ffmpeg the first
+time.
 """
 
 import argparse
@@ -21,7 +23,10 @@ import email.utils
 import http.server
 import json
 import os
+import shutil
 import struct
+import subprocess
+import sys
 import zlib
 from pathlib import Path
 
@@ -98,9 +103,22 @@ def feed(base: str, truth: dict, audio_bytes: int, transcript: bool = True) -> s
 """
 
 
+def episode_audio() -> bytes:
+    """The fixture as MP3, encoded (again when the WAV is newer) like generate.py --mp3."""
+    mp3 = FIXTURE / "test-podcast.mp3"
+    wav = FIXTURE / "test-podcast.wav"
+    if not mp3.exists() or mp3.stat().st_mtime < wav.stat().st_mtime:
+        if not shutil.which("ffmpeg"):
+            sys.exit(f"{mp3} is missing and ffmpeg isn't installed to make it")
+        print(f"Encoding {mp3}", file=sys.stderr)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav),
+                        "-ar", "44100", "-b:a", "128k", str(mp3)], check=True)
+    return mp3.read_bytes()
+
+
 def build(base: str) -> dict[str, tuple[bytes, str]]:
     truth = json.loads((FIXTURE / "ground-truth.json").read_text())
-    audio = (FIXTURE / "test-podcast.mp3").read_bytes()
+    audio = episode_audio()
     return {
         "/feed.xml": (feed(base, truth, len(audio)).encode(), "application/rss+xml"),
         "/feed-ondevice.xml": (feed(base, truth, len(audio), transcript=False).encode(), "application/rss+xml"),
