@@ -50,6 +50,11 @@ scripts/demo/test.sh ondevice -- player   # one variant, one flow
 CI runs the same script on every push to `main` (the `e2e` job in `.github/workflows/build.yml`,
 non-blocking for now), and uploads the Maestro and logcat logs when a flow fails.
 
+To re-record the README media on CI instead, run the Build workflow by hand with **record** checked
+(`gh workflow run build.yml -f record=true`). The same job then runs `record.sh` with the APK it
+built and uploads `demo.webp` and the stills as the `demo-media` artifact (kept 3 days) for review.
+CI never commits them; copy them into `docs/media/` yourself if they're better.
+
 ## Pinned versions
 
 | Tool | Version |

@@ -4,6 +4,8 @@
 #
 #   scripts/demo/record.sh
 #
+# $DEMO_APK installs that APK instead of building one (CI's build.yml, run by hand with "record").
+#
 # The app transcribes the episode on the device with Parakeet TDT 110M (provision.sh --ondevice,
 # feed-ondevice.xml). Maestro prepares the app (flows/demo/prepare.yaml); screenplay.py then plays
 # the script while this records the screen. The Maestro flows never record, so they also run as
@@ -37,8 +39,12 @@ version=$("$maestro" --version 2>/dev/null | tail -1)
 [[ $version == "$MAESTRO_VERSION" ]] || echo "Warning: Maestro $version; the flows are tested with $MAESTRO_VERSION" >&2
 
 "$here/emulator.sh"
-(cd "$root" && ./gradlew -q :app:assembleDebug)
-"$adb" install -r -g "$root/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
+apk=${DEMO_APK:-}
+if [[ -z $apk ]]; then
+  (cd "$root" && ./gradlew -q :app:assembleDebug)
+  apk="$root/app/build/outputs/apk/debug/app-debug.apk"
+fi
+"$adb" install -r -g "$apk" >/dev/null
 
 python3 "$here/serve.py" --port "$port" >"$work/serve.log" 2>&1 &
 server=$!

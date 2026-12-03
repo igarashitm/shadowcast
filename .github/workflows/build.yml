@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      record:
+        description: Re-record the README demo and stills (#75) instead of running the e2e flows; uploaded for review, never committed
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -262,6 +267,7 @@ jobs:
         env:
           APK: ${{ needs.build.outputs.apk }}
           DEMO_FLOW_TIMEOUT: 300
+          RECORD: ${{ inputs.record && 'true' || 'false' }}
         with:
           api-level: 35
           target: google_apis
@@ -277,7 +283,15 @@ jobs:
             adb shell wm size && adb shell wm density
             adb shell settings put global hide_error_dialogs 1
             adb install -r -g "$APK"
-            TMPDIR="$RUNNER_TEMP" scripts/demo/test.sh
+            if [ "$RECORD" = true ]; then DEMO_APK="$PWD/$APK" DEMO_OUT="$RUNNER_TEMP/media" scripts/demo/record.sh; else TMPDIR="$RUNNER_TEMP" scripts/demo/test.sh; fi
+
+      - uses: actions/upload-artifact@v7
+        if: inputs.record
+        with:
+          name: demo-media
+          path: ${{ runner.temp }}/media/
+          if-no-files-found: error
+          retention-days: 3
 
       - uses: actions/upload-artifact@v7
         if: failure() || cancelled()
