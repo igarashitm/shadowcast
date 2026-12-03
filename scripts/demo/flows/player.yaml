@@ -24,5 +24,8 @@ appId: io.github.igarashitm.shadowcast
 - extendedWaitUntil:
     visible: "Play"
     timeout: 10000
-# The word being spoken is shown by colour, and read out as "Now playing: <word>".
+# The word being spoken is shown by colour, and read out as "Now playing: <word>". A pause can land
+# between phrases, where no word is playing, so the flow first goes to a phrase's start (still
+# paused).
+- tapOn: "Previous phrase"
 - assertVisible: "Now playing: .*"
