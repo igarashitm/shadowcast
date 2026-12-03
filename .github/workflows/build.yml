@@ -212,6 +212,8 @@ jobs:
     env:
       MAESTRO_VERSION: 2.13.0
       MAESTRO_SHA256: ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff
+      MAESTRO_CLI_NO_ANALYTICS: 1
+      MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: true
     steps:
       - uses: actions/checkout@v7
 
@@ -253,8 +255,10 @@ jobs:
 
       - name: Run the flows
         uses: reactivecircus/android-emulator-runner@v2.38.0
+        timeout-minutes: 40
         env:
           APK: ${{ needs.build.outputs.apk }}
+          DEMO_FLOW_TIMEOUT: 300
         with:
           api-level: 35
           target: google_apis
@@ -267,15 +271,14 @@ jobs:
           script: |
             echo "Booted at $(date -u +%T)"
             adb install -r -g "$APK"
-            TMPDIR="$RUNNER_TEMP" scripts/demo/test.sh || { adb logcat -d > "$RUNNER_TEMP/logcat.txt"; exit 1; }
+            TMPDIR="$RUNNER_TEMP" scripts/demo/test.sh
 
       - uses: actions/upload-artifact@v7
-        if: failure()
+        if: failure() || cancelled()
         with:
           name: e2e-logs
           path: |
-            ${{ runner.temp }}/shadowcast-*.log
-            ${{ runner.temp }}/logcat.txt
+            ${{ runner.temp }}/shadowcast-*
             ~/.maestro/tests/
           retention-days: 3
 
