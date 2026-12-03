@@ -270,9 +270,11 @@ jobs:
           ram-size: 4096M
           cores: 4
           force-avd-creation: false
+          disable-animations: false
           emulator-options: -no-window -no-snapshot -no-boot-anim -gpu swangle_indirect -no-audio -camera-back none -camera-front none
           script: |
             echo "Booted at $(date -u +%T)"
+            adb shell wm size && adb shell wm density
             adb install -r -g "$APK"
             TMPDIR="$RUNNER_TEMP" scripts/demo/test.sh
 
@@ -280,6 +282,7 @@ jobs:
         if: failure() || cancelled()
         with:
           name: e2e-logs
+          include-hidden-files: true
           path: |
             ${{ runner.temp }}/shadowcast-*
             ~/.maestro/tests/

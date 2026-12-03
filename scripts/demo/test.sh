@@ -3,8 +3,8 @@
 # on-device transcription with Parakeet TDT 110M (feed-ondevice.xml). Each flow starts from an app
 # reset by provision.sh. Expects the emulator (emulator.sh) with a debug build installed. A flow
 # that runs longer than $DEMO_FLOW_TIMEOUT seconds (600) fails. Maestro's output is shown as it runs;
-# its log, debug output (screenshots) and, for a failed flow, logcat with the app's debug log go to
-# $TMPDIR.
+# its log, debug output (screenshots) and, for a failed flow, logcat with the app's debug log, a
+# screenshot and the view tree go to $TMPDIR.
 #
 #   scripts/demo/test.sh [publisher|ondevice ...] [-- FLOW ...]   # default: both variants, every flow
 set -euo pipefail
@@ -63,6 +63,8 @@ for variant in "${variants[@]}"; do
     else
       echo "FAIL $variant $flow ($((SECONDS - start)) s), logs: $logs/shadowcast-$variant-$flow*"
       "$adb" logcat -d >"$logs/shadowcast-$variant-$flow.logcat" 2>&1 || true
+      "$adb" exec-out screencap -p >"$logs/shadowcast-$variant-$flow.png" 2>/dev/null || true
+      "$adb" exec-out uiautomator dump /dev/tty >"$logs/shadowcast-$variant-$flow.xml" 2>/dev/null || true
       failed=1
     fi
   done
