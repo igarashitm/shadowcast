@@ -17,6 +17,7 @@ import io.github.igarashitm.shadowcast.speaker.EpisodeSpeakers
 import io.github.igarashitm.shadowcast.speaker.IntroNames
 import io.github.igarashitm.shadowcast.speaker.PhraseVoice
 import io.github.igarashitm.shadowcast.speaker.PodcastVoices
+import io.github.igarashitm.shadowcast.speaker.SpeakerReport
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TextTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptParagraph
@@ -323,6 +324,19 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
                 titles = listOfNotNull(podcast?.title, episode.title),
             )
         }
+
+    suspend fun podcastTitle(podcastId: Long): String? = withContext(Dispatchers.IO) {
+        db.podcasts().get(podcastId)?.title
+    }
+
+    /** The transcribed episodes of [podcastId] with speaker labels, for the naming report (#77). */
+    suspend fun namingEntries(podcastId: Long): List<SpeakerReport.NamingEntry> = withContext(Dispatchers.IO) {
+        dao.listForPodcast(podcastId).sortedBy { it.publishedAt ?: it.addedAt }.mapNotNull { e ->
+            val speakers = loadSpeakerNames(e.id)
+            val labels = loadTranscript(e.id).mapNotNull { it.speaker }.map { speakers.labelOf(it) }.toSet()
+            if (labels.isEmpty()) null else SpeakerReport.NamingEntry(e.title, labels, speakers)
+        }
+    }
 
     private fun voiceFile(id: String) = File(speakerDir, "$id.voices")
 

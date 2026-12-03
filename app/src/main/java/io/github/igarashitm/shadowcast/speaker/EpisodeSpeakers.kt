@@ -10,11 +10,14 @@ import org.json.JSONObject
  * [auto] says where a name the user didn't type came from ([SOURCE_PUBLISHER], [SOURCE_VOICE],
  * [SOURCE_INTRO], [SOURCE_INTRO_KNOWN], [SOURCE_ELIMINATION]);
  * [rejected] holds names the user said a label isn't, so they are never put back on it.
+ * [corrected] keeps, per label, the source of an automatic name the user renamed or rejected, for
+ * the naming part of the Speaker report (#77).
  */
 data class EpisodeSpeakers(
     val names: Map<String, String> = emptyMap(),
     val auto: Map<String, String> = emptyMap(),
     val rejected: Map<String, Set<String>> = emptyMap(),
+    val corrected: Map<String, String> = emptyMap(),
 ) {
     /** What [label] shows: its name, or the label itself. */
     fun shown(label: String): String = names[label] ?: label
@@ -27,6 +30,7 @@ data class EpisodeSpeakers(
         names = names + (label to name),
         auto = auto - label,
         rejected = rejected + (label to (rejected[label].orEmpty() - name)),
+        corrected = corrections(label, name),
     )
 
     fun autoNamed(label: String, name: String, source: String) = copy(
@@ -40,7 +44,14 @@ data class EpisodeSpeakers(
         names = names - label,
         auto = auto - label,
         rejected = rejected + (label to (rejected[label].orEmpty() + name)),
+        corrected = corrections(label, null),
     )
+
+    /** [corrected] after the user gives [label] [name] (null: rejects its name). */
+    private fun corrections(label: String, name: String?): Map<String, String> {
+        val source = auto[label] ?: return corrected
+        return if (names[label] == name) corrected else corrected + (label to source)
+    }
 
     /** Whether [label]'s name was put there automatically, so the player can offer "Not this person". */
     fun isAuto(label: String) = label in auto
@@ -49,6 +60,7 @@ data class EpisodeSpeakers(
         .put("names", JSONObject(names))
         .put("auto", JSONObject(auto))
         .put("rejected", JSONObject(rejected.mapValues { JSONArray(it.value.toList()) }))
+        .put("corrected", JSONObject(corrected))
         .toString()
 
     companion object {
@@ -84,7 +96,7 @@ data class EpisodeSpeakers(
                         (0 until a.length()).map { a.getString(it) }.toSet()
                     }
                 }.orEmpty()
-                EpisodeSpeakers(strings("names"), strings("auto"), rejected)
+                EpisodeSpeakers(strings("names"), strings("auto"), rejected, strings("corrected"))
             }.getOrDefault(EpisodeSpeakers())
         }
 
@@ -149,6 +161,7 @@ object SpeakerFinal {
         var next = EpisodeSpeakers(
             names = speakers.names.filterKeys { it in present && it !in speakers.auto },
             rejected = speakers.rejected,
+            corrected = speakers.corrected,
         )
         val fromPublisher = SpeakerNames.fromPublisher(phrases, numbers, publisher)
         for ((n, name) in fromPublisher) {

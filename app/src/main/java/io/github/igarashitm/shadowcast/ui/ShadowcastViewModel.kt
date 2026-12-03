@@ -72,6 +72,7 @@ import io.github.igarashitm.shadowcast.speaker.SherpaSpeakerEmbedder
 import io.github.igarashitm.shadowcast.speaker.SpeakerFinal
 import io.github.igarashitm.shadowcast.speaker.SpeakerLabeling
 import io.github.igarashitm.shadowcast.speaker.SpeakerPass
+import io.github.igarashitm.shadowcast.speaker.SpeakerReport
 import io.github.igarashitm.shadowcast.speaker.SpeakerTracker
 import io.github.igarashitm.shadowcast.transcript.AdSpan
 import io.github.igarashitm.shadowcast.transcript.Alignment
@@ -2060,6 +2061,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             if (episode == null) {
                 DebugLog.w("Speakers", "Speaker report: open an episode with a publisher transcript first")
                 return@launch
+            }
+            episode.podcastId?.let { podcastId ->
+                val podcast = store.podcastTitle(podcastId) ?: episode.title
+                DebugLog.i("Speakers", SpeakerReport.naming(podcast, store.namingEntries(podcastId)))
             }
             val model = speakerModels.file(settings.current.speakerModel)
             val publisher = publisherSpeakers(store.get(episode.id) ?: episode)

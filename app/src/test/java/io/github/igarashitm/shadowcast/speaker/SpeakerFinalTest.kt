@@ -160,6 +160,42 @@ class SpeakerFinalTest {
     }
 
     @Test
+    fun correctionsOfAutomaticNamesAreKeptForTheReport() {
+        val auto = EpisodeSpeakers()
+            .autoNamed("Speaker 1", "Alex Example", EpisodeSpeakers.SOURCE_INTRO)
+            .autoNamed("Speaker 2", "Robin Sample", EpisodeSpeakers.SOURCE_ELIMINATION)
+            .autoNamed("Speaker 3", "Casey", EpisodeSpeakers.SOURCE_VOICE)
+        val fixed = auto.named("Speaker 1", "Alex Example").rejectedName("Speaker 2", "Robin Sample")
+            .named("Speaker 3", "Jordan").named("Speaker 4", "Sam")
+        assertEquals(
+            mapOf("Speaker 2" to EpisodeSpeakers.SOURCE_ELIMINATION, "Speaker 3" to EpisodeSpeakers.SOURCE_VOICE),
+            fixed.corrected,
+        )
+        assertEquals(fixed, EpisodeSpeakers.decode(fixed.encode()))
+        val again = SpeakerFinal.compute(phrases, segments, fixed)
+        assertEquals(fixed.corrected, again.speakers.corrected)
+
+        val report = SpeakerReport.naming(
+            "The Show",
+            listOf(
+                SpeakerReport.NamingEntry("One", setOf("Speaker 1", "Speaker 2", "Speaker 3"), fixed),
+                SpeakerReport.NamingEntry("Two", setOf("Speaker 1"), auto),
+            ),
+        )
+        assertEquals(
+            """
+            Naming for "The Show": 2 episodes with speaker labels
+              One: Speaker 1 Alex Example (user), Speaker 2 unnamed, Speaker 3 Jordan (user); corrected: Speaker 2 (elimination), Speaker 3 (voice)
+              Two: Speaker 1 Alex Example (intro)
+            Named 3 of 4 labels: intro 1, user 2
+            Episodes with every label named: 1 of 2
+            Automatic names the user corrected: elimination 1, voice 1
+            """.trimIndent(),
+            report,
+        )
+    }
+
+    @Test
     fun namesAndVoicesSurviveTheirFiles() {
         val speakers = EpisodeSpeakers().named(
             "Speaker 1",

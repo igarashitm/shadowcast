@@ -131,4 +131,52 @@ object SpeakerReport {
             }
             append("Best: ${rows.first().settings}")
         }
+
+    /** One transcribed episode for [naming]: the labels its transcript shows and their names. */
+    class NamingEntry(val title: String, val labels: Set<String>, val speakers: EpisodeSpeakers)
+
+    /**
+     * The naming part of the report (#77), toward turning speaker labels on by default: per
+     * episode, each label's name and what gave it (user, publisher, intro, intro-known, voice,
+     * elimination), the ones still numbered, and which automatic names the user later renamed or
+     * rejected; then the totals.
+     */
+    fun naming(podcast: String, entries: List<NamingEntry>): String = buildString {
+        appendLine("Naming for \"$podcast\": ${entries.size} episodes with speaker labels")
+        val bySource = sortedMapOf<String, Int>()
+        val corrected = sortedMapOf<String, Int>()
+        var labels = 0
+        var complete = 0
+        for (e in entries) {
+            val parts = e.labels.sorted().map { label ->
+                val name = e.speakers.names[label]
+                if (name == null) {
+                    "$label unnamed"
+                } else {
+                    val source = e.speakers.auto[label] ?: USER
+                    bySource.merge(source, 1, Int::plus)
+                    "$label $name ($source)"
+                }
+            }
+            labels += e.labels.size
+            if (e.labels.isNotEmpty() && e.labels.all { it in e.speakers.names }) complete++
+            for (source in e.speakers.corrected.values) corrected.merge(source, 1, Int::plus)
+            val fixes = e.speakers.corrected.entries.sortedBy { it.key }.joinToString { "${it.key} (${it.value})" }
+            appendLine(
+                "  ${e.title}: ${parts.joinToString().ifEmpty { "no labels" }}" +
+                    if (fixes.isEmpty()) "" else "; corrected: $fixes",
+            )
+        }
+        appendLine(
+            "Named ${bySource.values.sum()} of $labels labels: " +
+                bySource.entries.joinToString { "${it.key} ${it.value}" }.ifEmpty { "none" },
+        )
+        appendLine("Episodes with every label named: $complete of ${entries.size}")
+        append(
+            "Automatic names the user corrected: " +
+                corrected.entries.joinToString { "${it.key} ${it.value}" }.ifEmpty { "none" },
+        )
+    }
+
+    private const val USER = "user"
 }
