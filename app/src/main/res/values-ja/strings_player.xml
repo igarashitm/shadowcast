@@ -141,6 +141,8 @@
     <string name="player_llm_offer_language">%1$s は汎用モデルより%2$sの説明が得意です（ダウンロード %3$s）。</string>
     <string name="player_llm_downloading">%1$s をダウンロードしています… %2$d%%</string>
     <string name="player_llm_failed">%1$s をダウンロードできませんでした。接続と空き容量を確認して、もう一度お試しください。</string>
+    <!-- Read out (TalkBack) for the transcript word being spoken (%1$s); colour alone shows it on screen. -->
+    <string name="player_word_now_playing">再生中：%1$s</string>
     <string name="player_pause_to_repeat">リピーティング</string>
     <string name="player_pause_to_repeat_on">リピーティング: オン</string>
     <string name="player_pause_to_repeat_off">リピーティング: オフ</string>

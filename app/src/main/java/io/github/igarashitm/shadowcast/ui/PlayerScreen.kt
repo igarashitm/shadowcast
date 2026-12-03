@@ -1045,7 +1045,10 @@ private fun RenameSpeakerDialog(
 
 /**
  * One transcript word. It always takes the width of its bold version, so bolding the active word
- * never pushes it onto the next line and reflows the paragraph as the highlight moves.
+ * never pushes it onto the next line and reflows the paragraph as the highlight moves. The active
+ * word is read as "Now playing: <word>", so TalkBack users (and the Maestro flows) can tell it
+ * apart without the colour. A state description would be the usual way, but neither UI Automator
+ * dumps nor Maestro expose it, so the flows couldn't check it.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -1059,12 +1062,14 @@ private fun TranscriptWordText(
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = 3.dp,
 ) {
+    val nowPlaying = stringResource(R.string.player_word_now_playing, text)
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(background)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics { if (isActive) contentDescription = nowPlaying }
             .padding(horizontal = horizontalPadding, vertical = 1.dp),
     ) {
         Text(

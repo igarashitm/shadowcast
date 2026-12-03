@@ -199,6 +199,8 @@
     <string name="player_llm_offer_language">%1$s explains %2$s better than the general model (%3$s download).</string>
     <string name="player_llm_downloading">Downloading %1$s… %2$d%%</string>
     <string name="player_llm_failed">Couldn\'t download %1$s. Check your connection and free space, then try again.</string>
+    <!-- Read out (TalkBack) for the transcript word being spoken (%1$s); colour alone shows it on screen. -->
+    <string name="player_word_now_playing">Now playing: %1$s</string>
     <string name="player_pause_to_repeat">Pause to repeat</string>
     <string name="player_pause_to_repeat_on">Pause to repeat: on</string>
     <string name="player_pause_to_repeat_off">Pause to repeat: off</string>

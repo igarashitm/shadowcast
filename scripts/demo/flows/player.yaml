@@ -1,5 +1,5 @@
 # The transcript comes from its source (the publisher's WebVTT, or Parakeet on the device with
-# VARIANT=ondevice); tapping a word jumps there and plays.
+# VARIANT=ondevice); tapping a word jumps there and plays, and the word being spoken is marked.
 appId: io.github.igarashitm.shadowcast
 ---
 - runFlow: common/setup.yaml
@@ -24,3 +24,5 @@ appId: io.github.igarashitm.shadowcast
 - extendedWaitUntil:
     visible: "Play"
     timeout: 10000
+# The word being spoken is shown by colour, and read out as "Now playing: <word>".
+- assertVisible: "Now playing: .*"
