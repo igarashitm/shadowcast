@@ -204,11 +204,20 @@ class PlaybackService : MediaLibraryService() {
     private inner class Persistence(private val player: Player) : Player.Listener {
         private var current: MediaItem? = null
 
+        /**
+         * A pause saves the position. Playback starting, from whatever (play button, a transcript
+         * word, the mini player, a media button, continuing with Up Next), makes the episode the top
+         * of Up Next (#78); for the episode already on top that changes nothing.
+         */
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) {
                 save(player)
                 application.container.deviceSync.request("paused", delayMs = SYNC_AFTER_PAUSE_MS)
+                return
             }
+            val id = current?.mediaId?.ifEmpty { null } ?: return
+            val container = application.container
+            container.appScope.launch { container.episodes.playNow(id) }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {

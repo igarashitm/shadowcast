@@ -138,8 +138,8 @@ interface EpisodeDao {
     @Query("SELECT id FROM episodes WHERE queuePosition IS NOT NULL ORDER BY queuePosition")
     suspend fun queueIds(): List<String>
 
-    @Query("SELECT * FROM episodes WHERE queuePosition IS NOT NULL ORDER BY queuePosition LIMIT 1")
-    suspend fun firstInQueue(): EpisodeEntity?
+    @Query("SELECT publishedAt FROM episodes WHERE id = :id")
+    suspend fun publishedAt(id: String): Long?
 
     @Query("UPDATE episodes SET queuePosition = :position WHERE id = :id")
     suspend fun setQueuePosition(id: String, position: Long)

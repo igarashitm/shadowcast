@@ -153,8 +153,16 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
 
     /** Adds a new download to Up Next as its podcast's [mode] says. */
     suspend fun addNewDownload(id: String, mode: QueueMode) = reorder { ids ->
-        val first = dao.firstInQueue()
-        QueueOrder.add(ids, id, mode, firstStarted = first != null && first.positionMs > 0) ?: ids
+        val published = (ids + id).associateWith { dao.publishedAt(it) }
+        QueueOrder.add(ids, id, mode) { published[it] } ?: ids
+    }
+
+    /**
+     * Playback of [id] started (#78): it moves to the top of Up Next, or joins it there. A played
+     * episode played again isn't queued, as finishing it wouldn't take it off Up Next again.
+     */
+    suspend fun playNow(id: String) = reorder { ids ->
+        if (id !in ids && dao.get(id)?.playedAt != null) ids else QueueOrder.playNow(ids, id)
     }
 
     private suspend fun reorder(change: suspend (List<String>) -> List<String>) = withLock {

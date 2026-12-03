@@ -29,20 +29,35 @@ object QueueOrder {
     fun playLast(ids: List<String>, id: String): List<String> = (ids - id) + id
 
     /**
-     * Where a new download goes for [mode]: at the end, or at the front but after an episode
-     * that has been started (it is probably the one being listened to). Null for [QueueMode.Off].
+     * [ids] with [id] (queued or not) at the top (#78): starting playback makes an episode the one
+     * being listened to, which is what the top of Up Next means.
      */
-    fun add(ids: List<String>, id: String, mode: QueueMode, firstStarted: Boolean): List<String>? = when (mode) {
-        QueueMode.Off -> null
+    fun playNow(ids: List<String>, id: String): List<String> = listOf(id) + (ids - id)
 
-        QueueMode.End -> if (id in ids) ids else ids + id
+    /**
+     * Where a new download goes for [mode] (#78): at the end, or for [QueueMode.Front] right
+     * behind the top episode (the one being listened to), or first when Up Next is empty. Several
+     * new episodes behind the top keep newest first by [publishedAt] (null counts as oldest), so a
+     * refresh that brings a few lines them up the same way whatever order they finish
+     * downloading. Null for [QueueMode.Off].
+     */
+    fun add(ids: List<String>, id: String, mode: QueueMode, publishedAt: (String) -> Long?): List<String>? =
+        when (mode) {
+            QueueMode.Off -> null
 
-        QueueMode.Front -> if (id in
-            ids
-        ) {
-            ids
-        } else {
-            ids.toMutableList().apply { add(if (firstStarted && ids.isNotEmpty()) 1 else 0, id) }
+            QueueMode.End -> if (id in ids) ids else ids + id
+
+            QueueMode.Front -> when {
+                id in ids -> ids
+
+                ids.isEmpty() -> listOf(id)
+
+                else -> {
+                    val own = publishedAt(id) ?: Long.MIN_VALUE
+                    var at = 1
+                    while (at < ids.size && (publishedAt(ids[at]) ?: Long.MIN_VALUE) > own) at++
+                    ids.toMutableList().apply { add(at, id) }
+                }
+            }
         }
-    }
 }
