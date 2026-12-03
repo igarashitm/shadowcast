@@ -52,6 +52,8 @@ explanation cards, and podcast search._
 
 **Practice**
 - Read-along highlighting that follows playback; tap any word to jump there.
+- Exact seeking in downloaded MP3s, including variable-bitrate ones: the app indexes every frame,
+  so jumps land on the right word and the highlight stays in sync.
 - Phrase-by-phrase navigation, a phrase loop, -3 s, and 0.75× / 0.85× / 1.0× speed.
 - **Pause to repeat**: playback pauses after each phrase so you can say it back, also with the
   screen off and from the media notification.
