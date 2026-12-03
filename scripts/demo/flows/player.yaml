@@ -15,10 +15,9 @@ appId: io.github.igarashitm.shadowcast
     text: "dessert"
     waitToSettleTimeoutMs: 500
     retryTapIfNoChange: false
-- tapOn:
-    text: "Pause"
-    waitToSettleTimeoutMs: 500
-    retryTapIfNoChange: false
+# The media key needs no view lookup, which is slow on CI's emulator while the transcript animates
+# (a tap on Pause took 37 s there, and the episode ended first).
+- pressKey: Remote Media Play Pause
 # Without the jump, playback from the start would still be under 0:06 here, and the first phrase
 # starts at 0:06, so no time under it is on screen.
 - assertNotVisible: "0:0[0-5]"
