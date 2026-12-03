@@ -50,6 +50,19 @@ def find(nodes, label: str, after=None) -> tuple[str, int, int]:
     return found
 
 
+def wait_for(label: str, seconds: float) -> tuple[list[tuple[str, int, int]], tuple[str, int, int]]:
+    """
+    The screen once [label] is on it, and its node: transcription on the device runs alongside, and
+    a slower machine (CI's emulator) gets to a phrase later than the script's pauses assume.
+    """
+    deadline = time.monotonic() + seconds
+    nodes = screen()
+    while not any(n[0] == label for n in nodes) and time.monotonic() < deadline:
+        time.sleep(0.5)
+        nodes = screen()
+    return nodes, find(nodes, label)
+
+
 def tap(node) -> None:
     adb("shell", "input", "tap", str(node[1]), str(node[2]))
 
@@ -79,11 +92,7 @@ def main(out: str) -> None:
     tap(find(screen(), "Idioms you can use today"))
 
     # The player opens while Parakeet transcribes the episode; wait for its first phrase.
-    deadline = time.monotonic() + 60
-    player = screen()
-    while not any(n[0] == "Welcome" for n in player) and time.monotonic() < deadline:
-        time.sleep(0.5)
-        player = screen()
+    player, _ = wait_for("Welcome", 60)
     play_button = find(player, "Play")
     tap(find(player, "⋮"))
     time.sleep(0.8)
@@ -102,7 +111,7 @@ def main(out: str) -> None:
     width, height = map(int, re.search(r"(\d+)x(\d+)", adb("shell", "wm", "size", text=True).stdout).groups())
     adb("shell", "input", "swipe", str(width // 2), str(height * 6 // 10), str(width // 2), str(height * 3 // 10), "400")
     time.sleep(1)
-    tap(find(screen(), "piece"))
+    tap(wait_for("piece", 120)[1])
     time.sleep(4)
     tap(play_button)
     time.sleep(0.6)
