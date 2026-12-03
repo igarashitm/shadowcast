@@ -4,6 +4,12 @@
 appId: io.github.igarashitm.shadowcast
 ---
 - launchApp
+# A slow emulator (CI) can show a system "isn't responding" dialog over the app.
+- runFlow:
+    when:
+      visible: ".* isn't responding"
+    commands:
+      - tapOn: "Wait"
 - tapOn: "Settings"
 - scrollUntilVisible:
     element: "Enable debug menu"

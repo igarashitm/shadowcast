@@ -275,6 +275,7 @@ jobs:
           script: |
             echo "Booted at $(date -u +%T)"
             adb shell wm size && adb shell wm density
+            adb shell settings put global hide_error_dialogs 1
             adb install -r -g "$APK"
             TMPDIR="$RUNNER_TEMP" scripts/demo/test.sh
 
