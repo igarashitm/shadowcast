@@ -52,8 +52,8 @@ def find(nodes, label: str, after=None) -> tuple[str, int, int]:
 
 def wait_for(label: str, seconds: float) -> tuple[list[tuple[str, int, int]], tuple[str, int, int]]:
     """
-    The screen once [label] is on it, and its node: transcription on the device runs alongside, and
-    a slower machine (CI's emulator) gets to a phrase later than the script's pauses assume.
+    The screen once [label] is on it, and its node: a slower machine (CI's emulator) opens screens
+    and menus, and transcribes on the device, later than the script's pauses assume.
     """
     deadline = time.monotonic() + seconds
     nodes = screen()
@@ -85,18 +85,18 @@ def select(first, last) -> None:
 
 def main(out: str) -> None:
     time.sleep(1)
-    tap(find(screen(), "Shadow Practice"))
+    tap(wait_for("Shadow Practice", 30)[1])
     time.sleep(1.5)
     still(out, "library")
     time.sleep(0.5)
-    tap(find(screen(), "Idioms you can use today"))
+    tap(wait_for("Idioms you can use today", 30)[1])
 
     # The player opens while Parakeet transcribes the episode; wait for its first phrase.
     player, _ = wait_for("Welcome", 60)
     play_button = find(player, "Play")
     tap(find(player, "⋮"))
     time.sleep(0.8)
-    tap(find(screen(), "Pause to repeat"))
+    tap(wait_for("Pause to repeat", 30)[1])
     time.sleep(0.8)
 
     # The first phrase plays, Pause to repeat holds after it (record.sh shortens the hold), and
