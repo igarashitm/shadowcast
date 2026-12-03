@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.settings
 
 import android.content.SharedPreferences
+import io.github.igarashitm.shadowcast.data.QueueMode
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,5 +81,17 @@ class AppSettingsTest {
 
         AppSettings(prefs).update { it.copy(debugMenu = true) }
         assertTrue(AppSettings(prefs).current.debugMenu)
+    }
+
+    @Test
+    fun newPodcastsJoinUpNextAtTheEndUntilChanged() {
+        val prefs = MemoryPreferences()
+        assertEquals(QueueMode.End, AppSettings(prefs).current.newPodcastQueueMode)
+
+        AppSettings(prefs).update { it.copy(newPodcastQueueMode = QueueMode.Front) }
+        assertEquals(QueueMode.Front, AppSettings(prefs).current.newPodcastQueueMode)
+
+        prefs.edit().putString("newPodcastQueueMode", "Sideways").commit()
+        assertEquals(QueueMode.End, AppSettings(prefs).current.newPodcastQueueMode)
     }
 }

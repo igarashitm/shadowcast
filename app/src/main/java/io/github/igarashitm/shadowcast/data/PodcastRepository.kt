@@ -27,6 +27,8 @@ class PodcastRepository(
     private val episodes: EpisodeStore,
     private val downloads: EpisodeDownloads,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Where a new subscription's downloads join Up Next: the default in Settings (#78). */
+    private val newQueueMode: () -> QueueMode = { QueueMode.End },
 ) {
     private val podcasts = db.podcasts()
     private val episodeDao = db.episodes()
@@ -52,6 +54,7 @@ class PodcastRepository(
         val feedUrl = fetched.movedTo ?: url
         podcasts.findByFeedUrl(feedUrl)?.let { return it.id }
         val id = save(null, fetched.feed, feedUrl, fetched.validators)
+        newQueueMode().takeIf { it != QueueMode.End }?.let { podcasts.setQueueMode(id, it) }
         DebugLog.i(
             "Podcasts",
             "Subscribed to \"${fetched.feed.title}\" ($feedUrl), ${fetched.feed.episodes.size} episodes",
@@ -92,6 +95,9 @@ class PodcastRepository(
         podcasts.setAutoDownload(podcastId, autoDownload, keepLatest)
 
     suspend fun setQueueMode(podcastId: Long, mode: QueueMode) = podcasts.setQueueMode(podcastId, mode)
+
+    /** Gives every podcast [mode] (#78), when the user applies a new default to the ones they follow. */
+    suspend fun setQueueModeForAll(mode: QueueMode) = podcasts.setQueueModeForAll(mode)
 
     suspend fun setEpisodeSort(podcastId: Long, sort: EpisodeSort) = podcasts.setEpisodeSort(podcastId, sort)
 

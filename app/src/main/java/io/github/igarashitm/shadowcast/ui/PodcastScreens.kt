@@ -1164,7 +1164,7 @@ fun PodcastScreen(
 }
 
 private val KEEP_LATEST_CHOICES = listOf(1, 3, 5, 10)
-private val QUEUE_MODE_LABELS = listOf(
+internal val QUEUE_MODE_LABELS = listOf(
     QueueMode.End to R.string.library_queue_end,
     QueueMode.Front to R.string.library_queue_front,
     QueueMode.Off to R.string.library_queue_off,

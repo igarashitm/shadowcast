@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -42,6 +44,7 @@ import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.asr.Engine
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
+import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
 import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
@@ -72,6 +75,7 @@ fun SettingsScreen(
     onDeviceModels: OnDeviceModelsState? = null,
     sync: SyncSettingsState? = null,
     directories: List<Directory> = emptyList(),
+    onApplyQueueModeToAll: (QueueMode) -> Unit = {},
 ) {
     var showCredits by remember { mutableStateOf(false) }
     if (showCredits) {
@@ -80,6 +84,7 @@ fun SettingsScreen(
         return
     }
     var confirmEngine by remember { mutableStateOf<Pair<String?, Int>?>(null) }
+    var applyQueueMode by remember { mutableStateOf<QueueMode?>(null) }
     val dictionaryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(dictionaries.onLoad)
     }
@@ -286,6 +291,10 @@ fun SettingsScreen(
                 checked = settings.queueNewDownloads,
                 onChange = { on -> onChange { it.copy(queueNewDownloads = on) } },
             )
+            NewPodcastQueueMode(settings.newPodcastQueueMode) { mode ->
+                onChange { it.copy(newPodcastQueueMode = mode) }
+                applyQueueMode = mode
+            }
             SwitchRow(
                 title = stringResource(R.string.settings_transcribe_ahead_title),
                 subtitle = stringResource(R.string.settings_transcribe_ahead_summary),
@@ -454,6 +463,16 @@ fun SettingsScreen(
                 onChange = { on -> onChange { it.copy(debugMenu = on) } },
             )
         }
+    }
+    applyQueueMode?.let { mode ->
+        ApplyQueueModeDialog(
+            mode = mode,
+            onApply = {
+                applyQueueMode = null
+                onApplyQueueModeToAll(mode)
+            },
+            onDismiss = { applyQueueMode = null },
+        )
     }
     confirmEngine?.let { (engine, count) ->
         RetranscribeDialog(
@@ -735,4 +754,44 @@ private fun <T> ChoiceRow(
             }
         }
     }
+}
+
+/** Where a new subscription's downloads join Up Next (#78), as on a podcast's own page. */
+@Composable
+private fun NewPodcastQueueMode(mode: QueueMode, onChoose: (QueueMode) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(stringResource(R.string.settings_new_podcast_queue_title), style = MaterialTheme.typography.bodyLarge)
+        Text(
+            stringResource(R.string.settings_new_podcast_queue_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row {
+            for ((choice, label) in QUEUE_MODE_LABELS) {
+                FilterChip(
+                    selected = mode == choice,
+                    onClick = { if (choice != mode) onChoose(choice) },
+                    label = { Text(stringResource(label)) },
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** Offers to give the podcasts already followed the new default too, instead of changing them silently. */
+@Composable
+private fun ApplyQueueModeDialog(mode: QueueMode, onApply: () -> Unit, onDismiss: () -> Unit) {
+    val label = QUEUE_MODE_LABELS.first { it.first == mode }.second
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_new_podcast_queue_apply_title)) },
+        text = { Text(stringResource(R.string.settings_new_podcast_queue_apply_text, stringResource(label))) },
+        confirmButton = {
+            TextButton(onClick = onApply) { Text(stringResource(R.string.settings_new_podcast_queue_apply_all)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.settings_new_podcast_queue_only_new)) }
+        },
+    )
 }

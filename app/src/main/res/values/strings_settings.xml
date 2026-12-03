@@ -56,6 +56,12 @@
 
     <string name="settings_section_up_next">Up Next</string>
     <string name="settings_queue_downloads_title">Add new downloads to Up Next</string>
+    <string name="settings_new_podcast_queue_title">New podcasts join Up Next</string>
+    <string name="settings_new_podcast_queue_summary">Where a new subscription\'s downloads go. Each podcast\'s page can change its own.</string>
+    <string name="settings_new_podcast_queue_apply_title">Also for the podcasts you follow?</string>
+    <string name="settings_new_podcast_queue_apply_text">New subscriptions will use “%1$s”. Your podcasts keep their own setting unless you apply it to all of them.</string>
+    <string name="settings_new_podcast_queue_apply_all">Apply to all</string>
+    <string name="settings_new_podcast_queue_only_new">Only new ones</string>
     <string name="settings_transcribe_ahead_title">Transcribe Up Next ahead</string>
     <string name="settings_transcribe_ahead_summary">While Shadowcast is open, transcribe the next two downloaded episodes so their transcripts are ready. Uses battery; on-device transcription only runs with the app open.</string>
     <string name="settings_continue_queue_title">Continue with Up Next</string>

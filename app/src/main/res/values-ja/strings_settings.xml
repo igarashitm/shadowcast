@@ -50,6 +50,12 @@
 
     <string name="settings_section_up_next">次に再生</string>
     <string name="settings_queue_downloads_title">新しいダウンロードを「次に再生」に追加</string>
+    <string name="settings_new_podcast_queue_title">新しいポッドキャストの「次に再生」への追加</string>
+    <string name="settings_new_podcast_queue_summary">新しく登録したポッドキャストのダウンロードの追加先です。ポッドキャストごとにそのページで変更できます。</string>
+    <string name="settings_new_podcast_queue_apply_title">登録済みのポッドキャストにも適用しますか？</string>
+    <string name="settings_new_podcast_queue_apply_text">新しく登録するポッドキャストは「%1$s」になります。登録済みのポッドキャストは、すべてに適用しない限りそれぞれの設定のままです。</string>
+    <string name="settings_new_podcast_queue_apply_all">すべてに適用</string>
+    <string name="settings_new_podcast_queue_only_new">新しいものだけ</string>
     <string name="settings_transcribe_ahead_title">「次に再生」を先に文字起こし</string>
     <string name="settings_transcribe_ahead_summary">Shadowcast を開いている間、ダウンロード済みの次の 2 エピソードを文字起こしして準備しておきます。電池を使います。端末内の文字起こしはアプリを開いている間だけ動きます。</string>
     <string name="settings_continue_queue_title">「次に再生」を続けて再生</string>

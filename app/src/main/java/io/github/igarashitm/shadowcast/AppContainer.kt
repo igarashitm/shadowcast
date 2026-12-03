@@ -75,7 +75,15 @@ class AppContainer(app: Application) {
             runCatching { storage.getAllocatableBytes(storage.getUuidForPath(folder)) }.getOrDefault(Long.MAX_VALUE)
         }
     }
-    val podcasts: PodcastRepository by lazy { PodcastRepository(database, FeedFetcher(http), episodes, downloads) }
+    val podcasts: PodcastRepository by lazy {
+        PodcastRepository(
+            database,
+            FeedFetcher(http),
+            episodes,
+            downloads,
+            newQueueMode = { settings.current.newPodcastQueueMode },
+        )
+    }
     val settings: AppSettings by lazy { AppSettings(app) }
     val retranscribe: RetranscribeStore by lazy { RetranscribeStore(app) }
     val publisherTranscripts: PublisherTranscripts by lazy { PublisherTranscripts(http) }

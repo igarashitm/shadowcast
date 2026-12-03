@@ -221,6 +221,7 @@ fun ShadowcastApp(
                     SettingsScreen(
                         settings = settings,
                         onChange = settingsVm::update,
+                        onApplyQueueModeToAll = settingsVm::applyQueueModeToAll,
                         exportMessage = exportMessage?.asString(),
                         onExportOpml = podcastsVm::exportOpml,
                         speakerModels = SpeakerModelsState(

@@ -10,6 +10,7 @@ import io.github.igarashitm.shadowcast.ai.LlmModel
 import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.container
+import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.RefreshWorker
 import io.github.igarashitm.shadowcast.data.Retranscribe
 import io.github.igarashitm.shadowcast.data.retranscribeCandidate
@@ -52,6 +53,11 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun stopSync() = deviceSync.stop()
+
+    /** Gives every followed podcast [mode] for new downloads (#78), when the user says so. */
+    fun applyQueueModeToAll(mode: QueueMode) {
+        app.container.appScope.launch { app.container.podcasts.setQueueModeForAll(mode) }
+    }
 
     private val transcribed = app.container.episodes.observeTranscribed()
         .map { list -> list.map { it.retranscribeCandidate() } }

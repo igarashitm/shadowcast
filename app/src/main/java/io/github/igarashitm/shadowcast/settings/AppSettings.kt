@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import io.github.igarashitm.shadowcast.asr.Engine
+import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.feed.ShowFilters
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import io.github.igarashitm.shadowcast.transcript.Shadowing
@@ -25,6 +26,8 @@ data class Settings(
     val deletePlayedAfterDays: Int? = null,
     /** New downloads join the end of Up Next. */
     val queueNewDownloads: Boolean = true,
+    /** Where a newly subscribed podcast's downloads join Up Next (#78); each podcast can change its own. */
+    val newPodcastQueueMode: QueueMode = QueueMode.End,
     /** When an episode ends, play the next one in Up Next (a phrase loop never reaches the end). */
     val continueWithQueue: Boolean = true,
     /**
@@ -150,6 +153,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             putString(KEY_ENGINE, next.engine.key)
             putBoolean(KEY_SHADOWING, next.shadowing)
             putString(KEY_SHADOWING_GAP, next.shadowingGap.name)
+            putString(KEY_NEW_PODCAST_QUEUE_MODE, next.newPodcastQueueMode.name)
             putBoolean(KEY_SHADOWING_TWICE, next.shadowingTwice)
             putBoolean(KEY_SHADOWING_TONE, next.shadowingTone)
             putString(KEY_PARAKEET_MODEL, next.parakeetModel)
@@ -196,6 +200,9 @@ class AppSettings(private val prefs: SharedPreferences) {
             shadowing = prefs.getBoolean(KEY_SHADOWING, defaults.shadowing),
             shadowingGap = Shadowing.Gap.entries.firstOrNull { it.name == prefs.getString(KEY_SHADOWING_GAP, null) }
                 ?: defaults.shadowingGap,
+            newPodcastQueueMode = QueueMode.entries.firstOrNull {
+                it.name == prefs.getString(KEY_NEW_PODCAST_QUEUE_MODE, null)
+            } ?: defaults.newPodcastQueueMode,
             shadowingTwice = prefs.getBoolean(KEY_SHADOWING_TWICE, defaults.shadowingTwice),
             shadowingTone = prefs.getBoolean(KEY_SHADOWING_TONE, defaults.shadowingTone),
             engine = Engine.of(prefs.getString(KEY_ENGINE, null))
@@ -249,6 +256,7 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_ENGINE = "engine"
         const val KEY_SHADOWING = "shadowing"
         const val KEY_SHADOWING_GAP = "shadowingGap"
+        const val KEY_NEW_PODCAST_QUEUE_MODE = "newPodcastQueueMode"
         const val KEY_SHADOWING_TWICE = "shadowingTwice"
         const val KEY_SHADOWING_TONE = "shadowingTone"
         const val KEY_PARAKEET_MODEL = "parakeetModel"
