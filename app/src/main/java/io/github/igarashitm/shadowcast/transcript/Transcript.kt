@@ -67,6 +67,18 @@ fun activeWordIndex(words: List<TranscriptWord>, positionMs: Long): Int {
     return result
 }
 
+/**
+ * The first phrase not yet heard (#80): phrases before it are dimmed in the transcript. It is the
+ * phrase the playhead is in or last passed, so a gap between phrases (music) dims nothing new, a
+ * jump back un-dims what follows, and before playback (or while [hold], when the times can't be
+ * trusted) it's 0: nothing is dimmed. Derived from the position, never stored.
+ */
+fun firstUnheardPhrase(segments: List<TranscriptSegment>, positionMs: Long, hold: Boolean = false): Int =
+    if (hold || positionMs <= 0) 0 else activeSegmentIndex(segments, positionMs).coerceAtLeast(0)
+
+/** Whether the phrase at [index] has been heard, given [firstUnheardPhrase]. */
+fun isHeard(index: Int, firstUnheard: Int): Boolean = index < firstUnheard
+
 /** Index of the segment containing [positionMs] (the last one starting at or before it), or -1. */
 fun activeSegmentIndex(segments: List<TranscriptSegment>, positionMs: Long): Int {
     var low = 0

@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -114,6 +115,8 @@ import io.github.igarashitm.shadowcast.transcript.WordBox
 import io.github.igarashitm.shadowcast.transcript.WordSelection
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.activeWordIndex
+import io.github.igarashitm.shadowcast.transcript.firstUnheardPhrase
+import io.github.igarashitm.shadowcast.transcript.isHeard
 import io.github.igarashitm.shadowcast.transcript.startsSpeakerTurn
 import io.github.igarashitm.shadowcast.transcript.wordAt
 import kotlinx.coroutines.flow.conflate
@@ -122,6 +125,13 @@ import kotlinx.coroutines.launch
 private const val REWIND_MS = 3_000L
 private val SPEEDS = listOf(0.75f, 0.85f, 1.0f)
 private val WORD_FONT_SIZE = 20.sp
+
+/**
+ * How much phrases already heard (#80) are dimmed: "heard", not "disabled", as they're re-read for
+ * shadowing. The theme's text at 65% keeps 5:1 contrast or more on its background in light and
+ * dark themes.
+ */
+private const val HEARD_ALPHA = 0.65f
 
 /** What the player's Details and Up Next pages show and do, from the library's view model. */
 internal class PlayerPages(
@@ -169,6 +179,7 @@ internal fun PlayerScreen(
         .takeIf { !holdHighlight && it >= 0 && state.positionMs < state.segments[it].endMs } ?: -1
     val activeIndex = activeWordIndex(state.words, state.positionMs)
         .takeIf { it >= 0 && state.words[it].segmentIndex == activeSegment } ?: -1
+    val firstUnheard = firstUnheardPhrase(state.segments, state.positionMs, holdHighlight)
     var menuOpen by remember { mutableStateOf(false) }
     var choosingTranslation by remember { mutableStateOf(false) }
     var choosingLanguage by remember { mutableStateOf(false) }
@@ -383,6 +394,7 @@ internal fun PlayerScreen(
                             segments = state.segments,
                             activeWordIndex = activeIndex,
                             activeSegment = activeSegment,
+                            firstUnheard = firstUnheard,
                             loopSegment = state.loopSegment,
                             selection = state.selection,
                             autoScroll = state.isPlaying && state.selection == null && !holdHighlight,
@@ -669,6 +681,7 @@ private fun Transcript(
     segments: List<TranscriptSegment>,
     activeWordIndex: Int,
     activeSegment: Int,
+    firstUnheard: Int,
     loopSegment: Int?,
     selection: IntRange?,
     autoScroll: Boolean,
@@ -737,6 +750,7 @@ private fun Transcript(
                 onSpeakerTap = { renaming = it },
                 activeWordIndex = if (segment.index == activeSegment) activeWordIndex else -1,
                 isActive = segment.index == activeSegment,
+                isHeard = isHeard(segment.index, firstUnheard),
                 isLooping = segment.index == loopSegment,
                 selection = selection?.takeIf {
                     segment.words.isNotEmpty() && it.last >= segment.words.first().index &&
@@ -766,6 +780,7 @@ private fun SegmentRow(
     onSpeakerTap: (String) -> Unit,
     activeWordIndex: Int,
     isActive: Boolean,
+    isHeard: Boolean,
     isLooping: Boolean,
     selection: IntRange?,
     onWordTap: (TranscriptWord) -> Unit,
@@ -783,6 +798,7 @@ private fun SegmentRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(if (isActive || isLooping) colors.surfaceVariant else Color.Transparent)
+            .alpha(if (isHeard && !isActive && !isLooping) HEARD_ALPHA else 1f)
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         adBefore?.let { ad ->
