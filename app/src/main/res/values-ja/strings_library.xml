@@ -223,6 +223,12 @@
     <plurals name="library_date_days_ago">
         <item quantity="other">%1$d日前</item>
     </plurals>
+    <string name="library_published_today">今日 %1$s 公開</string>
+    <string name="library_published_yesterday">昨日 %1$s 公開</string>
+    <plurals name="library_published_days_ago">
+        <item quantity="other">%1$d日前に公開</item>
+    </plurals>
+    <string name="library_published_on">%1$s 公開</string>
     <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
     <string name="category_arts">アート</string>
     <string name="category_business">ビジネス</string>

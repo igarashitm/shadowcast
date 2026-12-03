@@ -388,8 +388,11 @@ internal fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAh
                             else -> ""
                         }
                         Text(
-                            listOfNotNull(time.ifEmpty { null }, transcriptNote(episode, transcribingAhead))
-                                .joinToString(stringResource(R.string.common_separator)),
+                            listOfNotNull(
+                                time.ifEmpty { null },
+                                transcriptNote(episode, transcribingAhead),
+                                publishedDate(episode.publishedAt),
+                            ).joinToString(stringResource(R.string.common_separator)),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -506,7 +509,8 @@ private fun EpisodeCardDetails(episode: Episode, onDelete: () -> Unit) {
                 else -> stringResource(R.string.library_not_transcribed)
             }
             Text(
-                listOfNotNull(played, position, transcript).joinToString(stringResource(R.string.common_separator)),
+                listOfNotNull(played, position, transcript, publishedDate(episode.publishedAt))
+                    .joinToString(stringResource(R.string.common_separator)),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),

@@ -105,7 +105,7 @@ fun EpisodeDetails(
                     }
                     Text(episode.title, style = MaterialTheme.typography.titleMedium)
                     val details = listOfNotNull(
-                        episode.publishedAt?.let(::formatDate),
+                        episode.publishedAt?.let { Formats.dateTime(it) },
                         episode.durationMs.takeIf { it > 0 }?.let(::formatTime),
                         stringResource(R.string.library_played).takeIf {
                             episode.progress == EpisodeProgress.Played

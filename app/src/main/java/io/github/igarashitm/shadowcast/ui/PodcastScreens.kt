@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.ui
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -52,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -519,6 +521,21 @@ private fun PreviewHeader(state: PreviewState, subscribing: Boolean, message: Ui
         if (notes.isNotEmpty()) {
             ShowNotesText(notes, Modifier.padding(top = 8.dp), maxLines = COLLAPSED_NOTES_LINES * 2)
         }
+    }
+}
+
+/** "Published …" for an episode row (#79), or null when the feed gives no date. */
+@Composable
+internal fun publishedDate(ms: Long?): String? {
+    ms ?: return null
+    val context = LocalContext.current
+    val published = PublishedDate.of(ms, System.currentTimeMillis(), DateFormat.is24HourFormat(context))
+    val time = published.time.orEmpty()
+    return when (val date = published.date) {
+        RecentDate.Today -> stringResource(R.string.library_published_today, time)
+        RecentDate.Yesterday -> stringResource(R.string.library_published_yesterday, time)
+        is RecentDate.DaysAgo -> pluralStringResource(R.plurals.library_published_days_ago, date.days, date.days)
+        is RecentDate.On -> stringResource(R.string.library_published_on, date.text)
     }
 }
 

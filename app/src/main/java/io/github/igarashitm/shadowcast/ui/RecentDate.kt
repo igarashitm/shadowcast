@@ -60,3 +60,39 @@ sealed interface RecentDate {
             DateFormat.getBestDateTimePattern(locale, skeleton)
     }
 }
+
+/**
+ * When an episode was published, for Up Next and Recent (#79): [date] as [RecentDate] says, with
+ * the time of day ([time]) only for today and yesterday, in the device's time zone and 12- or
+ * 24-hour setting. Shown as whole localized phrases ("Published yesterday 21:30", 「昨日 21:30 公開」).
+ */
+data class PublishedDate(val date: RecentDate, val time: String?) {
+    companion object {
+        /** The skeletons asked of the locale for the time of day. */
+        const val HOURS_24 = "Hm"
+        const val HOURS_12 = "hm"
+
+        fun of(
+            ms: Long,
+            nowMs: Long,
+            is24Hour: Boolean,
+            zone: ZoneId = ZoneId.systemDefault(),
+            locale: Locale = Locale.getDefault(),
+            pattern: (
+                skeleton: String,
+                Locale,
+            ) -> String = { skeleton, l -> DateFormat.getBestDateTimePattern(l, skeleton) },
+        ): PublishedDate {
+            val date = RecentDate.of(ms, nowMs, zone, locale, pattern)
+            val time = if (date == RecentDate.Today || date == RecentDate.Yesterday) {
+                val skeleton = if (is24Hour) HOURS_24 else HOURS_12
+                Instant.ofEpochMilli(
+                    ms,
+                ).atZone(zone).format(DateTimeFormatter.ofPattern(pattern(skeleton, locale), locale))
+            } else {
+                null
+            }
+            return PublishedDate(date, time)
+        }
+    }
+}

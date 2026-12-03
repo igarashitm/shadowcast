@@ -273,6 +273,13 @@
         <item quantity="one">%1$d day ago</item>
         <item quantity="other">%1$d days ago</item>
     </plurals>
+    <string name="library_published_today">Published today %1$s</string>
+    <string name="library_published_yesterday">Published yesterday %1$s</string>
+    <plurals name="library_published_days_ago">
+        <item quantity="one">Published %1$d day ago</item>
+        <item quantity="other">Published %1$d days ago</item>
+    </plurals>
+    <string name="library_published_on">Published %1$s</string>
     <!-- Apple Podcasts' top-level categories, for the search chips (matched by their English names). -->
     <string name="category_arts">Arts</string>
     <string name="category_business">Business</string>
