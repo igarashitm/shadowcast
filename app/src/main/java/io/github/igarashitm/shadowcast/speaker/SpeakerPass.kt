@@ -39,9 +39,18 @@ class SpeakerPass(private val context: Context, private val store: EpisodeStore)
         voices = embedDeferred(episode, voices, model)
         val segments = store.loadTranscript(id)
         val podcastVoices = episode.podcastId?.let { store.loadPodcastVoices(it) } ?: PodcastVoices()
+        val candidates = store.speakerCandidates(id, podcastVoices.voices.map { it.name })
         val started = System.currentTimeMillis()
         val result = withContext(Dispatchers.Default) {
-            SpeakerFinal.compute(voices, segments, store.loadSpeakerNames(id), publisher, podcastVoices, settings)
+            SpeakerFinal.compute(
+                voices,
+                segments,
+                store.loadSpeakerNames(id),
+                publisher,
+                podcastVoices,
+                settings,
+                candidates,
+            )
         }
         DebugLog.i(
             TAG,
@@ -50,6 +59,7 @@ class SpeakerPass(private val context: Context, private val store: EpisodeStore)
                 "${result.relabelled.size} relabelled, names ${result.speakers.names}, " +
                 "in ${System.currentTimeMillis() - started} ms",
         )
+        logNaming(episode, candidates, result)
         store.saveSpeakerNames(id, result.speakers)
         episode.podcastId?.let { podcast ->
             store.savePodcastVoices(podcast, podcastVoices.learn(id, result.learned))
@@ -58,6 +68,27 @@ class SpeakerPass(private val context: Context, private val store: EpisodeStore)
         val updated = segments.map { s -> result.relabelled[s.index]?.let { s.copy(speaker = it) } ?: s }
         store.replaceTranscript(id, updated)
         updated
+    }
+
+    /**
+     * How the names were decided (#77): the candidates' count, each introduction found (pattern,
+     * phrase index, candidate; never the transcript's words) and what each label ended up with.
+     */
+    private fun logNaming(episode: Episode, candidates: List<IntroNames.Candidate>, result: SpeakerFinal.Result) {
+        val found = result.introFindings.joinToString("; ") { f ->
+            "${f.label}: \"${f.pattern}\" in phrase ${f.phrase} → ${f.candidate.name}" +
+                if (f.candidate.fromFeed) "" else " (known voice)"
+        }
+        val sources = result.speakers.names.keys.sorted().joinToString(", ") { label ->
+            "$label ${result.speakers.auto[label] ?: "user"}"
+        }
+        DebugLog.i(
+            TAG,
+            "Naming \"${episode.title}\": ${candidates.size} candidates " +
+                "(${candidates.count { it.host && it.fromFeed }} hosts from the feed); " +
+                "introductions: ${found.ifEmpty { "none" }}; names by $sources" +
+                (result.eliminated?.let { "; $it by elimination" } ?: ""),
+        )
     }
 
     /** Renames [from] to [to] in [episode] for good, and teaches the podcast that voice. */

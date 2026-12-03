@@ -7,7 +7,8 @@ import org.json.JSONObject
 /**
  * The names given to one episode's speakers (#41), kept with its transcript so they survive a
  * restart and reach phrases transcribed later. Keys are the tracker's labels ("Speaker 2").
- * [auto] says where a name the user didn't type came from ([SOURCE_PUBLISHER], [SOURCE_VOICE]);
+ * [auto] says where a name the user didn't type came from ([SOURCE_PUBLISHER], [SOURCE_VOICE],
+ * [SOURCE_INTRO], [SOURCE_INTRO_KNOWN], [SOURCE_ELIMINATION]);
  * [rejected] holds names the user said a label isn't, so they are never put back on it.
  */
 data class EpisodeSpeakers(
@@ -54,6 +55,22 @@ data class EpisodeSpeakers(
         const val SOURCE_PUBLISHER = "publisher"
         const val SOURCE_VOICE = "voice"
 
+        /** Said in the episode's introductions, matching someone the feed lists (#77). */
+        const val SOURCE_INTRO = "intro"
+
+        /** Said in the introductions, matching only a name the podcast's voices already know. */
+        const val SOURCE_INTRO_KNOWN = "intro-known"
+
+        /** The last unnamed speaker, given the one host from the feed not named yet. */
+        const val SOURCE_ELIMINATION = "elimination"
+
+        /**
+         * Whether a name from [source] (null: the user's) teaches the podcast's voices. Names put
+         * there by a voice match don't, nor introductions that matched only such a name: the
+         * podcast learns from the user, the publisher and the feed, not from its own guesses.
+         */
+        fun teaches(source: String?): Boolean = source != SOURCE_VOICE && source != SOURCE_INTRO_KNOWN
+
         fun decode(json: String?): EpisodeSpeakers {
             if (json.isNullOrBlank()) return EpisodeSpeakers()
             return runCatching {
@@ -95,17 +112,22 @@ data class EpisodeSpeakers(
 /**
  * The speaker labels of a finished transcription (#41): [SpeakerClustering] over all phrases,
  * mapped onto the labels already shown, then named. A name the user gave wins; otherwise the
- * publisher's speakers name a label, then the podcast's remembered voices, never with a name the
- * user rejected for that label or one already used.
+ * publisher's speakers name a label, then introductions in the episode ([IntroNames]), then the
+ * podcast's remembered voices, and last the one host left ([IntroNames.eliminate]), never with a
+ * name the user rejected for that label or one already used.
  */
 object SpeakerFinal {
     class Result(
         /** Segment index → the speaker it shows now, for segments that change. */
         val relabelled: Map<Int, String>,
         val speakers: EpisodeSpeakers,
-        /** Embeddings to remember per name for the podcast: from names the user or the publisher gave. */
+        /** Embeddings to remember per name for the podcast: from names the user, the publisher or the feed gave. */
         val learned: Map<String, List<FloatArray>>,
         val clusters: Int,
+        /** Every introduction found (#77), used or not, for the debug log. */
+        val introFindings: List<IntroNames.Finding> = emptyList(),
+        /** The label named by [IntroNames.eliminate], if any. */
+        val eliminated: String? = null,
     )
 
     fun compute(
@@ -115,6 +137,7 @@ object SpeakerFinal {
         publisher: List<TranscriptSegment> = emptyList(),
         voices: PodcastVoices = PodcastVoices(),
         settings: ClusterSettings = ClusterSettings(),
+        candidates: List<IntroNames.Candidate> = emptyList(),
     ): Result {
         val shownBySegment = segments.associate { it.index to it.speaker }
         val clusters = SpeakerClustering.cluster(phrases, settings)
@@ -133,6 +156,18 @@ object SpeakerFinal {
             if (label in next.names || name in next.names.values || name in next.rejected[label].orEmpty()) continue
             next = next.autoNamed(label, name, EpisodeSpeakers.SOURCE_PUBLISHER)
         }
+        val findings = mutableListOf<IntroNames.Finding>()
+        val intro = IntroNames.find(introPhrases(phrases, labels, segments), candidates, findings)
+        for ((label, found) in intro) {
+            if (label in next.names || label !in present) continue
+            val used = next.names.values.any {
+                IntroNames.matches(it, found.name) || IntroNames.matches(found.name, it)
+            }
+            if (used || found.name in next.rejected[label].orEmpty()) continue
+            val source =
+                if (found.candidate.fromFeed) EpisodeSpeakers.SOURCE_INTRO else EpisodeSpeakers.SOURCE_INTRO_KNOWN
+            next = next.autoNamed(label, found.name, source)
+        }
         val units = SpeakerClustering.units(phrases, centered = false)
         val byLabel = labels.indices.filter { labels[it] != null }.groupBy { requireNotNull(labels[it]) }
         val centroids = byLabel.mapNotNull { (label, idx) ->
@@ -148,6 +183,15 @@ object SpeakerFinal {
             if (name in next.names.values) continue
             next = next.autoNamed(label, name, EpisodeSpeakers.SOURCE_VOICE)
         }
+        val eliminated = IntroNames.eliminate(
+            byLabel.mapValues {
+                it.value.size
+            },
+            next.names,
+            candidates,
+            next.rejected,
+        )
+        eliminated?.let { (label, host) -> next = next.autoNamed(label, host.name, EpisodeSpeakers.SOURCE_ELIMINATION) }
 
         val relabelled = HashMap<Int, String>()
         for ((i, p) in phrases.withIndex()) {
@@ -159,7 +203,7 @@ object SpeakerFinal {
                 relabelled[p.segmentIndex] = shown
             }
         }
-        val learned = next.names.filter { (label, _) -> next.auto[label] != EpisodeSpeakers.SOURCE_VOICE }
+        val learned = next.names.filter { (label, _) -> EpisodeSpeakers.teaches(next.auto[label]) }
             .mapNotNull { (label, name) ->
                 byLabel[label]?.mapNotNull { phrases[it].embedding }?.takeIf { it.isNotEmpty() }?.let {
                     name to
@@ -167,7 +211,21 @@ object SpeakerFinal {
                 }
             }
             .toMap()
-        return Result(relabelled, next, learned, present.size)
+        return Result(relabelled, next, learned, present.size, findings, eliminated?.first)
+    }
+
+    /** The labelled phrases with their text, in order, for [IntroNames]. */
+    private fun introPhrases(
+        phrases: List<PhraseVoice>,
+        labels: List<String?>,
+        segments: List<TranscriptSegment>,
+    ): List<IntroNames.Phrase> {
+        val text = segments.associate { s -> s.index to s.words.joinToString(" ") { it.text } }
+        return phrases.indices.mapNotNull { i ->
+            val label = labels[i] ?: return@mapNotNull null
+            val p = phrases[i]
+            text[p.segmentIndex]?.let { IntroNames.Phrase(p.segmentIndex, p.startMs, label, it) }
+        }
     }
 
     /** Phrases a speaker needs before a remembered voice is put on it while transcribing. */
@@ -200,7 +258,7 @@ object SpeakerFinal {
         speakers: EpisodeSpeakers,
     ): Map<String, List<FloatArray>> {
         val taught = speakers.names.filter { (label, _) ->
-            speakers.auto[label] != EpisodeSpeakers.SOURCE_VOICE
+            EpisodeSpeakers.teaches(speakers.auto[label])
         }.values.toSet()
         val shown = segments.associate { it.index to it.speaker }
         return voices.mapNotNull { v ->

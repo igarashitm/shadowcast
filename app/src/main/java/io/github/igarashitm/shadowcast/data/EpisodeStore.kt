@@ -12,7 +12,9 @@ import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.data.db.EpisodeEntity
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.feed.FeedPerson
 import io.github.igarashitm.shadowcast.speaker.EpisodeSpeakers
+import io.github.igarashitm.shadowcast.speaker.IntroNames
 import io.github.igarashitm.shadowcast.speaker.PhraseVoice
 import io.github.igarashitm.shadowcast.speaker.PodcastVoices
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
@@ -302,6 +304,25 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
     suspend fun savePodcastVoices(podcastId: Long, voices: PodcastVoices) = withContext(Dispatchers.IO) {
         podcastVoiceFile(podcastId).writeText(voices.encode())
     }
+
+    /**
+     * Who might be speaking in [id] (#77): the feed's people, author and descriptions of the show
+     * and the episode, and the names the podcast's voices know ([learned]).
+     */
+    suspend fun speakerCandidates(id: String, learned: Collection<String>): List<IntroNames.Candidate> =
+        withContext(Dispatchers.IO) {
+            val episode = dao.get(id) ?: return@withContext emptyList()
+            val podcast = episode.podcastId?.let { db.podcasts().get(it) }
+            IntroNames.candidates(
+                showPersons = FeedPerson.decode(podcast?.persons),
+                episodePersons = FeedPerson.decode(episode.persons),
+                author = podcast?.author,
+                showDescription = podcast?.description,
+                episodeDescription = episode.description,
+                learned = learned,
+                titles = listOfNotNull(podcast?.title, episode.title),
+            )
+        }
 
     private fun voiceFile(id: String) = File(speakerDir, "$id.voices")
 

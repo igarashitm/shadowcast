@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.speaker
 
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
+import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -106,6 +107,56 @@ class SpeakerFinalTest {
         val again = SpeakerFinal.compute(phrases, segments, rejected, voices = voices)
         assertNull(again.speakers.names["Speaker 2"])
         assertEquals("Speaker 2", again.relabelled[3])
+    }
+
+    private val hosts = listOf(
+        IntroNames.Candidate("Alex Example", host = true, fromFeed = true),
+        IntroNames.Candidate("Robin Sample", host = true, fromFeed = true),
+    )
+
+    /** [segments] with [lines] as the words of the first phrases. */
+    private fun saying(vararg lines: String) = segments.map { s ->
+        val text = lines.getOrNull(s.index) ?: "Words."
+        s.copy(words = text.split(" ").mapIndexed { i, w -> TranscriptWord(i, w, s.startMs, s.index) })
+    }
+
+    @Test
+    fun introductionsNameTheSpeakersAndTeachThePodcast() {
+        val said = saying("I'm Alex, and with me as always is Robin.")
+        val result = SpeakerFinal.compute(phrases, said, EpisodeSpeakers(), candidates = hosts)
+        assertEquals(mapOf("Speaker 1" to "Alex Example", "Speaker 2" to "Robin Sample"), result.speakers.names)
+        assertEquals(EpisodeSpeakers.SOURCE_INTRO, result.speakers.auto["Speaker 2"])
+        assertEquals(setOf("Alex Example", "Robin Sample"), result.learned.keys)
+        assertEquals(listOf("I'm", "with me is"), result.introFindings.map { it.pattern })
+        assertNull(result.eliminated)
+    }
+
+    @Test
+    fun theLastSpeakerIsNamedByElimination() {
+        val result = SpeakerFinal.compute(phrases, saying("Hi, I'm Robin."), EpisodeSpeakers(), candidates = hosts)
+        assertEquals(mapOf("Speaker 1" to "Robin Sample", "Speaker 2" to "Alex Example"), result.speakers.names)
+        assertEquals(EpisodeSpeakers.SOURCE_ELIMINATION, result.speakers.auto["Speaker 2"])
+        assertEquals("Speaker 2", result.eliminated)
+        assertEquals(setOf("Robin Sample", "Alex Example"), result.learned.keys)
+    }
+
+    @Test
+    fun introductionsNeverOverruleTheUserOrARejection() {
+        val said = saying("I'm Alex, and with me as always is Robin.")
+        val speakers = EpisodeSpeakers().named("Speaker 1", "Linda").rejectedName("Speaker 2", "Robin Sample")
+        val result = SpeakerFinal.compute(phrases, said, speakers, candidates = hosts)
+        assertEquals(mapOf("Speaker 1" to "Linda"), result.speakers.names)
+    }
+
+    @Test
+    fun anIntroductionMatchingOnlyAKnownVoiceDoesNotTeachIt() {
+        val known = listOf(IntroNames.Candidate("Robin", host = true, fromFeed = false))
+        val result = SpeakerFinal.compute(phrases, saying("I'm Robin."), EpisodeSpeakers(), candidates = known)
+        assertEquals(mapOf("Speaker 1" to "Robin"), result.speakers.names)
+        assertEquals(EpisodeSpeakers.SOURCE_INTRO_KNOWN, result.speakers.auto["Speaker 1"])
+        assertTrue(result.learned.isEmpty())
+        assertFalse(EpisodeSpeakers.teaches(EpisodeSpeakers.SOURCE_INTRO_KNOWN))
+        assertTrue(EpisodeSpeakers.teaches(null))
     }
 
     @Test
