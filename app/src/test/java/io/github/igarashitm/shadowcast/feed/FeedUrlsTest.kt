@@ -48,4 +48,12 @@ class FeedUrlsTest {
         assertNull(FeedUrls.normalize("https://exa mple.com"))
         assertNull(FeedUrls.normalize("https://[bad"))
     }
+
+    @Test
+    fun logsOnlyTheHostOfAnAddress() {
+        assertEquals("members.example.com", FeedUrls.forLog("https://members.example.com/feed/u123?auth=secret"))
+        assertEquals("example.com", FeedUrls.forLog("feed:example.com/rss?token=t"))
+        assertEquals("10.0.2.2", FeedUrls.forLog("http://10.0.2.2:8000/feed.xml"))
+        assertEquals("an address", FeedUrls.forLog("not an address?token=t"))
+    }
 }

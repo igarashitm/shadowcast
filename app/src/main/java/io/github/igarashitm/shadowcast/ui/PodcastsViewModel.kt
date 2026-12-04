@@ -28,6 +28,7 @@ import io.github.igarashitm.shadowcast.feed.ChartPage
 import io.github.igarashitm.shadowcast.feed.Directory
 import io.github.igarashitm.shadowcast.feed.FeedError
 import io.github.igarashitm.shadowcast.feed.FeedException
+import io.github.igarashitm.shadowcast.feed.FeedUrls
 import io.github.igarashitm.shadowcast.feed.LanguageGuess
 import io.github.igarashitm.shadowcast.feed.OpmlFeed
 import io.github.igarashitm.shadowcast.feed.OpmlParser
@@ -52,8 +53,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -209,6 +212,11 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             SearchAsYouType.queries(searchInput).collect { query -> if (_add.value != null) runSearch(query) }
         }
+        viewModelScope.launch {
+            searchInput.map(SearchAsYouType::looksLikeAddress).distinctUntilChanged().collect { address ->
+                if (address) quietSearch()
+            }
+        }
     }
 
     fun startAdd() {
@@ -246,10 +254,10 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FeedException) {
-                DebugLog.w("Podcasts", "Subscribe failed for $address: ${e.message}")
+                DebugLog.w("Podcasts", "Subscribe failed for ${FeedUrls.forLog(address)}: ${e.message}")
                 e.reason.toUiText()
             } catch (e: Exception) {
-                DebugLog.e("Podcasts", "Subscribe failed for $address", e)
+                DebugLog.e("Podcasts", "Subscribe failed for ${FeedUrls.forLog(address)}", e)
                 UiText.of(R.string.library_add_failed, e.javaClass.simpleName)
             }
             _add.update { it?.copy(subscribing = false, message = failure) }
@@ -263,7 +271,23 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Enter on search words: searches right away instead of waiting for typing to pause. */
     fun search(query: String) {
-        query.trim().takeIf { it.isNotEmpty() }?.let(::runSearch)
+        query.trim().takeIf { it.isNotEmpty() && !SearchAsYouType.looksLikeAddress(it) }?.let(::runSearch)
+    }
+
+    /**
+     * The text turned into a feed address (#81): stops a search in flight and clears its results,
+     * so nothing more of the address goes to the directories and the dialog waits for Subscribe.
+     */
+    private fun quietSearch() {
+        searchJob?.cancel()
+        _add.update {
+            it?.copy(
+                searching = false,
+                message = null,
+                failedDirectories = emptyList(),
+                page = it.page.copy(query = "", results = emptyList(), chart = null, detecting = false),
+            )
+        }
     }
 
     /**
@@ -272,6 +296,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
      * message if the search fails.
      */
     private fun runSearch(query: String) {
+        if (SearchAsYouType.looksLikeAddress(query)) return
         searchJob?.cancel()
         val disabled = getApplication<Application>().container.settings.current.disabledDirectories
         val enabled = directories.filter { it.directory.name !in disabled }
@@ -490,10 +515,10 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FeedException) {
-                DebugLog.w("Podcasts", "Preview failed for ${result.feedUrl}: ${e.message}")
+                DebugLog.w("Podcasts", "Preview failed for ${FeedUrls.forLog(result.feedUrl)}: ${e.message}")
                 PreviewState(result, error = e.reason.toUiText(), subscribedId = subscribed)
             } catch (e: Exception) {
-                DebugLog.e("Podcasts", "Preview failed for ${result.feedUrl}", e)
+                DebugLog.e("Podcasts", "Preview failed for ${FeedUrls.forLog(result.feedUrl)}", e)
                 PreviewState(
                     result,
                     error = UiText.of(R.string.library_add_failed, e.javaClass.simpleName),

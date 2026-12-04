@@ -79,7 +79,14 @@ class PodcastRepository(
             return 0
         }
         val feedUrl = result.movedTo?.takeIf { podcasts.findByFeedUrl(it) == null } ?: podcast.feedUrl
-        if (feedUrl != podcast.feedUrl) DebugLog.i("Podcasts", "Feed moved permanently: ${podcast.feedUrl} -> $feedUrl")
+        if (feedUrl !=
+            podcast.feedUrl
+        ) {
+            DebugLog.i(
+                "Podcasts",
+                "Feed moved permanently: ${FeedUrls.forLog(podcast.feedUrl)} -> ${FeedUrls.forLog(feedUrl)}",
+            )
+        }
         val before = episodeDao.listForPodcast(podcastId).size
         save(podcast, result.feed, feedUrl, result.validators)
         return episodeDao.listForPodcast(podcastId).size - before

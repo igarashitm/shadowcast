@@ -78,7 +78,7 @@ import io.github.igarashitm.shadowcast.data.progress
 import io.github.igarashitm.shadowcast.feed.AppleCategories
 import io.github.igarashitm.shadowcast.feed.FeedText
 import io.github.igarashitm.shadowcast.feed.FeedUrls
-import io.github.igarashitm.shadowcast.feed.PodcastSearch
+import io.github.igarashitm.shadowcast.feed.SearchAsYouType
 import io.github.igarashitm.shadowcast.feed.SearchPage
 import io.github.igarashitm.shadowcast.feed.SearchResult
 import io.github.igarashitm.shadowcast.feed.ShowFilters
@@ -220,7 +220,7 @@ fun AddPodcastDialog(
     preview: PreviewActions,
 ) {
     var input by rememberSaveable { mutableStateOf("") }
-    val isAddress = PodcastSearch.isAddress(input)
+    val isAddress = SearchAsYouType.looksLikeAddress(input)
     val submit = { if (input.isNotBlank()) (if (isAddress) onSubscribe(input) else onSearch(input)) }
     val page = state.page
     val resultsState = rememberLazyListState()

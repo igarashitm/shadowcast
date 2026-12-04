@@ -47,4 +47,19 @@ object FeedUrls {
             else -> null
         }
     }
+
+    /**
+     * What the debug log may say about a feed [address]: its host only. Private feeds carry a
+     * personal token in the path or query string, and the log is shared when reporting problems.
+     */
+    fun forLog(address: String): String {
+        val host = normalize(address, cleartextPermitted = { true })?.let {
+            try {
+                URI(it).host
+            } catch (_: URISyntaxException) {
+                null
+            }
+        }
+        return host ?: "an address"
+    }
 }

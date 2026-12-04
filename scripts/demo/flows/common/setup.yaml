@@ -15,6 +15,8 @@ appId: io.github.igarashitm.shadowcast
 - inputText: ${FEED_URL || "http://10.0.2.2:8000/feed.xml"}
 # The on-screen keyboard (CI's emulator has no hardware keyboard) covers the dialog's buttons.
 - hideKeyboard
+# A feed address isn't searched in the directories (#81): no results, so the OPML import stays.
+- assertVisible: "Import OPML file from another app…"
 - tapOn: "Subscribe"
 - extendedWaitUntil:
     visible: ".*Downloaded"

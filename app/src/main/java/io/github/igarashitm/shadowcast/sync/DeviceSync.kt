@@ -11,6 +11,7 @@ import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.data.PodcastRepository
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.feed.FeedUrls
 import io.github.igarashitm.shadowcast.playback.NowPlaying
 import io.github.igarashitm.shadowcast.settings.AppSettings
 import java.io.File
@@ -271,17 +272,21 @@ class DeviceSync(
                         podcasts = result.podcasts + (url to result.podcasts.getValue(url).copy(movedTo = now)),
                     )
                 }
-                DebugLog.i(TAG, "Subscribed to $url from another device")
+                DebugLog.i(TAG, "Subscribed to ${FeedUrls.forLog(url)} from another device")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                DebugLog.w(TAG, "Couldn't subscribe to $url from another device; trying again next sync", e)
+                DebugLog.w(
+                    TAG,
+                    "Couldn't subscribe to ${FeedUrls.forLog(url)} from another device; trying again next sync",
+                    e,
+                )
             }
         }
         for (url in plan.unsubscribe) {
             val id = database.podcasts().findByFeedUrl(url)?.id ?: continue
             podcasts.unsubscribe(id)
-            DebugLog.i(TAG, "Unsubscribed from $url on another device")
+            DebugLog.i(TAG, "Unsubscribed from ${FeedUrls.forLog(url)} on another device")
         }
         return result
     }
