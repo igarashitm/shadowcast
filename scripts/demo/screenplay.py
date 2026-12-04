@@ -55,12 +55,18 @@ def wait_for(label: str, seconds: float) -> tuple[list[tuple[str, int, int]], tu
     The screen once [label] is on it, and its node: a slower machine (CI's emulator) opens screens
     and menus, and transcribes on the device, later than the script's pauses assume.
     """
+    nodes = wait_until(lambda text: text == label, seconds)
+    return nodes, find(nodes, label)
+
+
+def wait_until(test, seconds: float) -> list[tuple[str, int, int]]:
+    """The screen once a node's label passes [test], or after [seconds] without one."""
     deadline = time.monotonic() + seconds
     nodes = screen()
-    while not any(n[0] == label for n in nodes) and time.monotonic() < deadline:
+    while not any(test(n[0]) for n in nodes) and time.monotonic() < deadline:
         time.sleep(0.5)
         nodes = screen()
-    return nodes, find(nodes, label)
+    return nodes
 
 
 def tap(node) -> None:
@@ -119,6 +125,9 @@ def main(out: str) -> None:
     words = screen()
     piece = find(words, "piece")
     select(piece, find(words, "cake,", after=piece))
+    # The transcript's words are separate nodes, so only the lookup sheet has the whole phrase.
+    if not any("piece of cake" in n[0] for n in wait_until(lambda text: "piece of cake" in text, 30)):
+        sys.exit("The lookup sheet didn't open")
     time.sleep(3)
     still(out, "lookup")
     time.sleep(2)
