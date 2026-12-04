@@ -57,7 +57,9 @@ class PodcastRepository(
         newQueueMode().takeIf { it != QueueMode.End }?.let { podcasts.setQueueMode(id, it) }
         DebugLog.i(
             "Podcasts",
-            "Subscribed to \"${fetched.feed.title}\" ($feedUrl), ${fetched.feed.episodes.size} episodes",
+            "Subscribed to \"${fetched.feed.title}\" (${FeedUrls.forLog(
+                feedUrl,
+            )}), ${fetched.feed.episodes.size} episodes",
         )
         return id
     }

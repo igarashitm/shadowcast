@@ -39,6 +39,7 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.debug.Logger
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.feed.FeedText
+import io.github.igarashitm.shadowcast.feed.FeedUrls
 import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.language.JapaneseWords
 import io.github.igarashitm.shadowcast.language.LanguageFeatures
@@ -1048,7 +1049,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             throw e
         } catch (e: Exception) {
             val reason = e.message ?: e.javaClass.simpleName
-            DebugLog.w("Transcription", "Publisher transcript $url couldn't be loaded; showing the on-device one", e)
+            DebugLog.w(
+                "Transcription",
+                "Publisher transcript from ${FeedUrls.forLog(url)} couldn't be loaded; showing the on-device one",
+                e,
+            )
             store.update(episode.id) {
                 it.copy(
                     publisherError = reason,
@@ -1065,7 +1070,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         store.update(episode.id) {
             it.copy(publisherEngine = loaded.engine, publisherError = null, publisherRetryAt = null, alignment = null)
         }
-        DebugLog.i("Transcription", "Using ${loaded.engine}: ${loaded.segments.size} segments from $url")
+        DebugLog.i(
+            "Transcription",
+            "Using ${loaded.engine}: ${loaded.segments.size} segments from ${FeedUrls.forLog(url)}",
+        )
         val updated = store.get(episode.id) ?: return
         showTranscript(updated)
         if (_state.value.sync == SyncState.Syncing) {

@@ -586,7 +586,7 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            DebugLog.w("Podcasts", "Chapters $url failed", e)
+            DebugLog.w("Podcasts", "Chapters from ${FeedUrls.forLog(url)} failed", e)
             ChaptersState.Failed
         }
         emit(state)
