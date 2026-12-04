@@ -161,6 +161,9 @@ jobs:
           disable_search: true
           fail_ci_if_error: true
 
+  # Builds of quick pushes can finish out of order, so a run never moves latest-debug back to an
+  # older commit (the newer APK would be replaced, and GitHub refuses to move a tag back across a
+  # workflow change with the run's token: HTTP 403).
   publish:
     name: Publish latest-debug
     needs: [commits, build]
@@ -190,14 +193,23 @@ jobs:
           version="${version%-debug.apk}"
           notes="$(printf 'Debug build %s\n\nCommit %s: %s\n\nBuilt %s by %s' \
             "$version" "${GITHUB_SHA::7}" "$subject" "$(date -u '+%Y-%m-%d %H:%M UTC')" "$RUN_URL")"
-          if gh api "repos/$GH_REPO/git/ref/tags/latest-debug" --silent 2>/dev/null; then
+          current=$(gh api "repos/$GH_REPO/git/ref/tags/latest-debug" -q .object.sha 2>/dev/null || true)
+          if [ -n "$current" ] && [ "$current" != "$GITHUB_SHA" ] &&
+            [ "$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...$current" -q .status)" = ahead ]; then
+            echo "latest-debug is already at ${current::7}, newer than ${GITHUB_SHA::7}; nothing to publish"
+            exit 0
+          fi
+          echo "Moving the latest-debug tag to ${GITHUB_SHA::7}"
+          if [ -n "$current" ]; then
             gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest-debug" -f sha="$GITHUB_SHA" -F force=true --silent
           else
             gh api "repos/$GH_REPO/git/refs" -f ref=refs/tags/latest-debug -f sha="$GITHUB_SHA" --silent
           fi
+          echo "Updating the release"
           if gh release view latest-debug >/dev/null 2>&1; then
             gh release edit latest-debug --prerelease --latest=false \
               --title "Debug build (latest)" --notes "$notes"
+            echo "Uploading the APK"
             gh release upload latest-debug shadowcast-debug.apk --clobber
           else
             gh release create latest-debug shadowcast-debug.apk --verify-tag \
