@@ -212,6 +212,12 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # Only the newest commit's flows matter, so a push cancels the e2e run still going for the one
+    # before (the build and the publish still run for every push). A "record" run has its own
+    # group, so pushes don't cancel a recording.
+    concurrency:
+      group: e2e-${{ github.ref }}-${{ inputs.record && 'record' || 'test' }}
+      cancel-in-progress: true
     continue-on-error: true
     timeout-minutes: 60
     env:
