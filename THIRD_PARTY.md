@@ -18,6 +18,8 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | `androidx.compose:compose-bom` | app | Apache-2.0 | [Jetpack Compose (BOM, UI, Material 3, tooling)](https://developer.android.com/jetpack/androidx/releases/compose) |
 | `androidx.compose.material3:material3` | app | Apache-2.0 | [Compose Material 3](https://developer.android.com/jetpack/androidx/releases/compose-material3) |
 | `androidx.compose.ui:ui` | app | Apache-2.0 | [Jetpack Compose UI](https://developer.android.com/jetpack/androidx/releases/compose-ui) |
+| `androidx.compose.ui:ui-test-junit4` | tests | Apache-2.0 | [Jetpack Compose UI](https://developer.android.com/jetpack/androidx/releases/compose-ui) |
+| `androidx.compose.ui:ui-test-manifest` | debug builds | Apache-2.0 | [Jetpack Compose UI](https://developer.android.com/jetpack/androidx/releases/compose-ui) |
 | `androidx.compose.ui:ui-tooling` | debug builds | Apache-2.0 | [Jetpack Compose UI](https://developer.android.com/jetpack/androidx/releases/compose-ui) |
 | `androidx.compose.ui:ui-tooling-preview` | app | Apache-2.0 | [Jetpack Compose UI](https://developer.android.com/jetpack/androidx/releases/compose-ui) |
 | `androidx.lifecycle:lifecycle-runtime-compose` | app | Apache-2.0 | [AndroidX Lifecycle](https://developer.android.com/jetpack/androidx/releases/lifecycle) |
@@ -29,6 +31,9 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | `androidx.room:room-compiler` | build | Apache-2.0 | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room) |
 | `androidx.room:room-ktx` | app | Apache-2.0 | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room) |
 | `androidx.room:room-runtime` | app | Apache-2.0 | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room) |
+| `androidx.room:room-testing` | tests | Apache-2.0 | [AndroidX Room](https://developer.android.com/jetpack/androidx/releases/room) |
+| `androidx.test:core-ktx` | tests | Apache-2.0 | [AndroidX Test core](https://developer.android.com/jetpack/androidx/releases/test) |
+| `androidx.test.ext:junit-ktx` | tests | Apache-2.0 | [AndroidX Test JUnit extensions](https://developer.android.com/jetpack/androidx/releases/test) |
 | `androidx.work:work-runtime-ktx` | app | Apache-2.0 | [AndroidX WorkManager](https://developer.android.com/jetpack/androidx/releases/work) |
 | `io.coil-kt.coil3:coil-compose` | app | Apache-2.0 | [Coil](https://github.com/coil-kt/coil) |
 | `io.coil-kt.coil3:coil-network-okhttp` | app | Apache-2.0 | [Coil](https://github.com/coil-kt/coil) |
@@ -46,6 +51,7 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | `com.squareup.okhttp3:okhttp` | app | Apache-2.0 | [OkHttp (and MockWebServer for tests)](https://square.github.io/okhttp/) |
 | `com.squareup.okhttp3:mockwebserver3` | tests | Apache-2.0 | [OkHttp (and MockWebServer for tests)](https://square.github.io/okhttp/) |
 | `org.json:json` | tests | Public domain | [JSON-java](https://github.com/stleary/JSON-java) |
+| `org.robolectric:robolectric` | tests | MIT | [Robolectric](https://github.com/robolectric/robolectric) |
 | `org.xerial:sqlite-jdbc` | tests | Apache-2.0 | [SQLite JDBC](https://github.com/xerial/sqlite-jdbc) |
 
 ## Fetched by the build
