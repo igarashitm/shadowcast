@@ -228,7 +228,7 @@ class DictionaryTest {
 
     @Test
     fun packsArePinnedToTheRelease() {
-        for (pack in DictionaryPacks.ALL.filter { it.url != null }) {
+        for (pack in DictionaryPacks.ALL) {
             assertEquals(
                 "https://github.com/igarashitm/dictpack/releases/download/${DictionaryPacks.RELEASE}/${pack.id}.sqlite.gz",
                 pack.url,
