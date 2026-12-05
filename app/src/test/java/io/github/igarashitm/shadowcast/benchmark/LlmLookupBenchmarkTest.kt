@@ -16,9 +16,11 @@ class LlmLookupBenchmarkTest {
     private val items = LlmLookupBenchmark.parse(File("src/test/resources/llm-benchmark/llm-lookups.json").readText())
 
     @Test
-    fun theSetHasTwentyEnglishAndTenJapaneseLookups() {
-        assertEquals(20, items.count { it.language == "en" })
-        assertEquals(10, items.count { it.language == "ja" })
+    fun theSetHasTwentyEnglishTenJapaneseAndSixEnglishInJapaneseLookups() {
+        assertEquals(20, items.count { it.group == "en" })
+        assertEquals(10, items.count { it.group == "ja" })
+        assertEquals(6, items.count { it.group == "en-ja" })
+        assertTrue(items.filter { it.answer != null }.all { it.compareContext && it.leaks.isNotEmpty() })
         assertEquals(items.size, items.map { it.id }.toSet().size)
         assertTrue(items.all { it.senses.isNotEmpty() && it.sentence.isNotBlank() })
     }
@@ -150,6 +152,95 @@ class LlmLookupBenchmarkTest {
                 a <
                     b
             },
+        )
+    }
+
+    @Test
+    fun japaneseCasesAreAskedDirectlyWithoutContextAndTranslated() {
+        val cake = items.first { it.id == "enja-01" }
+        val questions = LlmLookupBenchmark.questions(cake)
+        assertEquals(
+            listOf("enja-01/ja", "enja-01/ja/no-context", "enja-01/ja-translated"),
+            questions.map { it.id },
+        )
+        assertEquals("answered in Japanese, without the sentence", questions[1].label)
+        assertEquals("English answer translated to Japanese on the device, with the sentence", questions[2].label)
+        assertEquals(listOf("en-01"), LlmLookupBenchmark.questions(items[0]).map { it.id })
+        assertNull(LlmLookupBenchmark.questions(items[0]).single().label)
+
+        val direct = LlmLookupBenchmark.prompt(questions[0])
+        assertTrue(direct, direct.contains("dessert"))
+        assertTrue(direct, direct.contains("Write the explanations in Japanese"))
+        val bare = LlmLookupBenchmark.prompt(questions[1])
+        assertTrue(bare, bare.contains("as it is used in this passage:\n\"piece of cake\""))
+        assertTrue(bare, !bare.contains("dessert"))
+        val translated = LlmLookupBenchmark.prompt(questions[2])
+        assertTrue(translated, !translated.contains("Write the explanations in"))
+    }
+
+    @Test
+    fun aTranslatedAnswerKeepsTheExampleAndIsTimedApart() = runBlocking {
+        var clock = 0L
+        val llm = object : LoadedLlm {
+            override fun answer(prompt: String): Flow<String> = flow {
+                clock += 500
+                emit("Meaning: very easy.\nNuance: casual idiom.\nExample: The test was a piece of cake.")
+                clock += 100
+            }
+
+            override fun close() = Unit
+        }
+        val question = LlmLookupBenchmark.questions(items.first { it.id == "enja-01" })[2]
+        val answer = LlmLookupBenchmark.ask(llm, question, translate = { text, target ->
+            clock += 50
+            "[$target] $text"
+        }) { clock }
+        assertEquals(
+            "意味：[ja] very easy.\nニュアンス：[ja] casual idiom.\n" +
+                "例文：The test was a piece of cake.（[ja] The test was a piece of cake.）",
+            answer.text,
+        )
+        assertEquals(150L, answer.translationMs)
+        assertTrue(answer.english.orEmpty().startsWith("Meaning: very easy."))
+        assertEquals(500L, answer.firstTokenMs)
+
+        val untranslated = LlmLookupBenchmark.ask(llm, question)
+        assertEquals("No device translation here", untranslated.error)
+    }
+
+    @Test
+    fun sentenceWordsInTheMeaningAreReportedWithTheFieldsToJudge() {
+        val cake = items.first { it.id == "enja-01" }
+        val question = LlmLookupBenchmark.Question(cake, "ja")
+        val leaky = LlmLookupBenchmark.Answer(
+            cake,
+            900,
+            40,
+            4_000,
+            "意味：デザートのように簡単なこと。\nニュアンス：口語。\n例文：It's a piece of cake, not a sick day.",
+            question = question,
+        )
+        assertEquals(listOf("デザート"), LlmLookupBenchmark.leaks(leaky))
+        val clean = leaky.copy(text = "意味：とても簡単なこと。\n例文：The exam was a piece of cake.")
+        assertEquals(emptyList<String>(), LlmLookupBenchmark.leaks(clean))
+
+        val text = LlmLookupBenchmark.formatComparison(
+            listOf(
+                LlmLookupBenchmark.Run("Gemma 4 E2B", "LiteRT-LM, CPU", 3_000, null, listOf(leaky)),
+                LlmLookupBenchmark.Run("Qwen3.5 0.8B", "LiteRT-LM, CPU", 2_000, null, listOf(clean)),
+            ),
+            "device",
+        )
+        assertTrue(
+            text,
+            text.contains("   Verdict for Japanese explanations: [ ] usable · [ ] borderline · [ ] not usable"),
+        )
+        assertTrue(text, text.contains("== enja-01/ja \"piece of cake\"\n   (answered in Japanese, with the sentence)"))
+        assertTrue(text, text.contains("   Sentence words in the meaning: デザート"))
+        assertTrue(text, text.contains("   Sentence words in the meaning: none"))
+        assertTrue(
+            text,
+            text.contains("   Judge: meaning [ ] right · example [ ] keeps the meaning · language [ ] natural"),
         )
     }
 }

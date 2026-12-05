@@ -70,7 +70,12 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                 }
                 Text("Lookups", style = MaterialTheme.typography.labelMedium)
                 FlowRow {
-                    for ((language, label) in listOf(null to "All", "en" to "English", "ja" to "Japanese")) {
+                    for ((language, label) in listOf(
+                        null to "All",
+                        "en" to "English",
+                        "ja" to "Japanese",
+                        "en-ja" to "EN → JA",
+                    )) {
                         FilterChip(
                             selected = state.language == language,
                             onClick = { actions.onLanguage(language) },

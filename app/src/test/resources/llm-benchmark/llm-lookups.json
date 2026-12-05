@@ -1,5 +1,5 @@
 {
-  "about": "Fixed lookups for the debug LLM lookup benchmark (#43). Sentences and senses written for this test, not taken from podcasts or dictionaries.",
+  "about": "Fixed lookups for the debug LLM lookup benchmark (#43; English explained in Japanese, enja-*, #73). Sentences and senses written for this test, not taken from podcasts or dictionaries.",
   "lookups": [
     {"id": "en-01", "language": "en", "expression": "get the hang of", "sentence": "The new editor felt clumsy at first, but after a week I started to get the hang of it.",
      "senses": ["to learn how to do something through practice", "to understand the meaning of something"]},
@@ -60,6 +60,30 @@
     {"id": "ja-09", "language": "ja", "expression": "上がる", "sentence": "人前で話すとき、いつも上がってしまいます。",
      "senses": ["高い所へ移る", "値段や数値が高くなる", "緊張して落ち着かなくなる"]},
     {"id": "ja-10", "language": "ja", "expression": "なるほど", "sentence": "なるほど、そういう理由だったんですね。",
-     "senses": ["相手の説明に納得したときの言葉", "本当に・確かに"]}
+     "senses": ["相手の説明に納得したときの言葉", "本当に・確かに"]},
+    {"id": "enja-01", "language": "en", "answer": "ja", "compareContext": true, "expression": "piece of cake",
+     "sentence": "When someone says a task is a piece of cake, they mean it's really easy, not that there's dessert involved. And if you're feeling under the weather, you're a little sick, but probably not sick enough to stay in bed all day.",
+     "senses": ["something very easy to do", "a slice of cake"],
+     "leaks": ["dessert", "デザート", "sick", "病気", "体調", "weather", "天気", "bed", "ベッド"]},
+    {"id": "enja-02", "language": "en", "answer": "ja", "compareContext": true, "expression": "call it a day",
+     "sentence": "That's great advice. Let's call it a day here, and we'll see you next week.",
+     "senses": ["to stop working or doing something for the rest of the day", "to stop doing something permanently, to retire"],
+     "leaks": ["advice", "アドバイス", "助言", "next week", "来週"]},
+    {"id": "enja-03", "language": "en", "answer": "ja", "compareContext": true, "expression": "get the hang of",
+     "sentence": "The new editor felt clumsy at first, but after a week I started to get the hang of it.",
+     "senses": ["to learn how to do something through practice", "to understand the meaning of something"],
+     "leaks": ["editor", "エディタ", "編集", "clumsy", "不器用", "week", "週間"]},
+    {"id": "enja-04", "language": "en", "answer": "ja", "compareContext": true, "expression": "on the fence",
+     "sentence": "I'm still on the fence about moving to a bigger apartment.",
+     "senses": ["unable to decide between two options", "sitting on a barrier between two areas"],
+     "leaks": ["apartment", "アパート", "マンション", "引っ越"]},
+    {"id": "enja-05", "language": "en", "answer": "ja", "compareContext": true, "expression": "take it easy",
+     "sentence": "You've worked all weekend, so take it easy tonight and order a pizza.",
+     "senses": ["to relax and not work too hard", "to stay calm and not get upset"],
+     "leaks": ["pizza", "ピザ", "weekend", "週末"]},
+    {"id": "enja-06", "language": "en", "answer": "ja", "compareContext": true, "expression": "run",
+     "sentence": "She runs a small bakery on the corner of our street.",
+     "senses": ["to move quickly on foot", "to manage or operate a business or organization", "(of a machine) to be working", "(of liquid) to flow"],
+     "leaks": ["bakery", "パン", "street", "通り", "corner"]}
   ]
 }

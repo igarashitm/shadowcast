@@ -12,6 +12,11 @@ import org.json.JSONObject
  * dictionary senses, written for the test) asked of an on-device model with the app's own
  * grounded prompt ([LookupPrompt]), so models can be compared on speed and on the answers, which
  * the owner judges on the device.
+ *
+ * Items with an [Item.answer] language (#73) are asked as several [Question]s: explained directly in
+ * that language, the same without the sentence as context (when [Item.compareContext]), and as the
+ * app shows it by default, an English explanation translated on the device. The report marks words
+ * of the sentence that leak into the meaning ([Item.leaks]) and leaves fields for the owner's verdict.
  */
 object LlmLookupBenchmark {
     data class Item(
@@ -20,7 +25,50 @@ object LlmLookupBenchmark {
         val expression: String,
         val sentence: String,
         val senses: List<String>,
-    )
+        /** The explanation's language when it isn't English (#73), e.g. "ja". */
+        val answer: String? = null,
+        /** Words from the sentence that don't belong in the meaning, in any language they may come back in. */
+        val leaks: List<String> = emptyList(),
+        /** Also ask without the sentence, to see whether it leaks into the meaning. */
+        val compareContext: Boolean = false,
+    ) {
+        /** The set the dialog filters by: the expression's language, or "en-ja" for English explained in Japanese. */
+        val group: String get() = answer?.let { "$language-$it" } ?: language
+    }
+
+    /**
+     * One way of asking about [item]: explained in [explainIn] (null for English), with the sentence as
+     * context or only the expression, and [translated] when the model explains in English and the
+     * device translates the answer, as the app does by default.
+     */
+    data class Question(
+        val item: Item,
+        val explainIn: String? = null,
+        val withContext: Boolean = true,
+        val translated: Boolean = false,
+    ) {
+        val id: String = item.id + listOfNotNull(
+            explainIn?.let { if (translated) "$it-translated" else it },
+            "no-context".takeIf { !withContext },
+        ).joinToString("") { "/$it" }
+
+        /** How it was asked, for the report; null for a plain English lookup. */
+        val label: String? = explainIn?.let { code ->
+            val language = LookupLanguage.of(code).englishName
+            (if (translated) "English answer translated to $language on the device" else "answered in $language") +
+                if (withContext) ", with the sentence" else ", without the sentence"
+        }
+    }
+
+    /** The questions [item] is asked as: once, or for an [Item.answer] language the variants [Question] lists. */
+    fun questions(item: Item): List<Question> {
+        val language = item.answer ?: return listOf(Question(item))
+        return listOfNotNull(
+            Question(item, language),
+            Question(item, language, withContext = false).takeIf { item.compareContext },
+            Question(item, language, translated = true),
+        )
+    }
 
     /** Where the set is: `app/src/test/resources/llm-benchmark`, bundled in debug builds' assets. */
     const val ASSET = "llm-lookups.json"
@@ -31,23 +79,67 @@ object LlmLookupBenchmark {
         return (0 until array.length()).map { i ->
             val o = array.getJSONObject(i)
             val senses = o.getJSONArray("senses")
+            val leaks = o.optJSONArray("leaks")
             Item(
                 o.getString("id"),
                 o.getString("language"),
                 o.getString("expression"),
                 o.getString("sentence"),
                 (0 until senses.length()).map { senses.getString(it) },
+                o.optString("answer").ifEmpty { null },
+                leaks?.let { array -> (0 until array.length()).map { array.getString(it) } }.orEmpty(),
+                o.optBoolean("compareContext"),
             )
         }
     }
 
     /** The prompt the app would send for [item]: the shared grounded lookup prompt. */
-    fun prompt(item: Item): String = LookupPrompt.build(
-        item.expression,
-        item.sentence,
-        source = LookupLanguage.of(item.language),
-        senses = item.senses,
-    )
+    fun prompt(item: Item): String = prompt(Question(item))
+
+    /**
+     * The prompt for [question]: without context the passage is the expression alone; a translated
+     * question asks for English, which the device then translates.
+     */
+    fun prompt(question: Question): String {
+        val item = question.item
+        return LookupPrompt.build(
+            item.expression,
+            if (question.withContext) item.sentence else item.expression,
+            answerIn = question.explainIn.takeIf { !question.translated }?.let { LookupLanguage.of(it).englishName },
+            source = LookupLanguage.of(item.language),
+            senses = item.senses,
+        )
+    }
+
+    /**
+     * [english], an answer in the prompt's format, as the device translation shows it in [target]:
+     * each field translated with its label in [target], and the example kept with its translation
+     * after it.
+     */
+    suspend fun translateAnswer(english: String, target: String, translate: suspend (String) -> String): String {
+        val labels = LookupLanguage.of(target).labels.orEmpty()
+        return english.trim().lines().filter { it.isNotBlank() }.map { line ->
+            val field = FIELD.matchEntire(line.trim())
+            if (field == null) {
+                translate(line)
+            } else {
+                val (label, value) = field.destructured
+                val translated = translate(value)
+                "${labels[label] ?: label}：" + if (label == EXAMPLE) "$value（$translated）" else translated
+            }
+        }.joinToString("\n")
+    }
+
+    /** The words of [answer]'s item that leak into the meaning: anything before the example. */
+    fun leaks(answer: Answer): List<String> {
+        val example = LookupLanguage.ALL.mapNotNull { it.labels?.get(EXAMPLE) } + EXAMPLE
+        val meaning = answer.text.lines().takeWhile { line -> example.none { line.trim().startsWith(it) } }
+            .joinToString("\n")
+        return answer.item.leaks.filter { meaning.contains(it, ignoreCase = true) }
+    }
+
+    private const val EXAMPLE = "Example"
+    private val FIELD = Regex("(Meaning|Nuance|Example):\\s*(.*)")
 
     /**
      * One answer: how long until the first piece, how many pieces in how long, and the text. Pieces
@@ -62,6 +154,11 @@ object LlmLookupBenchmark {
         val text: String,
         val error: String? = null,
         val countsTokens: Boolean = true,
+        val question: Question = Question(item),
+        /** The model's English answer, when [text] is its translation. */
+        val english: String? = null,
+        /** How long the device translation took, when there was one. */
+        val translationMs: Long? = null,
     ) {
         val tokensPerSecond: Double? get() = if (countsTokens && generationMs > 0 &&
             tokens > 1
@@ -99,13 +196,26 @@ object LlmLookupBenchmark {
         item: Item,
         countsTokens: Boolean = true,
         now: () -> Long = System::currentTimeMillis,
+    ): Answer = ask(llm, Question(item), countsTokens, null, now)
+
+    /**
+     * Asks [question]; a translated one is then translated with [translate] (from English to its
+     * language), timed separately, or fails when there is no translator.
+     */
+    suspend fun ask(
+        llm: LoadedLlm,
+        question: Question,
+        countsTokens: Boolean = true,
+        translate: (suspend (String, String) -> String)? = null,
+        now: () -> Long = System::currentTimeMillis,
     ): Answer {
+        val item = question.item
         val started = now()
         var first: Long? = null
         var pieces = 0
         val text = StringBuilder()
         val error = try {
-            llm.answer(prompt(item)).collect { piece ->
+            llm.answer(prompt(question)).collect { piece ->
                 if (first == null) first = now()
                 pieces++
                 text.append(piece)
@@ -118,7 +228,7 @@ object LlmLookupBenchmark {
         }
         val end = now()
         val firstAt = first
-        return Answer(
+        val answer = Answer(
             item,
             firstAt?.minus(started),
             pieces,
@@ -126,7 +236,20 @@ object LlmLookupBenchmark {
             text.toString(),
             error,
             countsTokens,
+            question,
         )
+        val target = question.explainIn
+        if (!question.translated || target == null || error != null || answer.text.isBlank()) return answer
+        if (translate == null) return answer.copy(error = "No device translation here")
+        val translationStarted = now()
+        return try {
+            val translated = translateAnswer(answer.text, target) { translate(it, target) }
+            answer.copy(text = translated, english = answer.text, translationMs = now() - translationStarted)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            answer.copy(english = answer.text, error = "Translation failed: ${e.message ?: e.javaClass.simpleName}")
+        }
     }
 
     data class Run(
@@ -142,16 +265,38 @@ object LlmLookupBenchmark {
         appendLine("LLM lookup benchmark: ${run.model} (${run.runtime})")
         appendLine(device)
         appendLine(summary(run))
+        verdict(run)?.let(::appendLine)
         for (answer in run.answers) {
             appendLine()
             appendLine(
-                "== ${answer.item.id} \"${answer.item.expression}\": first token ${answer.firstTokenMs ?: "-"} ms, " +
-                    "${answer.tokens} ${if (answer.countsTokens) "tokens" else "chunks"}, ${answer.speed}",
+                "== ${answer.question.id} \"${answer.item.expression}\": " +
+                    "first token ${answer.firstTokenMs ?: "-"} ms, ${answer.tokens} ${if (answer.countsTokens) "tokens" else "chunks"}, ${answer.speed}",
             )
+            answer.question.label?.let { appendLine("   ($it)") }
             appendLine("   ${answer.item.sentence}")
-            answer.error?.let { appendLine("   Failed: $it") }
-            appendLine(answer.text.trim().ifEmpty { "(no answer)" }.prependIndent("   "))
+            appendAnswer(answer)
         }
+    }
+
+    /** An answer's text, its English original and translation time, the leaked words and the fields to judge. */
+    private fun StringBuilder.appendAnswer(answer: Answer) {
+        answer.error?.let { appendLine("   Failed: $it") }
+        appendLine(answer.text.trim().ifEmpty { "(no answer)" }.prependIndent("   "))
+        answer.english?.let {
+            appendLine("   Translated in ${answer.translationMs ?: "-"} ms from:")
+            appendLine(it.trim().prependIndent("     "))
+        }
+        if (answer.item.leaks.isNotEmpty() && answer.text.isNotBlank()) {
+            appendLine("   Sentence words in the meaning: ${leaks(answer).joinToString().ifEmpty { "none" }}")
+        }
+        if (answer.question.explainIn != null) {
+            appendLine("   Judge: meaning [ ] right · example [ ] keeps the meaning · language [ ] natural")
+        }
+    }
+
+    /** The owner's verdict line for a run with explanations in another language. */
+    private fun verdict(run: Run): String? = run.answers.firstNotNullOfOrNull { it.question.explainIn }?.let {
+        "Verdict for ${LookupLanguage.of(it).englishName} explanations: [ ] usable · [ ] borderline · [ ] not usable"
     }
 
     /**
@@ -164,14 +309,19 @@ object LlmLookupBenchmark {
         return buildString {
             appendLine("LLM lookup benchmark: ${runs.joinToString(" vs ") { it.model }}")
             appendLine(device)
-            for (run in runs) appendLine("${run.model} (${run.runtime}): ${summary(run)}")
-            val items = runs.flatMap { run -> run.answers.map { it.item } }.distinctBy { it.id }
-            for (item in items) {
+            for (run in runs) {
+                appendLine("${run.model} (${run.runtime}): ${summary(run)}")
+                verdict(run)?.let { appendLine("   $it") }
+            }
+            val questions = runs.flatMap { run -> run.answers.map { it.question } }.distinctBy { it.id }
+            for (question in questions) {
+                val item = question.item
                 appendLine()
-                appendLine("== ${item.id} \"${item.expression}\"")
+                appendLine("== ${question.id} \"${item.expression}\"")
+                question.label?.let { appendLine("   ($it)") }
                 appendLine("   ${item.sentence}")
                 for (run in runs) {
-                    val answer = run.answers.firstOrNull { it.item.id == item.id }
+                    val answer = run.answers.firstOrNull { it.question.id == question.id }
                     if (answer == null) {
                         appendLine("-- ${run.model}: not run" + (run.error?.let { " ($it)" } ?: ""))
                         continue
@@ -180,8 +330,7 @@ object LlmLookupBenchmark {
                         "-- ${run.model}: first token ${answer.firstTokenMs ?: "-"} ms, " +
                             "total ${answer.totalMs ?: "-"} ms, ${answer.speed}",
                     )
-                    answer.error?.let { appendLine("   Failed: $it") }
-                    appendLine(answer.text.trim().ifEmpty { "(no answer)" }.prependIndent("   "))
+                    appendAnswer(answer)
                 }
             }
         }

@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * The LLM lookup benchmark dialog's state; [language] null runs every lookup. [selected] are the
+ * The LLM lookup benchmark dialog's state; [language] is the set to run (an item's
+ * `LlmLookupBenchmark.Item.group`: "en", "ja", or "en-ja" for English explained in Japanese), null
+ * for every lookup. [selected] are the
  * models a run asks, side by side ([GEMINI_ID] for Gemini Nano, offered when [geminiAvailable]);
  * [modelId] is the one Download and Delete act on.
  */
@@ -49,6 +51,7 @@ class LlmBenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         app.container.modelGate,
         app.container.parakeet.engine,
         LlmRuntimes.create(),
+        app.container.translator,
     )
 
     /** False in release builds, which show no benchmark. */
@@ -113,10 +116,11 @@ class LlmBenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         val withGemini = GEMINI_ID in s.selected && s.geminiAvailable
         if (models.isEmpty() && !withGemini) return
         launchBusy {
-            val items = runner.items().filter { s.language == null || it.language == s.language }
+            val questions = runner.items().filter { s.language == null || it.group == s.language }
+                .flatMap(LlmLookupBenchmark::questions)
             val status = { text: String -> _state.update { it.copy(status = text) } }
-            val runs = models.map { runner.run(it, s.gpu, items, status) } +
-                listOfNotNull(if (withGemini) runner.runGemini(items, status) else null)
+            val runs = models.map { runner.run(it, s.gpu, questions, status) } +
+                listOfNotNull(if (withGemini) runner.runGemini(questions, status) else null)
             val report = LlmLookupBenchmark.formatComparison(runs, ProcessStats.device())
             DebugLog.i(TAG, report)
             _state.update { it.copy(report = report) }
