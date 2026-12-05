@@ -67,6 +67,10 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
     /** Back to the card at [index] in [trail]. */
     fun backTo(index: Int): LookupStack = LookupStack(cards.take(index.coerceIn(0, cards.lastIndex) + 1))
 
+    /** Replaces the top card's [old] request with [new], the same lookup with more detail, when it is still on top. */
+    fun withRequest(old: LookupRequest, new: LookupRequest): LookupStack =
+        if (top.request == old) copy(cards = cards.dropLast(1) + top.copy(request = new)) else this
+
     /** Replaces the top card's status when it still answers [request]; a late update for a card left behind is dropped. */
     fun withStatus(request: LookupRequest, status: LookupStatus): LookupStack =
         if (top.request == request) copy(cards = cards.dropLast(1) + top.copy(status = status)) else this

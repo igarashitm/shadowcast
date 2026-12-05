@@ -194,4 +194,18 @@ class LookupStackTest {
         assertEquals("quickly", stack.selectedText)
         assertEquals("to move quickly", stack.nestedRequest()?.context)
     }
+
+    @Test
+    fun theTopCardTakesItsRequestsFormsOnlyWhileItIsStillOnTop() {
+        val plain = request("行動", source = japanese, answer = english)
+        val detailed = plain.copy(reading = "こうどう")
+        val loading = LookupStack.of(LookupCard(plain, LookupStatus.Loading))
+
+        val updated = loading.withRequest(plain, detailed)
+        assertEquals(detailed, updated.top.request)
+        assertEquals(LookupStatus.Loading, updated.top.status)
+
+        val movedOn = loading.push(LookupCard(request("tributary"), LookupStatus.Loading))
+        assertSame(movedOn, movedOn.withRequest(plain, detailed))
+    }
 }

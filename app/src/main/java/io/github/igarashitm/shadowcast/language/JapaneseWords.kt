@@ -33,6 +33,9 @@ data class JapaneseWord(val text: String, val start: Int, val end: Int, val form
  *   them.
  *
  * Each word keeps its morphemes' dictionary forms and readings for lookups (#62) and furigana.
+ *
+ * Never call it on the main thread: the first use loads Kuromoji's dictionary, seconds on a slow
+ * phone, and a call there blocks on that load even while [warmUp] runs (an ANR).
  */
 object JapaneseWords {
     private val tokenizer by lazy { Tokenizer() }

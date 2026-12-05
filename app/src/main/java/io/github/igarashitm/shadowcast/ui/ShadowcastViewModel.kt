@@ -694,7 +694,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             DebugLog.w("Transcription", "Untimed publisher transcript of \"${episode.title}\" couldn't be loaded", e)
             return false
         }
-        val segments = PublisherFallback.textOnly(paragraphs, languageOf(episode))
+        val language = languageOf(episode)
+        val segments = withContext(Dispatchers.Default) { PublisherFallback.textOnly(paragraphs, language) }
         if (segments.isEmpty() || _state.value.episode?.id != episode.id) return false
         DebugLog.i(
             "Transcription",
@@ -903,7 +904,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             null
         }
         if (paragraphs != null) {
-            when (val result = UntimedAlignment.align(paragraphs, store.loadTranscript(id), languageOf(episode))) {
+            val recognized = store.loadTranscript(id)
+            val language = languageOf(episode)
+            val result = withContext(Dispatchers.Default) { UntimedAlignment.align(paragraphs, recognized, language) }
+            when (result) {
                 is UntimedAlignment.Result.Timed -> {
                     store.replaceTranscript(id, result.segments, TranscriptSource.PUBLISHER)
                     val key = episode.uri?.let { AudioFileKey.of(getApplication(), it) }.orEmpty()
@@ -1256,16 +1260,14 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             return emptyList()
         }
         val podcast = episode.podcastId?.let { getApplication<Application>().container.database.podcasts().get(it) }
-        return NameFixers.namesIn(
-            listOfNotNull(
-                podcast?.title,
-                podcast?.author,
-                episode.title,
-                FeedText.plain(episode.description),
-                FeedText.plain(podcast?.description),
-            ),
-            language,
+        val texts = listOfNotNull(
+            podcast?.title,
+            podcast?.author,
+            episode.title,
+            FeedText.plain(episode.description),
+            FeedText.plain(podcast?.description),
         )
+        return withContext(Dispatchers.Default) { NameFixers.namesIn(texts, language) }
     }
 
     /**
@@ -1914,30 +1916,33 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      * [request] with the words' dictionary forms and the reading for a Japanese expression (#61,
      * #62), for transcript selections and lookups from an answer alike.
      */
-    private fun withJapaneseForms(request: LookupRequest): LookupRequest {
+    private suspend fun withJapaneseForms(request: LookupRequest): LookupRequest {
         if (request.source.code != Languages.JAPANESE || request.forms.isNotEmpty()) return request
-        val forms = JapaneseWords.words(request.expression).flatMap { it.forms }
+        val forms = withContext(Dispatchers.Default) { JapaneseWords.words(request.expression).flatMap { it.forms } }
         return request.copy(forms = forms, reading = JapaneseReading.of(request.expression, forms))
     }
 
     /**
-     * Shows a card for [original] (with its Japanese forms, [withJapaneseForms]), placed by [place], and streams its answer into it. Only one
+     * Shows a card for [original], placed by [place], and streams its answer into it. Only one
      * lookup runs at a time: a new one cancels the previous, as does going back or closing the sheet.
+     * The card shows at once; its Japanese forms ([withJapaneseForms]) follow from the tokenizer,
+     * which runs off the main thread because its first use loads its dictionary for seconds.
      */
     private fun lookUp(original: LookupRequest, place: (LookupCard) -> LookupStack) {
-        val request = withJapaneseForms(original)
         val installed = getApplication<Application>().container.dictionaries.installed()
-        val missingPack = DictionaryOffer.packFor(request.source.code, request.answer.code, installed)
+        val missingPack = DictionaryOffer.packFor(original.source.code, original.answer.code, installed)
         if (!settings.current.offeredDictionary && missingPack != null) {
             _state.update { it.copy(dictionaryOffer = missingPack) }
         }
         _state.update { it.copy(lookupNote = null) }
-        offerLlm(request)
+        offerLlm(original)
         lookupJob?.cancel()
         _state.update {
-            it.copy(lookup = place(LookupCard(request, LookupStatus.Loading, missingPack = missingPack)))
+            it.copy(lookup = place(LookupCard(original, LookupStatus.Loading, missingPack = missingPack)))
         }
         lookupJob = viewModelScope.launch {
+            val request = withJapaneseForms(original)
+            if (request != original) updateLookup { it.withRequest(original, request) }
             try {
                 lookups.lookUp(request, settings.current.lookupAnswerDirectly).collect { update ->
                     if (update is LookupUpdate.Limited) {
