@@ -52,20 +52,52 @@ object LookupAnswer {
     /** Labels a model asked in Japanese may write in Japanese (#83), read as the English ones. */
     private val JAPANESE_LABELS = mapOf("意味" to "Meaning", "ニュアンス" to "Nuance", "例文" to "Example")
 
+    /** The fields of an answer, as [LookupAnswer.read] keeps them, and the labels of the repeats it [dropped]. */
+    data class Read(val fields: List<AnswerField>, val dropped: List<String>)
+
+    private val ANSWER_FIELDS = setOf("Meaning", "Nuance", "Example")
+
     /**
      * Splits a model's answer into its fields; unlabelled lines continue the previous field. A
      * label may end in a full-width colon or be written in Japanese, as on-device models do.
      */
-    fun parse(text: String): List<AnswerField> {
+    fun parse(text: String): List<AnswerField> = read(text).fields
+
+    /**
+     * Like [parse], keeping each field's first occurrence: small on-device models sometimes write
+     * the answer twice, or again with the labels in the other language, which showed 意味,
+     * ニュアンス, 例文 and then 意味 and ニュアンス again. A repeat of a filled field is dropped with
+     * its continuation lines, whichever language its label is in, and once Meaning, Nuance and
+     * Example are all filled the next label ends the answer.
+     */
+    fun read(text: String): Read {
         val fields = ArrayList<AnswerField>()
+        val dropped = ArrayList<String>()
+        var skipping = false
+        var ended = false
         for (line in text.lines()) {
-            if (line.isBlank()) continue
+            if (line.isBlank() || ended) continue
             val m = LABEL.find(line)
             if (m != null) {
                 val label =
                     JAPANESE_LABELS[m.groupValues[1]]
                         ?: m.groupValues[1].lowercase().replaceFirstChar { it.uppercase() }
+                val filled = fields.filter { it.value.isNotEmpty() }.mapNotNull { it.label }.toSet()
+                if (filled.containsAll(ANSWER_FIELDS)) {
+                    dropped += label
+                    ended = true
+                    continue
+                }
+                if (label in filled) {
+                    dropped += label
+                    skipping = true
+                    continue
+                }
+                skipping = false
+                fields.removeAll { it.label == label }
                 fields += AnswerField(label, m.groupValues[2].trim().trimEnd('*').trim())
+            } else if (skipping) {
+                continue
             } else if (fields.isEmpty()) {
                 fields += AnswerField(null, line.trim())
             } else {
@@ -73,6 +105,6 @@ object LookupAnswer {
                 fields[fields.size - 1] = last.copy(value = (last.value + " " + line.trim()).trim())
             }
         }
-        return fields.filter { it.value.isNotEmpty() }
+        return Read(fields.filter { it.value.isNotEmpty() }, dropped)
     }
 }

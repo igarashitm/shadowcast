@@ -341,6 +341,12 @@ class LookupEngine(
         }
 
         suspend fun finished(text: String): List<AnswerLine> {
+            val dropped = LookupAnswer.read(text).dropped
+            if (dropped.isNotEmpty()) {
+                log.i(
+                    "The model repeated fields; kept the first of each, dropped ${dropped.joinToString()}",
+                )
+            }
             decide(text, final = true)
             return translating?.finished(text) ?: asWritten(text, final = true)
         }

@@ -255,6 +255,33 @@ class LookupEngineTest {
     }
 
     @Test
+    fun anAnswerWrittenTwiceIsShownOnceAndTheRepeatsLogged() = runTest {
+        val (engine, _) = onDeviceEngine(
+            listOf(
+                "意味: とても簡単なこと。\nニュアンス: くだけた慣用句。\n例文: The test was a piece of cake.\n",
+                "Meaning: とても簡単。\nNuance: くだけた。\n",
+            ),
+        )
+        val updates = engine.lookUp(request(LookupLanguage.JAPANESE)).toList().filterIsInstance<LookupUpdate.Answer>()
+
+        for (update in updates) {
+            assertTrue(update.shown().toString(), update.shown().count { it.startsWith("意味") } <= 1)
+        }
+        assertEquals(
+            listOf(
+                "意味: とても簡単なこと。",
+                "ニュアンス: くだけた慣用句。",
+                "例文: The test was a piece of cake. ([ja] The test was a piece of cake.)",
+            ),
+            updates.last().shown(),
+        )
+        assertTrue(
+            log.lines.toString(),
+            "I The model repeated fields; kept the first of each, dropped Meaning" in log.lines,
+        )
+    }
+
+    @Test
     fun anOnDeviceAnswerInTheWrongLanguageIsTranslatedAndLogged() = runTest {
         val translator = FakeTranslator()
         val (engine, _) = onDeviceEngine(
