@@ -243,4 +243,20 @@ class LlmLookupBenchmarkTest {
             text.contains("   Judge: meaning [ ] right · example [ ] keeps the meaning · language [ ] natural"),
         )
     }
+
+    @Test
+    fun anAnswerInTheWrongLanguageIsFlagged() {
+        val cake = items.first { it.id == "enja-01" }
+        fun answer(text: String) =
+            LlmLookupBenchmark.Answer(cake, 900, 40, 4_000, text, question = LlmLookupBenchmark.Question(cake, "ja"))
+        assertEquals(true, LlmLookupBenchmark.inAskedLanguage(answer("意味：とても簡単なこと。")))
+        assertEquals(false, LlmLookupBenchmark.inAskedLanguage(answer("Meaning: 形容任务非常简单。")))
+        assertEquals(false, LlmLookupBenchmark.inAskedLanguage(answer("Meaning: very easy.\n例文：ケーキ")))
+        assertNull(LlmLookupBenchmark.inAskedLanguage(LlmLookupBenchmark.Answer(items[0], 1, 1, 1, "Meaning: x")))
+        val text = LlmLookupBenchmark.format(
+            LlmLookupBenchmark.Run("Qwen", "LiteRT-LM, CPU", 1, null, listOf(answer("Meaning: 形容任务非常简单。"))),
+            "device",
+        )
+        assertTrue(text, text.contains("   Not in Japanese: the meaning has no kana"))
+    }
 }

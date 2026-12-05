@@ -132,11 +132,27 @@ object LlmLookupBenchmark {
 
     /** The words of [answer]'s item that leak into the meaning: anything before the example. */
     fun leaks(answer: Answer): List<String> {
-        val example = LookupLanguage.ALL.mapNotNull { it.labels?.get(EXAMPLE) } + EXAMPLE
-        val meaning = answer.text.lines().takeWhile { line -> example.none { line.trim().startsWith(it) } }
-            .joinToString("\n")
+        val meaning = meaning(answer)
         return answer.item.leaks.filter { meaning.contains(it, ignoreCase = true) }
     }
+
+    /**
+     * Whether [answer]'s meaning is in the language it was asked in, where that can be told from the
+     * script: Japanese has kana (a small model asked for Japanese may answer in Chinese or English).
+     * Null when it can't be told or nothing was asked.
+     */
+    fun inAskedLanguage(answer: Answer): Boolean? = when (answer.question.explainIn) {
+        "ja" -> meaning(answer).any { Character.UnicodeScript.of(it.code) in KANA }
+        else -> null
+    }
+
+    private fun meaning(answer: Answer): String {
+        val example = LookupLanguage.ALL.mapNotNull { it.labels?.get(EXAMPLE) } + EXAMPLE
+        return answer.text.lines().takeWhile { line -> example.none { line.trim().startsWith(it) } }
+            .joinToString("\n")
+    }
+
+    private val KANA = setOf(Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA)
 
     private const val EXAMPLE = "Example"
     private val FIELD = Regex("(Meaning|Nuance|Example):\\s*(.*)")
@@ -288,6 +304,13 @@ object LlmLookupBenchmark {
         }
         if (answer.item.leaks.isNotEmpty() && answer.text.isNotBlank()) {
             appendLine("   Sentence words in the meaning: ${leaks(answer).joinToString().ifEmpty { "none" }}")
+        }
+        if (answer.text.isNotBlank() && inAskedLanguage(answer) == false) {
+            appendLine(
+                "   Not in ${LookupLanguage.of(
+                    answer.question.explainIn.orEmpty(),
+                ).englishName}: the meaning has no kana",
+            )
         }
         if (answer.question.explainIn != null) {
             appendLine("   Judge: meaning [ ] right · example [ ] keeps the meaning · language [ ] natural")
