@@ -63,6 +63,19 @@ class TranscriptTest {
         assertEquals("past the end", listOf(0, 1, 2), heard(99_000))
     }
 
+    @Test
+    fun theTranscriptOpensAtThePhraseOfTheSavedPosition() {
+        val segments = listOf(1_000L, 3_000L, 7_000L, 12_000L).mapIndexed { i, start ->
+            TranscriptSegment(i, start, start + 2_500, emptyList())
+        }
+        assertEquals("no phrases yet", -1, phraseToShow(emptyList(), 8_000))
+        assertEquals("never played", 0, phraseToShow(segments, 0))
+        assertEquals("before the first phrase", 0, phraseToShow(segments, 500))
+        assertEquals("in the third phrase", 2, phraseToShow(segments, 7_500))
+        assertEquals("in the gap after it, the phrase before", 2, phraseToShow(segments, 10_000))
+        assertEquals("past the end", 3, phraseToShow(segments, 99_000))
+    }
+
     private fun said(index: Int, speaker: String?) =
         TranscriptSegment(index, index * 1_000L, index * 1_000L + 900, emptyList(), speaker)
 

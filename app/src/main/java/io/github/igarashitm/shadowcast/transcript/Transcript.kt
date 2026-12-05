@@ -76,6 +76,14 @@ fun activeWordIndex(words: List<TranscriptWord>, positionMs: Long): Int {
 fun firstUnheardPhrase(segments: List<TranscriptSegment>, positionMs: Long, hold: Boolean = false): Int =
     if (hold || positionMs <= 0) 0 else activeSegmentIndex(segments, positionMs).coerceAtLeast(0)
 
+/**
+ * The phrase the transcript opens at for a saved [positionMs]: the one playing there, or in a gap
+ * between phrases (a pause, music) the last one before it, so the listener sees where they left
+ * off; the first phrase before any has started; -1 when there are no phrases yet.
+ */
+fun phraseToShow(segments: List<TranscriptSegment>, positionMs: Long): Int =
+    if (segments.isEmpty()) -1 else activeSegmentIndex(segments, positionMs).coerceAtLeast(0)
+
 /** Whether the phrase at [index] has been heard, given [firstUnheardPhrase]. */
 fun isHeard(index: Int, firstUnheard: Int): Boolean = index < firstUnheard
 

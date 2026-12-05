@@ -29,3 +29,10 @@ appId: io.github.igarashitm.shadowcast
 # paused).
 - tapOn: "Previous phrase"
 - assertVisible: "Now playing: .*"
+# Reopened while paused, the transcript shows the phrase where playback stopped, not the start.
+- tapOn: "‹ Library"
+- tapOn: "Idioms you can use today"
+- extendedWaitUntil:
+    visible: "dessert"
+    timeout: 10000
+- assertNotVisible: "Welcome"

@@ -117,6 +117,7 @@ import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.activeWordIndex
 import io.github.igarashitm.shadowcast.transcript.firstUnheardPhrase
 import io.github.igarashitm.shadowcast.transcript.isHeard
+import io.github.igarashitm.shadowcast.transcript.phraseToShow
 import io.github.igarashitm.shadowcast.transcript.startsSpeakerTurn
 import io.github.igarashitm.shadowcast.transcript.wordAt
 import kotlinx.coroutines.flow.conflate
@@ -398,6 +399,8 @@ internal fun PlayerScreen(
                             loopSegment = state.loopSegment,
                             selection = state.selection,
                             autoScroll = state.isPlaying && state.selection == null && !holdHighlight,
+                            opening = state.episode?.id,
+                            openAt = if (holdHighlight) -1 else phraseToShow(state.segments, state.positionMs),
                             onWordTap = vm::onWordTap,
                             onGapTap = if (state.textOnly) { _ -> } else vm::playFrom,
                             onWordLongPress = vm::startSelection,
@@ -685,6 +688,8 @@ private fun Transcript(
     loopSegment: Int?,
     selection: IntRange?,
     autoScroll: Boolean,
+    opening: String?,
+    openAt: Int,
     onWordTap: (TranscriptWord) -> Unit,
     onGapTap: (Long) -> Unit,
     onWordLongPress: (TranscriptWord) -> Unit,
@@ -716,6 +721,8 @@ private fun Transcript(
             onDismiss = { renaming = null },
         )
     }
+
+    OpenAtSavedPosition(listState, opening, openAt)
 
     val active by rememberUpdatedState(activeSegment to activeWordIndex)
     LaunchedEffect(autoScroll) {
@@ -902,6 +909,22 @@ private fun SegmentRow(
                     .padding(vertical = 2.dp),
             )
         }
+    }
+}
+
+/**
+ * Shows the phrase at the saved position ([openAt], from `phraseToShow`) once per episode
+ * ([opening]), without playing and without animating, the previous phrase at the top as while
+ * playing. The phrases may come after the list (a transcript loading or still being made), so it
+ * waits for them; at the first phrase the list is already where it should be.
+ */
+@Composable
+private fun OpenAtSavedPosition(listState: LazyListState, opening: String?, openAt: Int) {
+    var placed by remember(opening) { mutableStateOf(false) }
+    LaunchedEffect(opening, openAt) {
+        if (placed || openAt < 0) return@LaunchedEffect
+        placed = true
+        if (openAt > 0) listState.scrollToItem(openAt - 1)
     }
 }
 
