@@ -54,16 +54,13 @@ import io.github.igarashitm.shadowcast.lookup.LanguageModel
 import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupEngine
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
-import io.github.igarashitm.shadowcast.lookup.LookupMessage
 import io.github.igarashitm.shadowcast.lookup.LookupRequest
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
-import io.github.igarashitm.shadowcast.lookup.LookupUpdate
+import io.github.igarashitm.shadowcast.lookup.LookupUpdates
 import io.github.igarashitm.shadowcast.lookup.SelectionLookup
 import io.github.igarashitm.shadowcast.lookup.StandardVoice
 import io.github.igarashitm.shadowcast.lookup.WordBreaker
-import io.github.igarashitm.shadowcast.lookup.sectionsWithWords
-import io.github.igarashitm.shadowcast.lookup.withWords
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
 import io.github.igarashitm.shadowcast.speaker.ClusterSettings
@@ -364,6 +361,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     /** The open episode's publisher transcript should be loaded (decided by [showTranscript]). */
     private var pendingPublisherLoad = false
     private var lookupJob: Job? = null
+    private val lookupUpdates = LookupUpdates(WORD_BREAKER)
 
     /** The open episode's publisher transcript sync, when it was applied; the saved file stays in transcript time. */
     private var timeMap: TimeMap? = null
@@ -1964,47 +1962,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             if (request != original) updateLookup { it.withRequest(original, request) }
             try {
                 lookups.lookUp(request, settings.current.lookupAnswerDirectly).collect { update ->
-                    if (update is LookupUpdate.Limited) {
-                        updateLookup { it.withLimited(request, update.reason) }
-                        return@collect
-                    }
-                    if (update is LookupUpdate.Asking) {
-                        updateLookup { it.asking(request, update.source) }
-                        return@collect
-                    }
-                    val status = when (update) {
-                        is LookupUpdate.Limited, is LookupUpdate.Asking -> return@collect
-
-                        LookupUpdate.DownloadingModel -> LookupStatus.DownloadingModel
-
-                        is LookupUpdate.DownloadingTranslation ->
-                            LookupStatus.DownloadingTranslation(update.language)
-
-                        is LookupUpdate.Answer -> LookupStatus.Answer(
-                            if (update.done) {
-                                withContext(Dispatchers.Default) { update.sections.sectionsWithWords(WORD_BREAKER) }
-                            } else {
-                                update.sections
-                            },
-                            update.done,
-                        )
-
-                        is LookupUpdate.Unavailable -> LookupStatus.Unavailable(update.reason)
-
-                        is LookupUpdate.NoEntry -> LookupStatus.NoEntry(
-                            update.expression,
-                            update.multiWord,
-                            withContext(Dispatchers.Default) { update.translation.withWords(WORD_BREAKER) },
-                        )
-                    }
-                    updateLookup { it.withStatus(request, status) }
+                    updateLookup(lookupUpdates.change(request, update))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 DebugLog.e("Lookup", "Failed", e)
-                val message = LookupMessage.Failed(e.message ?: e.javaClass.simpleName)
-                updateLookup { it.withStatus(request, LookupStatus.Unavailable(message)) }
+                updateLookup(lookupUpdates.failed(request, e))
             }
         }
     }
