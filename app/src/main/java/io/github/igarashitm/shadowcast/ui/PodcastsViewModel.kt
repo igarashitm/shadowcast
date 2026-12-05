@@ -26,6 +26,7 @@ import io.github.igarashitm.shadowcast.feed.AppleCharts
 import io.github.igarashitm.shadowcast.feed.Chapter
 import io.github.igarashitm.shadowcast.feed.ChartPage
 import io.github.igarashitm.shadowcast.feed.Directory
+import io.github.igarashitm.shadowcast.feed.DirectorySearch
 import io.github.igarashitm.shadowcast.feed.FeedError
 import io.github.igarashitm.shadowcast.feed.FeedException
 import io.github.igarashitm.shadowcast.feed.FeedUrls
@@ -200,8 +201,8 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     /** The dialog's text as typed, searched as you type ([SearchAsYouType]). */
     private val searchInput = MutableStateFlow("")
 
-    /** Every directory's answer by trimmed query while the app runs, so going back to a query doesn't search again. */
-    private val searchCache = HashMap<String, Map<Directory, List<SearchResult>>>()
+    /** Searches the directories, keeping complete answers by trimmed query while the app runs. */
+    private val directorySearch = DirectorySearch()
     private var searchJob: Job? = null
     private var previewJob: Job? = null
 
@@ -300,53 +301,28 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         searchJob?.cancel()
         val disabled = getApplication<Application>().container.settings.current.disabledDirectories
         val enabled = directories.filter { it.directory.name !in disabled }
-        val cached = searchCache[query]?.filterKeys { d -> enabled.any { it.directory == d } }
         if (enabled.isEmpty()) {
             _add.update { it?.copy(searching = false, message = UiText.of(R.string.library_search_no_directories)) }
             return
         }
         searchJob = viewModelScope.launch {
-            if (cached != null && cached.size == enabled.size) {
-                val results = showAnswers(query, cached, failed = emptyList(), searching = false)
-                identifyLanguages(results)
+            directorySearch.cached(query, enabled)?.let { cached ->
+                identifyLanguages(showAnswers(query, cached, failed = emptyList(), searching = false))
                 return@launch
             }
             _add.update { it?.copy(searching = true) }
-            DebugLog.i("Podcasts", "Searching ${enabled.joinToString { it.directory.displayName }} for \"$query\"")
-            val appleQuery = if (enabled.any { it.directory == Directory.Apple }) completion().complete(query) else null
-            if (appleQuery != null) DebugLog.i("Podcasts", "Search \"$query\" → Apple \"$appleQuery\"")
-            val answers = LinkedHashMap<Directory, List<SearchResult>>()
-            val failed = LinkedHashMap<Directory, SearchError?>()
-            coroutineScope {
-                for (directory in enabled) {
-                    launch {
-                        try {
-                            val asked = if (directory.directory == Directory.Apple) appleQuery ?: query else query
-                            answers[directory.directory] = directory.search(asked)
-                            showAnswers(query, answers, failed.keys.toList(), searching = true)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            DebugLog.w("Podcasts", "${directory.directory.displayName} search for \"$query\" failed", e)
-                            failed[directory.directory] = (e as? SearchException)?.reason
-                        }
-                    }
+            val outcome = directorySearch.search(query, enabled, { completion().complete(it) }) { answers, failed ->
+                showAnswers(query, answers, failed, searching = true)
+            }
+            when (outcome) {
+                is DirectorySearch.Outcome.Failed -> {
+                    val message = outcome.reason?.toUiText() ?: UiText.of(R.string.library_search_failed)
+                    _add.update { it?.copy(searching = false, message = message) }
                 }
+
+                is DirectorySearch.Outcome.Answered ->
+                    identifyLanguages(showAnswers(query, outcome.answers, outcome.failed, searching = false))
             }
-            DebugLog.i(
-                "Podcasts",
-                "Search \"$query\": " + answers.entries.joinToString { (d, r) -> "${d.displayName} ${r.size}" } +
-                    failed.keys.joinToString("") { ", ${it.displayName} failed" },
-            )
-            if (answers.isEmpty()) {
-                val message = failed.values.firstNotNullOfOrNull { it }?.toUiText()
-                    ?: UiText.of(R.string.library_search_failed)
-                _add.update { it?.copy(searching = false, message = message) }
-                return@launch
-            }
-            if (failed.isEmpty()) searchCache[query] = answers.toMap()
-            val results = showAnswers(query, answers, failed.keys.toList(), searching = false)
-            identifyLanguages(results)
         }
     }
 
