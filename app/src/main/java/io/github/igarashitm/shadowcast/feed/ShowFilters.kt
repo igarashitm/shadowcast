@@ -163,6 +163,30 @@ data class SearchPage(
 
     /** Every result is hidden by the filters (rather than the search finding nothing), for the empty state. */
     val hiddenByFilters: Boolean get() = results.isNotEmpty() && shown.isEmpty()
+
+    /**
+     * What choosing [filters] does to the top chart (#53). With nothing typed or searched ([typed]
+     * false and no [query]) a category shows its chart, and clearing the category goes back to an
+     * empty page; a search's results stay, only filtered.
+     */
+    fun chartChange(filters: ShowFilters, typed: Boolean): ChartChange {
+        if (typed || query.isNotEmpty()) return ChartChange.Keep
+        val category = filters.category
+        return when {
+            category != null && category != chart?.category -> ChartChange.Show(category)
+            category == null && chart != null -> ChartChange.Clear
+            else -> ChartChange.Keep
+        }
+    }
+}
+
+/** What a change of filters does to the top chart ([SearchPage.chartChange]). */
+sealed interface ChartChange {
+    data class Show(val category: String) : ChartChange
+
+    data object Clear : ChartChange
+
+    data object Keep : ChartChange
 }
 
 /** Which chart a [SearchPage] shows: [category]'s top shows in [country] (an ISO code). */

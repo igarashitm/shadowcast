@@ -162,4 +162,31 @@ class ShowFiltersTest {
             ShowFilters.searchCategories(shows),
         )
     }
+
+    @Test
+    fun aCategoryWithNothingTypedShowsItsChartAndClearingItGoesBack() {
+        val empty = SearchPage("", emptyList(), emptyMap(), ShowFilters(), studyLanguage = "en", nowMs = 0)
+        val arts = ShowFilters(category = "Arts")
+        assertEquals(ChartChange.Show("Arts"), empty.chartChange(arts, typed = false))
+        val showingArts = empty.copy(chart = ChartPage("Arts", "us"))
+        assertEquals("the same chart", ChartChange.Keep, showingArts.chartChange(arts, typed = false))
+        assertEquals(
+            ChartChange.Show("Comedy"),
+            showingArts.chartChange(ShowFilters(category = "Comedy"), typed = false),
+        )
+        assertEquals(ChartChange.Clear, showingArts.chartChange(ShowFilters(), typed = false))
+        assertEquals(
+            "no chart to clear",
+            ChartChange.Keep,
+            empty.chartChange(ShowFilters(language = "ja"), typed = false),
+        )
+    }
+
+    @Test
+    fun aSearchKeepsItsResultsWhenTheCategoryChanges() {
+        val searched = SearchPage("idioms", emptyList(), emptyMap(), ShowFilters(), studyLanguage = "en", nowMs = 0)
+        assertEquals(ChartChange.Keep, searched.chartChange(ShowFilters(category = "Arts"), typed = false))
+        val empty = searched.copy(query = "")
+        assertEquals("typing", ChartChange.Keep, empty.chartChange(ShowFilters(category = "Arts"), typed = true))
+    }
 }

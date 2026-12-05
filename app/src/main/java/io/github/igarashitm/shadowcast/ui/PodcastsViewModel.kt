@@ -24,6 +24,7 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.download.NotificationPermission
 import io.github.igarashitm.shadowcast.feed.AppleCharts
 import io.github.igarashitm.shadowcast.feed.Chapter
+import io.github.igarashitm.shadowcast.feed.ChartChange
 import io.github.igarashitm.shadowcast.feed.ChartPage
 import io.github.igarashitm.shadowcast.feed.Directory
 import io.github.igarashitm.shadowcast.feed.DirectorySearch
@@ -32,6 +33,7 @@ import io.github.igarashitm.shadowcast.feed.FeedException
 import io.github.igarashitm.shadowcast.feed.FeedUrls
 import io.github.igarashitm.shadowcast.feed.LanguageGuess
 import io.github.igarashitm.shadowcast.feed.OpmlFeed
+import io.github.igarashitm.shadowcast.feed.OpmlImport
 import io.github.igarashitm.shadowcast.feed.OpmlParser
 import io.github.igarashitm.shadowcast.feed.OpmlWriter
 import io.github.igarashitm.shadowcast.feed.PodcastPreview
@@ -47,7 +49,6 @@ import io.github.igarashitm.shadowcast.transcript.CommonWords
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,10 +62,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
@@ -397,12 +394,10 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
     fun setSearchFilters(filters: ShowFilters) {
         val page = _add.value?.page
         updatePage { it.copy(filters = filters) }
-        if (page == null || searchInput.value.isNotBlank() || page.query.isNotEmpty()) return
-        val category = filters.category
-        when {
-            category != null && category != page.chart?.category -> runChart(category)
+        when (val change = page?.chartChange(filters, typed = searchInput.value.isNotBlank())) {
+            is ChartChange.Show -> runChart(change.category)
 
-            category == null && page.chart != null -> {
+            ChartChange.Clear -> {
                 searchJob?.cancel()
                 _add.update {
                     it?.copy(
@@ -412,6 +407,8 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
+
+            ChartChange.Keep, null -> Unit
         }
     }
 
@@ -662,48 +659,21 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             DebugLog.i("Podcasts", "Importing ${feeds.size} feeds from OPML")
-            val imported = mutableListOf<Long>()
-            val failed = mutableListOf<UiText>()
-            var skipped = 0
-            var done = 0
-            val lock = Mutex()
-            val limit = Semaphore(IMPORT_PARALLELISM)
             _import.value = ImportState.Running(0, feeds.size)
-            coroutineScope {
-                for (feed in feeds) {
-                    launch {
-                        limit.withPermit {
-                            val result = try {
-                                Result.success(
-                                    if (repository.isSubscribed(feed.url)) null else repository.subscribe(feed.url),
-                                )
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Result.failure(e)
-                            }
-                            lock.withLock {
-                                result.onSuccess { id -> if (id == null) skipped++ else imported += id }
-                                result.onFailure { e ->
-                                    failed +=
-                                        UiText.of(
-                                            R.string.library_import_failed_line,
-                                            feed.title ?: feed.url,
-                                            reasonOf(e),
-                                        )
-                                }
-                                done++
-                                _import.value = ImportState.Running(done, feeds.size)
-                            }
-                        }
-                    }
-                }
+            val import =
+                OpmlImport(isSubscribed = { repository.isSubscribed(it) }, subscribe = { repository.subscribe(it) })
+            val outcome = import.run(feeds) { done ->
+                _import.value = ImportState.Running(done, feeds.size)
             }
             DebugLog.i(
                 "Podcasts",
-                "OPML import: ${imported.size} added, $skipped already subscribed, ${failed.size} failed",
+                "OPML import: ${outcome.imported.size} added, ${outcome.skipped} already subscribed, " +
+                    "${outcome.failed.size} failed",
             )
-            _import.value = ImportState.Finished(imported, skipped, failed)
+            val failed = outcome.failed.map { (feed, e) ->
+                UiText.of(R.string.library_import_failed_line, feed.title ?: feed.url, reasonOf(e))
+            }
+            _import.value = ImportState.Finished(outcome.imported, outcome.skipped, failed)
         }
     }
 
@@ -853,6 +823,5 @@ class PodcastsViewModel(app: Application) : AndroidViewModel(app) {
         const val ENGLISH_PACK = "en-en"
         const val COMMON_WORDS = "common-words"
         const val KEEP_NEWEST = 1
-        const val IMPORT_PARALLELISM = 4
     }
 }
