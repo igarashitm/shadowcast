@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.data.Episode
+import io.github.igarashitm.shadowcast.data.EpisodeActions
 import io.github.igarashitm.shadowcast.data.EpisodeFilter
 import io.github.igarashitm.shadowcast.data.EpisodeProgress
 import io.github.igarashitm.shadowcast.data.EpisodeSort
@@ -1087,9 +1088,10 @@ fun PodcastScreen(
                     episode,
                     podcastArtwork = podcast?.artworkUrl,
                     onClick = {
-                        when {
-                            episode.uri != null -> onOpenEpisode(episode)
-                            episode.download == null || episode.download == DownloadState.Failed -> onDownload(episode)
+                        when (EpisodeActions.of(episode).tap) {
+                            EpisodeActions.Tap.Open -> onOpenEpisode(episode)
+                            EpisodeActions.Tap.Download -> onDownload(episode)
+                            EpisodeActions.Tap.Nothing -> Unit
                         }
                     },
                     onShowDetails = { onShowEpisode(episode) },
@@ -1317,13 +1319,13 @@ private fun EpisodeRow(
     onSetQueued: (Boolean) -> Unit,
     onPlayNext: () -> Unit,
 ) {
-    val playable = episode.uri != null
+    val actions = EpisodeActions.of(episode)
     val progress = episode.progress
     var menuOpen by remember { mutableStateOf(false) }
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = playable || episode.audioUrl != null, onClick = onClick)
+            .clickable(enabled = actions.tap != EpisodeActions.Tap.Nothing, onClick = onClick)
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1389,15 +1391,11 @@ private fun EpisodeRow(
                     menuOpen = false
                     onShowDetails()
                 })
-                val action: Pair<Int, () -> Unit>? = when {
-                    playable -> R.string.library_delete_download to onDeleteDownload
-
-                    episode.download == DownloadState.Queued || episode.download == DownloadState.Downloading ->
-                        R.string.library_cancel_download to onCancelDownload
-
-                    episode.audioUrl != null -> R.string.common_download to onDownload
-
-                    else -> null
+                val action: Pair<Int, () -> Unit>? = when (actions.download) {
+                    EpisodeActions.Download.Delete -> R.string.library_delete_download to onDeleteDownload
+                    EpisodeActions.Download.Cancel -> R.string.library_cancel_download to onCancelDownload
+                    EpisodeActions.Download.Start -> R.string.common_download to onDownload
+                    null -> null
                 }
                 action?.let { (label, run) ->
                     DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = {
@@ -1405,8 +1403,8 @@ private fun EpisodeRow(
                         run()
                     })
                 }
-                val queued = episode.queuePosition != null
-                if (queued || (progress != EpisodeProgress.Played && episode.audioUrl != null)) {
+                val queued = actions.queued
+                if (actions.queueable) {
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -1425,7 +1423,7 @@ private fun EpisodeRow(
                         },
                     )
                 }
-                if (progress != EpisodeProgress.Played && episode.audioUrl != null) {
+                if (actions.playNext) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.library_play_next)) }, onClick = {
                         menuOpen = false
                         onPlayNext()
