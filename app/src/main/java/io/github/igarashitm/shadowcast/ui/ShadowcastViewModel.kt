@@ -51,7 +51,6 @@ import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
 import io.github.igarashitm.shadowcast.lookup.IcuWordBreaker
 import io.github.igarashitm.shadowcast.lookup.LanguageModel
-import io.github.igarashitm.shadowcast.lookup.LookupAudio
 import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupEngine
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
@@ -60,6 +59,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupRequest
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.LookupUpdate
+import io.github.igarashitm.shadowcast.lookup.SelectionLookup
 import io.github.igarashitm.shadowcast.lookup.StandardVoice
 import io.github.igarashitm.shadowcast.lookup.WordBreaker
 import io.github.igarashitm.shadowcast.lookup.sectionsWithWords
@@ -1844,31 +1844,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     fun explainSelection() {
         val s = _state.value
         val range = s.selection ?: return
-        val selected = s.words.subList(range.first, range.last + 1)
-        val separator = Words.separator(s.language)
-        val expression = selected.joinToString(separator) { it.text }.trim(*LookupStack.TRIM_CHARS)
-        val firstSegment = (selected.first().segmentIndex - 1).coerceAtLeast(0)
-        val lastSegment = (selected.last().segmentIndex + 1).coerceAtMost(s.segments.lastIndex)
-        val context = (firstSegment..lastSegment).joinToString(separator) { i ->
-            s.segments[i].words.joinToString(separator) { it.text }
-        }
-
-        val about = s.episode?.let { e ->
-            listOf(e.title, FeedText.plain(e.description).take(ABOUT_CHARS)).filter { it.isNotBlank() }
-                .joinToString(": ")
-        }
         player?.pause()
-        val language = LookupLanguage.of(settings.current.lookupLanguage)
-        val request =
-            LookupRequest(
-                expression,
-                context,
-                about,
-                source = LookupLanguage.of(_state.value.language),
-                answer = language,
-                clip = if (s.textOnly) null else LookupAudio.clip(selected, s.segments),
-                wordCount = selected.size,
-            )
+        val request = SelectionLookup.request(
+            range,
+            s.words,
+            s.segments,
+            s.episode?.let { it.title to it.description },
+            s.language,
+            answer = LookupLanguage.of(settings.current.lookupLanguage),
+            timed = !s.textOnly,
+        )
         lookUp(request) { LookupStack.of(it) }
     }
 
@@ -2221,7 +2206,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private companion object {
-        const val ABOUT_CHARS = 300
         const val MAX_LOGGED_CORRECTIONS = 50
 
         /**
