@@ -150,4 +150,84 @@ class FeedParserTest {
     fun rejectsEmptyDocument() {
         assertThrows(FeedException::class.java) { parser.parse("".byteInputStream()) }
     }
+
+    private fun parseText(xml: String): ParsedFeed = parser.parse(xml.byteInputStream())
+
+    private fun rss(channel: String) = """<?xml version="1.0"?>
+        <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+             xmlns:podcast="https://podcastindex.org/namespace/1.0"><channel>$channel</channel></rss>"""
+
+    @Test
+    fun rejectsMalformedXml() {
+        val error = assertThrows(FeedException::class.java) { parseText("<rss><channel><title>Cut</channel>") }
+        assertEquals(FeedError.NotAFeed, error.reason)
+    }
+
+    @Test
+    fun rejectsRssWithoutAChannel() {
+        val error = assertThrows(FeedException::class.java) { parseText("<rss version=\"2.0\"><item/></rss>") }
+        assertEquals(FeedError.NotAFeed, error.reason)
+    }
+
+    @Test
+    fun rejectsAFeedThatEndsInsideAnElement() {
+        val error = assertThrows(FeedException::class.java) { parseText("<rss><channel><title>Cut off") }
+        assertEquals(FeedError.NotAFeed, error.reason)
+    }
+
+    @Test
+    fun theRssImageIsTheArtworkWithoutAnItunesImage() {
+        val feed =
+            parseText(
+                rss("<title>Plain</title><image><title>Logo</title><url>https://example.com/logo.png</url></image>"),
+            )
+        assertEquals("https://example.com/logo.png", feed.artworkUrl)
+    }
+
+    @Test
+    fun markupInsideATitleIsFlattenedToItsText() {
+        val feed = parseText(rss("<title>Shadow <b>Practice</b></title>"))
+        assertEquals("Shadow Practice", feed.title)
+    }
+
+    @Test
+    fun transcriptLinksWithoutAUrlOrTypeAreDropped() {
+        val episode = parseText(
+            rss(
+                """<item><title>One</title>
+                <podcast:transcript url="https://example.com/1.vtt"/>
+                <podcast:transcript type="text/vtt"/>
+                <podcast:transcript url="https://example.com/1.srt" type="application/x-subrip" language="en"/>
+                </item>""",
+            ),
+        ).episodes.single()
+        assertEquals(
+            listOf(TranscriptLink("https://example.com/1.srt", "application/x-subrip", "en", null)),
+            episode.transcripts,
+        )
+    }
+
+    @Test
+    fun atomFeedsFallBackToItunesAuthorAndImages() {
+        val feed = parseText(
+            """<?xml version="1.0"?>
+            <feed xmlns="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+              <title>Atom Cast</title>
+              <itunes:author>Linda</itunes:author>
+              <itunes:image href="https://example.com/cover.jpg"/>
+              <entry>
+                <id>e1</id>
+                <title>First</title>
+                <itunes:duration>1:05</itunes:duration>
+                <itunes:image href="https://example.com/e1.jpg"/>
+              </entry>
+            </feed>""",
+        )
+        assertEquals("Linda", feed.author)
+        assertEquals("https://example.com/cover.jpg", feed.artworkUrl)
+        val entry = feed.episodes.single()
+        assertEquals(65_000L, entry.durationMs)
+        assertEquals("https://example.com/e1.jpg", entry.artworkUrl)
+        assertNull(entry.enclosure)
+    }
 }
