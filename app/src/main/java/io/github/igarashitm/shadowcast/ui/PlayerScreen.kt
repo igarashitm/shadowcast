@@ -86,6 +86,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -110,14 +112,11 @@ import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptFollow
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptSource
+import io.github.igarashitm.shadowcast.transcript.TranscriptView
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.WordBox
 import io.github.igarashitm.shadowcast.transcript.WordSelection
-import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
-import io.github.igarashitm.shadowcast.transcript.activeWordIndex
-import io.github.igarashitm.shadowcast.transcript.firstUnheardPhrase
 import io.github.igarashitm.shadowcast.transcript.isHeard
-import io.github.igarashitm.shadowcast.transcript.phraseToShow
 import io.github.igarashitm.shadowcast.transcript.startsSpeakerTurn
 import io.github.igarashitm.shadowcast.transcript.wordAt
 import kotlinx.coroutines.flow.conflate
@@ -133,6 +132,13 @@ private val WORD_FONT_SIZE = 20.sp
  * dark themes.
  */
 private const val HEARD_ALPHA = 0.65f
+
+/**
+ * Whether a phrase is shown dimmed as already heard. Dimming is only an alpha, which tests can't
+ * read, so the row says it here; accessibility services don't read custom keys.
+ */
+internal val Heard = SemanticsPropertyKey<Boolean>("Heard")
+internal var SemanticsPropertyReceiver.heard by Heard
 
 /** What the player's Details and Up Next pages show and do, from the library's view model. */
 internal class PlayerPages(
@@ -170,17 +176,14 @@ internal fun PlayerScreen(
     val debug = debugMode && onShowDebug != null
     val llmStates by vm.llmStates.collectAsStateWithLifecycle()
     val shadowing by vm.shadowing.collectAsStateWithLifecycle()
-    // The phrase under the playhead, if any (positions between phrases, e.g. music, have none).
-    // While a publisher transcript is being synced its times are the publisher's, not this
-    // download's (inserted ads shift them), so nothing is highlighted until the sync is done. A
-    // transcript shown as text only has no times at all.
-    val holdHighlight =
-        (state.sync == SyncState.Syncing && state.source == TranscriptSource.PUBLISHER) || state.textOnly
-    val activeSegment = activeSegmentIndex(state.segments, state.positionMs)
-        .takeIf { !holdHighlight && it >= 0 && state.positionMs < state.segments[it].endMs } ?: -1
-    val activeIndex = activeWordIndex(state.words, state.positionMs)
-        .takeIf { it >= 0 && state.words[it].segmentIndex == activeSegment } ?: -1
-    val firstUnheard = firstUnheardPhrase(state.segments, state.positionMs, holdHighlight)
+    val transcriptView = TranscriptView.of(
+        state.segments,
+        state.words,
+        state.positionMs,
+        playing = state.isPlaying,
+        selecting = state.selection != null,
+        hold = (state.sync == SyncState.Syncing && state.source == TranscriptSource.PUBLISHER) || state.textOnly,
+    )
     var menuOpen by remember { mutableStateOf(false) }
     var choosingTranslation by remember { mutableStateOf(false) }
     var choosingLanguage by remember { mutableStateOf(false) }
@@ -393,14 +396,10 @@ internal fun PlayerScreen(
                         if (debug) DebugPanel()
                         Transcript(
                             segments = state.segments,
-                            activeWordIndex = activeIndex,
-                            activeSegment = activeSegment,
-                            firstUnheard = firstUnheard,
+                            view = transcriptView,
                             loopSegment = state.loopSegment,
                             selection = state.selection,
-                            autoScroll = state.isPlaying && state.selection == null && !holdHighlight,
                             opening = state.episode?.id,
-                            openAt = if (holdHighlight) -1 else phraseToShow(state.segments, state.positionMs),
                             onWordTap = vm::onWordTap,
                             onGapTap = if (state.textOnly) { _ -> } else vm::playFrom,
                             onWordLongPress = vm::startSelection,
@@ -679,17 +678,14 @@ private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRe
     }
 }
 
+/** The transcript list: phrases as [view] marks them, opening at its position once per episode ([opening]). */
 @Composable
-private fun Transcript(
+internal fun Transcript(
     segments: List<TranscriptSegment>,
-    activeWordIndex: Int,
-    activeSegment: Int,
-    firstUnheard: Int,
+    view: TranscriptView,
     loopSegment: Int?,
     selection: IntRange?,
-    autoScroll: Boolean,
     opening: String?,
-    openAt: Int,
     onWordTap: (TranscriptWord) -> Unit,
     onGapTap: (Long) -> Unit,
     onWordLongPress: (TranscriptWord) -> Unit,
@@ -722,11 +718,11 @@ private fun Transcript(
         )
     }
 
-    OpenAtSavedPosition(listState, opening, openAt)
+    OpenAtSavedPosition(listState, opening, view.openAt)
 
-    val active by rememberUpdatedState(activeSegment to activeWordIndex)
-    LaunchedEffect(autoScroll) {
-        if (!autoScroll) return@LaunchedEffect
+    val active by rememberUpdatedState(view.activeSegment to view.activeWord)
+    LaunchedEffect(view.follow) {
+        if (!view.follow) return@LaunchedEffect
         var shownSegment = -1
         snapshotFlow { active }.conflate().collect { (segment, word) ->
             if (segment < 0 || listState.isScrollInProgress) return@collect
@@ -755,9 +751,9 @@ private fun Transcript(
                 segment = segment,
                 speaker = segment.speaker.takeIf { startsSpeakerTurn(segments, i) },
                 onSpeakerTap = { renaming = it },
-                activeWordIndex = if (segment.index == activeSegment) activeWordIndex else -1,
-                isActive = segment.index == activeSegment,
-                isHeard = isHeard(segment.index, firstUnheard),
+                activeWordIndex = if (segment.index == view.activeSegment) view.activeWord else -1,
+                isActive = segment.index == view.activeSegment,
+                isHeard = isHeard(segment.index, view.firstUnheard),
                 isLooping = segment.index == loopSegment,
                 selection = selection?.takeIf {
                     segment.words.isNotEmpty() && it.last >= segment.words.first().index &&
@@ -806,6 +802,7 @@ private fun SegmentRow(
             .clip(RoundedCornerShape(8.dp))
             .background(if (isActive || isLooping) colors.surfaceVariant else Color.Transparent)
             .alpha(if (isHeard && !isActive && !isLooping) HEARD_ALPHA else 1f)
+            .semantics { heard = isHeard && !isActive && !isLooping }
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         adBefore?.let { ad ->
