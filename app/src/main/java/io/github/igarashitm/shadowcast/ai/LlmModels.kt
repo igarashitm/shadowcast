@@ -1,5 +1,7 @@
 package io.github.igarashitm.shadowcast.ai
 
+import io.github.igarashitm.shadowcast.lookup.AnswerPath
+
 /**
  * A small language model for lookups on devices without Gemini Nano (#43): one LiteRT-LM file in a
  * Hugging Face repository pinned to [revision], checked against its size and SHA-256.
@@ -18,6 +20,12 @@ data class LlmModel(
     /** The languages it explains well, as base tags, or [ANY_LANGUAGE] for a general model. */
     val languages: Set<String> = setOf(ANY_LANGUAGE),
     val role: Role = Role.CANDIDATE,
+    /**
+     * How its explanations reach a lookup language other than English. Every model explains in
+     * English and has ML Kit translate, until the #73 benchmark on a device shows another path
+     * is better for it; the reason is noted at the model.
+     */
+    val answerPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
 ) {
     /**
      * What the model is for (#43). The app offers one general model for every language: [DEFAULT],
@@ -45,6 +53,10 @@ data class LlmModel(
  * the owner settles both after the benchmark on the TB336FU. The others are benchmark candidates.
  * Gemma 3 isn't here (its files need a Hugging Face login, and its terms an owner decision), nor
  * models under custom licences or only as GGUF, which needs another runtime ([LlmRuntime]).
+ *
+ * All explain in English with ML Kit translating ([AnswerPath.ENGLISH_ML_KIT]). Qwen3.5 0.8B was
+ * asked in Japanese directly after #83, and on the TB336FU (2026-12-05) its Japanese answers were
+ * much poorer than its English ones and missed the meaning in context, so it is back on English.
  */
 object LlmModels {
     val ALL = listOf(

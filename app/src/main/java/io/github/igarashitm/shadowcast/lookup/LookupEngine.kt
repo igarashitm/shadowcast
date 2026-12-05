@@ -115,9 +115,10 @@ sealed interface LookupUpdate {
  * translated on-device field by field into any other answer language. Without Gemini Nano, a
  * translation of the expression and its sentence is shown instead, when the two languages differ.
  *
- * On-device models are asked in the answer language itself (#83); their answer is checked and
- * translated only when it isn't in it ([AnswerLanguage]). With [lookUp]'s `answerDirectly` (a debug
- * experiment), Gemini Nano is asked that way too.
+ * On-device models explain the same way unless their [AnswerPath] says otherwise: answering in the
+ * lookup language directly (#83), or translating their own English answer. Such an answer is
+ * checked and translated only when it isn't in the lookup language ([AnswerLanguage]). With
+ * [lookUp]'s `answerDirectly` (a debug experiment), Gemini Nano is asked directly too.
  */
 class LookupEngine(
     private val explainer: Explainer,
@@ -318,7 +319,8 @@ class LookupEngine(
     /**
      * The explanation as card lines, while it streams ([streamed]) and once it's done ([finished]).
      * An answer in [Explainer.LANGUAGE] for another lookup language is translated ([Progressive]).
-     * An answer asked in the lookup language (#83) waits until its meaning is complete, which is
+     * An answer asked in the lookup language (an [AnswerPath] other than English with ML Kit) waits
+     * until its meaning is complete, which is
      * checked with [AnswerLanguage]: in the language, it's shown as written, with the example's
      * translation added at the end; not, it's translated like Gemini Nano's, from the language it
      * seems to be in. English lookups are shown as written, as before.

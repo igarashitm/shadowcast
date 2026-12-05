@@ -19,6 +19,8 @@ class ExplainerTest {
         var availability: LanguageModel.Availability = LanguageModel.Availability.AVAILABLE,
         var downloadFailure: String? = null,
         val answer: (Int) -> Flow<String> = { flowOf("Meaning: ", "to understand") },
+        override val answerPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
+        override val modelName: String? = null,
     ) : LanguageModel {
         var downloads = 0
         var prompts = mutableListOf<String>()
@@ -202,34 +204,18 @@ class ExplainerTest {
     fun whoIsAskedIsSaid() = runTest {
         val gemini = Explainer(FakeModel(), ModelGate(), log).explain("hang", "get the hang").toList()
         assertEquals(ExplainUpdate.Asking(LookupSource.GeminiNano), gemini.first())
-        val local = object : LanguageModel by FakeModel() {
-            override val modelName = "Gemma 4 E2B"
+        val asked = { path: AnswerPath ->
+            val local = FakeModel(answerPath = path, modelName = "Qwen")
+            Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), ModelGate(), log, local = { local })
         }
-        val onDevice = Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), ModelGate(), log, local = { local })
-            .explain("hang", "get the hang").toList()
-        assertEquals(
-            listOf(
-                ExplainUpdate.Limited(LookupMessage.GeminiUnavailable),
-                ExplainUpdate.Asking(LookupSource.OnDevice("Gemma 4 E2B")),
-            ),
-            onDevice.take(2),
-        )
-        val none = Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), ModelGate(), log)
-            .explain("hang", "get the hang").toList()
-        assertTrue("nobody is asked without a model", none.none { it is ExplainUpdate.Asking })
-    }
-
-    @Test
-    fun anOnDeviceModelIsAskedInTheLookupLanguageAndGeminiNanoInEnglish() = runTest {
-        val gemini = FakeModel()
-        val geminiUpdates = Explainer(gemini, ModelGate(), log)
+        val byDefault = asked(AnswerPath.ENGLISH_ML_KIT)
             .explain("hang", "get the hang", answerIn = LookupLanguage.JAPANESE).toList()
-        assertEquals(ExplainUpdate.Asking(LookupSource.GeminiNano, LookupLanguage.ENGLISH), geminiUpdates.first())
-
-        val local = object : LanguageModel by FakeModel() {
-            override val modelName = "Qwen"
-        }
-        val onDevice = Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), ModelGate(), log, local = { local })
+        assertEquals(
+            "explained in English for ML Kit",
+            ExplainUpdate.Asking(LookupSource.OnDevice("Qwen"), LookupLanguage.ENGLISH),
+            byDefault.first { it is ExplainUpdate.Asking },
+        )
+        val onDevice = asked(AnswerPath.DIRECT)
             .explain("hang", "get the hang", answerIn = LookupLanguage.JAPANESE).toList()
         assertEquals(
             ExplainUpdate.Asking(LookupSource.OnDevice("Qwen"), LookupLanguage.JAPANESE),
@@ -239,5 +225,61 @@ class ExplainerTest {
         val direct = Explainer(FakeModel(), ModelGate(), log)
             .explain("hang", "get the hang", answerIn = LookupLanguage.JAPANESE, geminiAnswersDirectly = true).toList()
         assertEquals(ExplainUpdate.Asking(LookupSource.GeminiNano, LookupLanguage.JAPANESE), direct.first())
+    }
+
+    @Test
+    fun aSelfTranslatingModelIsAskedTwiceWhileHoldingTheGate() = runTest {
+        val gate = ModelGate()
+        var holds = 0
+        val local = FakeModel(
+            answer = { n ->
+                if (n == 1) {
+                    flowOf("Some preamble\n", "Meaning: to understand\nNuance: casual\nExample: I got it.")
+                } else {
+                    flowOf("Meaning: 分かる", "\nNuance: くだけた\nExample: I got it.")
+                }
+            },
+            answerPath = AnswerPath.ENGLISH_SELF,
+            modelName = "Qwen",
+        )
+        val counting = object : LanguageModel by local {
+            override val answerPath = local.answerPath
+            override val modelName = local.modelName
+
+            override fun generate(prompt: String): Flow<String> {
+                if (gate.mutex.isLocked) holds++
+                return local.generate(prompt)
+            }
+        }
+        val updates = Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), gate, log, local = { counting })
+            .explain("get it", "I got it.", answerIn = LookupLanguage.JAPANESE).toList()
+
+        assertEquals(ExplainUpdate.Asking(LookupSource.OnDevice("Qwen"), LookupLanguage.JAPANESE), updates[1])
+        assertEquals(
+            "only the translation is shown",
+            listOf(
+                ExplainUpdate.Text("Meaning: 分かる"),
+                ExplainUpdate.Text("Meaning: 分かる\nNuance: くだけた\nExample: I got it."),
+            ),
+            updates.filterIsInstance<ExplainUpdate.Text>(),
+        )
+        assertEquals(
+            "its own fields, without the preamble",
+            LookupPrompt.translation(
+                "get it",
+                "Meaning: to understand\nNuance: casual\nExample: I got it.",
+                LookupLanguage.JAPANESE,
+            ),
+            local.prompts[1],
+        )
+        assertEquals(2, holds)
+    }
+
+    @Test
+    fun anEnglishLookupIsAskedOnceWhateverThePath() = runTest {
+        val local = FakeModel(answerPath = AnswerPath.ENGLISH_SELF)
+        Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), ModelGate(), log, local = { local })
+            .explain("hang", "get the hang", answerIn = LookupLanguage.ENGLISH).toList()
+        assertEquals(1, local.prompts.size)
     }
 }

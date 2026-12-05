@@ -60,6 +60,8 @@ class OnDeviceLookupModel(
             override fun generate(prompt: String): Flow<String> = answer(model, prompt)
 
             override val modelName: String = model.name
+
+            override val answerPath = model.answerPath
         }
     }
 

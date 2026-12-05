@@ -160,9 +160,12 @@ class LlmLookupBenchmarkTest {
         val cake = items.first { it.id == "enja-01" }
         val questions = LlmLookupBenchmark.questions(cake)
         assertEquals(
-            listOf("enja-01/ja", "enja-01/ja/no-context", "enja-01/ja-translated"),
+            listOf("enja-01/ja", "enja-01/ja/no-context", "enja-01/ja-translated", "enja-01/ja-self-translated"),
             questions.map { it.id },
         )
+        assertEquals("English answer translated to Japanese by the model, with the sentence", questions[3].label)
+        val selfAsked = LlmLookupBenchmark.prompt(questions[3])
+        assertTrue(selfAsked, !selfAsked.contains("Write the explanations in"))
         assertEquals("answered in Japanese, without the sentence", questions[1].label)
         assertEquals("English answer translated to Japanese on the device, with the sentence", questions[2].label)
         assertEquals(listOf("en-01"), LlmLookupBenchmark.questions(items[0]).map { it.id })
@@ -206,6 +209,43 @@ class LlmLookupBenchmarkTest {
 
         val untranslated = LlmLookupBenchmark.ask(llm, question)
         assertEquals("No device translation here", untranslated.error)
+    }
+
+    @Test
+    fun aSelfTranslatedAnswerIsTheModelsOwnTranslationTimedApart() = runBlocking {
+        var clock = 0L
+        val prompts = mutableListOf<String>()
+        val llm = object : LoadedLlm {
+            override fun answer(prompt: String): Flow<String> = flow {
+                prompts += prompt
+                clock += 500
+                if (prompts.size == 1) {
+                    emit("Sure!\nMeaning: very easy.\nNuance: casual idiom.\nExample: The test was a piece of cake.")
+                } else {
+                    emit("Meaning: とても簡単。\nNuance: くだけた慣用句。\nExample: The test was a piece of cake.")
+                }
+                clock += 100
+            }
+
+            override fun close() = Unit
+        }
+        val question = LlmLookupBenchmark.questions(items.first { it.id == "enja-01" }).single { it.selfTranslated }
+        val answer = LlmLookupBenchmark.ask(llm, question) { clock }
+
+        assertTrue(answer.text, answer.text.startsWith("Meaning: とても簡単。"))
+        assertTrue(answer.english.orEmpty().startsWith("Sure!"))
+        assertEquals("the model's translation alone", 600L, answer.translationMs)
+        assertEquals(500L, answer.firstTokenMs)
+        assertTrue(
+            "its own fields, without the preamble",
+            prompts[1].contains("Meaning: very easy.") && !prompts[1].contains("Sure!"),
+        )
+        assertEquals(true, LlmLookupBenchmark.inAskedLanguage(answer))
+        val report = LlmLookupBenchmark.format(
+            LlmLookupBenchmark.Run("Qwen", "LiteRT-LM", 1, null, listOf(answer)),
+            "device",
+        )
+        assertTrue(report, report.contains("Translated by the model in 600 ms from:"))
     }
 
     @Test

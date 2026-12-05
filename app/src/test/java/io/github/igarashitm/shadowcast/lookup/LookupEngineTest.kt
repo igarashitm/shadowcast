@@ -24,6 +24,9 @@ class LookupEngineTest {
             "Meaning: to learn how to do something.\n",
             "Nuance: casual idiom.\nExample: You'll get the hang of it soon.",
         ),
+        override val answerPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
+        /** What it answers when asked again, e.g. to translate its own answer; [chunks] when null. */
+        val then: List<String>? = null,
     ) : LanguageModel {
         val prompts = mutableListOf<String>()
 
@@ -33,7 +36,8 @@ class LookupEngineTest {
 
         override fun generate(prompt: String): Flow<String> {
             prompts += prompt
-            return flowOf(*chunks.toTypedArray())
+            val answer = if (prompts.size > 1) then ?: chunks else chunks
+            return flowOf(*answer.toTypedArray())
         }
     }
 
@@ -203,13 +207,15 @@ class LookupEngineTest {
         )
     }
 
-    /** An on-device model (#83), which is asked in the lookup language, answering with [chunks]. */
+    /** An on-device model answering with [chunks], by default asked in the lookup language directly (#83). */
     private fun onDeviceEngine(
         chunks: List<String>,
         translator: Translator = FakeTranslator(),
         answerLanguage: AnswerLanguage = AnswerLanguage(),
+        path: AnswerPath = AnswerPath.DIRECT,
+        then: List<String>? = null,
     ): Pair<LookupEngine, FakeModel> {
-        val local = FakeModel(chunks = chunks)
+        val local = FakeModel(chunks = chunks, answerPath = path, then = then)
         val explainer = Explainer(
             FakeModel(LanguageModel.Availability.UNAVAILABLE),
             ModelGate(),
@@ -224,6 +230,69 @@ class LookupEngineTest {
         "Meaning: とても簡単なこと。\n",
         "Nuance: くだけた慣用句。\nExample: The test was a piece of cake.",
     )
+
+    private val englishAnswer = listOf(
+        "Meaning: something very easy.\n",
+        "Nuance: casual idiom.\nExample: The test was a piece of cake.",
+    )
+
+    @Test
+    fun anOnDeviceModelExplainsInEnglishForMlKitByDefault() = runTest {
+        val translator = FakeTranslator()
+        val (engine, model) = onDeviceEngine(englishAnswer, translator, path = AnswerPath.ENGLISH_ML_KIT)
+        val updates = engine.lookUp(request(LookupLanguage.JAPANESE)).toList()
+
+        assertFalse(model.prompts.single().contains("Write the explanations in"))
+        val shown = updates.filterIsInstance<LookupUpdate.Answer>().last().shown()
+        assertTrue(shown.toString(), "意味: [ja] something very easy." in shown)
+        assertTrue(translator.pairs.all { it == ("en" to "ja") })
+    }
+
+    @Test
+    fun aSelfTranslatingModelTranslatesItsOwnEnglishAnswer() = runTest {
+        val translator = FakeTranslator()
+        val (engine, model) = onDeviceEngine(
+            englishAnswer,
+            translator,
+            path = AnswerPath.ENGLISH_SELF,
+            then = listOf("Meaning: とても簡単なこと。\nNuance: くだけた慣用句。\nExample: The test was a piece of cake."),
+        )
+        val updates = engine.lookUp(request(LookupLanguage.JAPANESE)).toList()
+
+        assertEquals(2, model.prompts.size)
+        assertFalse("explained in English first", model.prompts[0].contains("Write the explanations in"))
+        assertTrue(model.prompts[1].contains("into Japanese"))
+        assertTrue("its own fields", model.prompts[1].contains("Meaning: something very easy."))
+        val answers = updates.filterIsInstance<LookupUpdate.Answer>()
+        assertTrue(
+            "the English answer is never shown",
+            answers.none { answer -> answer.shown().any { "something very easy" in it } },
+        )
+        assertEquals(
+            listOf(
+                "意味: とても簡単なこと。",
+                "ニュアンス: くだけた慣用句。",
+                "例文: The test was a piece of cake. ([ja] The test was a piece of cake.)",
+            ),
+            answers.last().shown(),
+        )
+    }
+
+    @Test
+    fun aSelfTranslationLeftInEnglishFallsBackToMlKit() = runTest {
+        val translator = FakeTranslator()
+        val (engine, _) = onDeviceEngine(
+            englishAnswer,
+            translator,
+            path = AnswerPath.ENGLISH_SELF,
+            then = englishAnswer,
+        )
+        val updates = engine.lookUp(request(LookupLanguage.JAPANESE)).toList()
+
+        val shown = updates.filterIsInstance<LookupUpdate.Answer>().last().shown()
+        assertTrue(shown.toString(), "意味: [ja] something very easy." in shown)
+        assertTrue(log.lines.toString(), log.lines.any { it.startsWith("I The model answered in") })
+    }
 
     @Test
     fun anOnDeviceModelIsAskedInTheLookupLanguageAndShownAsWritten() = runTest {

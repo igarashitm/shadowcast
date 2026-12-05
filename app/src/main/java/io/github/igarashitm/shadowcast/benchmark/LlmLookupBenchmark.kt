@@ -14,10 +14,12 @@ import org.json.JSONObject
  * grounded prompt ([LookupPrompt]), so models can be compared on speed and on the answers, which
  * the owner judges on the device.
  *
- * Items with an [Item.answer] language (#73) are asked as several [Question]s: explained directly in
- * that language, the same without the sentence as context (when [Item.compareContext]), and as the
- * app shows it by default, an English explanation translated on the device. The report marks words
- * of the sentence that leak into the meaning ([Item.leaks]) and leaves fields for the owner's verdict.
+ * Items with an [Item.answer] language (#73) are asked as several [Question]s, one per answer path
+ * ([io.github.igarashitm.shadowcast.lookup.AnswerPath]) so the owner can choose each model's:
+ * explained directly in that language, the same without the sentence as context (when
+ * [Item.compareContext]), an English explanation translated on the device (the app's default), and
+ * an English explanation the model translates itself. The report marks words of the sentence that
+ * leak into the meaning ([Item.leaks]) and leaves fields for the owner's verdict.
  */
 object LlmLookupBenchmark {
     data class Item(
@@ -39,25 +41,39 @@ object LlmLookupBenchmark {
 
     /**
      * One way of asking about [item]: explained in [explainIn] (null for English), with the sentence as
-     * context or only the expression, and [translated] when the model explains in English and the
-     * device translates the answer, as the app does by default.
+     * context or only the expression; [translated] when the model explains in English and the
+     * device translates the answer, as the app does by default, or [selfTranslated] when the model
+     * then translates its own English answer.
      */
     data class Question(
         val item: Item,
         val explainIn: String? = null,
         val withContext: Boolean = true,
         val translated: Boolean = false,
+        val selfTranslated: Boolean = false,
     ) {
+        /** Asked in English, the answer translated afterwards by the device or the model. */
+        val inEnglish: Boolean get() = translated || selfTranslated
+
         val id: String = item.id + listOfNotNull(
-            explainIn?.let { if (translated) "$it-translated" else it },
+            explainIn?.let {
+                when {
+                    selfTranslated -> "$it-self-translated"
+                    translated -> "$it-translated"
+                    else -> it
+                }
+            },
             "no-context".takeIf { !withContext },
         ).joinToString("") { "/$it" }
 
         /** How it was asked, for the report; null for a plain English lookup. */
         val label: String? = explainIn?.let { code ->
             val language = LookupLanguage.of(code).englishName
-            (if (translated) "English answer translated to $language on the device" else "answered in $language") +
-                if (withContext) ", with the sentence" else ", without the sentence"
+            when {
+                selfTranslated -> "English answer translated to $language by the model"
+                translated -> "English answer translated to $language on the device"
+                else -> "answered in $language"
+            } + if (withContext) ", with the sentence" else ", without the sentence"
         }
     }
 
@@ -68,6 +84,7 @@ object LlmLookupBenchmark {
             Question(item, language),
             Question(item, language, withContext = false).takeIf { item.compareContext },
             Question(item, language, translated = true),
+            Question(item, language, selfTranslated = true),
         )
     }
 
@@ -106,7 +123,7 @@ object LlmLookupBenchmark {
         return LookupPrompt.build(
             item.expression,
             if (question.withContext) item.sentence else item.expression,
-            answerIn = question.explainIn.takeIf { !question.translated }?.let { LookupLanguage.of(it).englishName },
+            answerIn = question.explainIn.takeIf { !question.inEnglish }?.let { LookupLanguage.of(it).englishName },
             source = LookupLanguage.of(item.language),
             senses = item.senses,
         )
@@ -170,7 +187,7 @@ object LlmLookupBenchmark {
         val question: Question = Question(item),
         /** The model's English answer, when [text] is its translation. */
         val english: String? = null,
-        /** How long the device translation took, when there was one. */
+        /** How long the translation took (the device's or, for a self-translated question, the model's), when there was one. */
         val translationMs: Long? = null,
     ) {
         val tokensPerSecond: Double? get() = if (countsTokens && generationMs > 0 &&
@@ -252,7 +269,8 @@ object LlmLookupBenchmark {
             question,
         )
         val target = question.explainIn
-        if (!question.translated || target == null || error != null || answer.text.isBlank()) return answer
+        if (!question.inEnglish || target == null || error != null || answer.text.isBlank()) return answer
+        if (question.selfTranslated) return selfTranslate(llm, answer, target, now)
         if (translate == null) return answer.copy(error = "No device translation here")
         val translationStarted = now()
         return try {
@@ -262,6 +280,32 @@ object LlmLookupBenchmark {
             throw e
         } catch (e: Exception) {
             answer.copy(english = answer.text, error = "Translation failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    /**
+     * [english], the model's answer, translated by the same model as the app's
+     * [io.github.igarashitm.shadowcast.lookup.AnswerPath.ENGLISH_SELF] asks it, timed on its own.
+     */
+    private suspend fun selfTranslate(llm: LoadedLlm, english: Answer, target: String, now: () -> Long): Answer {
+        val item = english.item
+        val fields = LookupPrompt.answerFields(english.text)
+            ?: return english.copy(english = english.text, error = "No fields to translate")
+        val started = now()
+        val text = StringBuilder()
+        return try {
+            val prompt = LookupPrompt.translation(
+                item.expression,
+                fields,
+                LookupLanguage.of(target),
+                LookupLanguage.of(item.language),
+            )
+            llm.answer(prompt).collect { text.append(it) }
+            english.copy(text = text.toString(), english = english.text, translationMs = now() - started)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            english.copy(english = english.text, error = "Translation failed: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
@@ -296,7 +340,8 @@ object LlmLookupBenchmark {
         answer.error?.let { appendLine("   Failed: $it") }
         appendLine(answer.text.trim().ifEmpty { "(no answer)" }.prependIndent("   "))
         answer.english?.let {
-            appendLine("   Translated in ${answer.translationMs ?: "-"} ms from:")
+            val by = if (answer.question.selfTranslated) "by the model" else "on the device"
+            appendLine("   Translated $by in ${answer.translationMs ?: "-"} ms from:")
             appendLine(it.trim().prependIndent("     "))
         }
         if (answer.item.leaks.isNotEmpty() && answer.text.isNotBlank()) {

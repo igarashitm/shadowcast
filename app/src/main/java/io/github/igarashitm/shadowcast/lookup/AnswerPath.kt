@@ -1,0 +1,24 @@
+package io.github.igarashitm.shadowcast.lookup
+
+/**
+ * How an on-device model's explanation reaches a lookup language other than English. Each
+ * downloadable model has its own ([io.github.igarashitm.shadowcast.ai.LlmModel.answerPath]),
+ * chosen from the #73 benchmark on devices; Gemini Nano always explains in English, except under
+ * the debug switch that asks it directly.
+ */
+enum class AnswerPath {
+    /** Explains in English; ML Kit translates the answer field by field (the default, as before #83). */
+    ENGLISH_ML_KIT,
+
+    /**
+     * Explains in English, then the same model translates its own answer, the example staying in
+     * the expression's language. The translation is checked like [DIRECT]'s answer.
+     */
+    ENGLISH_SELF,
+
+    /**
+     * Explains in the lookup language itself (#83). The answer's language is checked and, when the
+     * model didn't follow, ML Kit translates it ([AnswerLanguage]).
+     */
+    DIRECT,
+}

@@ -5,6 +5,7 @@ import io.github.igarashitm.shadowcast.debug.Logger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 
 sealed interface ExplainUpdate {
@@ -19,8 +20,8 @@ sealed interface ExplainUpdate {
 
     /**
      * [source] is being asked now, so the card can say who it is waiting for, to answer in
-     * [language]: the lookup language for an on-device model (#83), [Explainer.LANGUAGE] for
-     * Gemini Nano.
+     * [language]: the lookup language when the answer comes in it (an on-device model whose
+     * [AnswerPath] is direct or translates itself), else [Explainer.LANGUAGE].
      */
     data class Asking(val source: LookupSource, val language: LookupLanguage = Explainer.LANGUAGE) : ExplainUpdate
 }
@@ -46,10 +47,12 @@ sealed interface LookupSource {
  * Nano stays the first choice where it works.
  *
  * Gemini Nano explains in [LANGUAGE], the only language its Prompt API is validated for, and the
- * lookup translates that. An on-device model is asked in `answerIn`, the lookup language, itself
- * (#83): translating its answer field by field garbled meanings, and the lookup checks the answer's
- * language and translates only when the model didn't follow ([AnswerLanguage]). The debug switch
- * `geminiAnswersDirectly` asks Gemini Nano that way too.
+ * lookup translates that. How an on-device model's answer reaches `answerIn`, the lookup language,
+ * is the model's own [AnswerPath], from the #73 benchmark: in English with ML Kit translating (the
+ * default), in English translated by the model itself, or in the lookup language directly (#83).
+ * For the last two the lookup checks the answer's language and translates it only when the model
+ * didn't follow ([AnswerLanguage]). The debug switch `geminiAnswersDirectly` asks Gemini Nano
+ * directly too.
  */
 class Explainer(
     private val model: LanguageModel,
@@ -118,15 +121,20 @@ class Explainer(
         }
 
         val onDevice = chosen !== model
-        val asked = answerIn?.takeIf { onDevice || geminiAnswersDirectly } ?: LANGUAGE
+        val target = answerIn?.takeIf { it != LANGUAGE }
+        val path = when {
+            target == null -> AnswerPath.ENGLISH_ML_KIT
+            onDevice -> chosen.answerPath
+            geminiAnswersDirectly -> AnswerPath.DIRECT
+            else -> AnswerPath.ENGLISH_ML_KIT
+        }
+        val asked = if (path == AnswerPath.ENGLISH_ML_KIT) LANGUAGE else target ?: LANGUAGE
         val prompt =
             LookupPrompt.build(
                 expression,
                 context,
                 about,
-                asked.englishName.takeIf {
-                    asked != LANGUAGE
-                },
+                asked.englishName.takeIf { path == AnswerPath.DIRECT },
                 source,
                 senses,
             )
@@ -138,15 +146,25 @@ class Explainer(
         )
         val started = clock()
         for (attempt in 1..MAX_ATTEMPTS) {
-            val text = StringBuilder()
             try {
                 gate.withModel {
-                    chosen.generate(prompt).collect { chunk ->
-                        text.append(chunk)
-                        emit(ExplainUpdate.Text(text.toString()))
+                    if (path == AnswerPath.ENGLISH_SELF) {
+                        val english = StringBuilder()
+                        chosen.generate(prompt).collect { english.append(it) }
+                        log.i("Answered in English in ${clock() - started} ms; the model translates it")
+                        val fields = LookupPrompt.answerFields(english.toString())
+                        if (fields == null) {
+                            emit(ExplainUpdate.Text(english.toString()))
+                        } else {
+                            val translating = clock()
+                            stream(chosen.generate(LookupPrompt.translation(expression, fields, asked, source)))
+                            log.i("Translated by the model in ${clock() - translating} ms")
+                        }
+                    } else {
+                        stream(chosen.generate(prompt))
                     }
                 }
-                log.i("Answered in ${clock() - started} ms, ${text.length} chars")
+                log.i("Answered in ${clock() - started} ms")
                 return@flow
             } catch (e: CancellationException) {
                 throw e
@@ -157,6 +175,15 @@ class Explainer(
             }
         }
         emit(ExplainUpdate.Unavailable(LookupMessage.GeminiBusy))
+    }
+
+    /** Emits the answer as it grows. */
+    private suspend fun FlowCollector<ExplainUpdate>.stream(answer: Flow<String>) {
+        val text = StringBuilder()
+        answer.collect { chunk ->
+            text.append(chunk)
+            emit(ExplainUpdate.Text(text.toString()))
+        }
     }
 
     companion object {
