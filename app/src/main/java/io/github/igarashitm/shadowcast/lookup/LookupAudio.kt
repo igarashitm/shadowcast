@@ -55,4 +55,18 @@ object DictionaryOffer {
         if (DictionaryRouting.routes(source, answer, installed).any { !it.translateGlosses }) return null
         return DictionaryPacks.of(wanted)
     }
+
+    /**
+     * The bilingual packs to offer once when the user chooses [answer] as the lookup language for
+     * content in [contentLanguages] (#82): one per language with a pack into [answer] that isn't
+     * installed and wasn't [declined]. Same-language dictionaries are left to the lookup card.
+     */
+    fun packsForChoice(
+        answer: String,
+        contentLanguages: Collection<String>,
+        installed: Set<String>,
+        declined: Set<String>,
+    ): List<DictionaryPackInfo> = contentLanguages.distinct().filter { it != answer }
+        .mapNotNull { DictionaryPacks.of(DictionaryRouting.id(it, answer)) }
+        .filter { it.id !in installed && it.id !in declined }
 }

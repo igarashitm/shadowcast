@@ -209,6 +209,8 @@ data class PlayerState(
     val engineNote: EngineNote? = null,
     /** The dictionary pack the first lookup offers to download (#50, #65), until accepted or dismissed. */
     val dictionaryOffer: DictionaryPackInfo? = null,
+    /** Bilingual packs to ask about after the user chose a lookup language (#82), first one shown. */
+    val packOffers: List<DictionaryPackInfo> = emptyList(),
     /** The on-device lookup model the card offers to download (#43), until accepted or declined. */
     val llmOffer: LlmChoice.Offer? = null,
     /** About hearing the word (#65): e.g. no voice installed for its language. */
@@ -1877,8 +1879,29 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     fun setLookupLanguage(language: LookupLanguage) {
         val stack = _state.value.lookup ?: return
         if (!stack.canGoBack) settings.update { it.copy(lookupLanguage = language.code) }
+        val offers = DictionaryOffer.packsForChoice(
+            language.code,
+            listOf(_state.value.language),
+            getApplication<Application>().container.dictionaries.installed(),
+            settings.current.declinedDictionaries,
+        )
+        _state.update { it.copy(packOffers = offers) }
         val request = stack.top.request.copy(answer = language)
         lookUp(request) { card -> stack.back()?.push(card) ?: LookupStack.of(card) }
+    }
+
+    /** "Download" on the first pack the lookup-language choice offered (#82); the card looks up again once it's in. */
+    fun acceptPackOffer() {
+        val pack = _state.value.packOffers.firstOrNull() ?: return
+        _state.update { it.copy(packOffers = it.packOffers.drop(1)) }
+        downloadPack(pack)
+    }
+
+    /** "Not now" on the first offered pack: remembered, so choosing a lookup language doesn't ask again. */
+    fun declinePackOffer() {
+        val pack = _state.value.packOffers.firstOrNull() ?: return
+        settings.update { it.copy(declinedDictionaries = it.declinedDictionaries + pack.id) }
+        _state.update { it.copy(packOffers = it.packOffers.drop(1)) }
     }
 
     /** Long-press on word [word] of answer line [line]: starts a selection there. */

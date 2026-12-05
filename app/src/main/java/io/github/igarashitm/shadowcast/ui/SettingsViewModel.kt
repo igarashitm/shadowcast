@@ -15,17 +15,22 @@ import io.github.igarashitm.shadowcast.data.RefreshWorker
 import io.github.igarashitm.shadowcast.data.Retranscribe
 import io.github.igarashitm.shadowcast.data.retranscribeCandidate
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
 import io.github.igarashitm.shadowcast.dictionary.DictionaryUpdateWorker
 import io.github.igarashitm.shadowcast.feed.Directory
+import io.github.igarashitm.shadowcast.language.Languages
+import io.github.igarashitm.shadowcast.lookup.DictionaryOffer
 import io.github.igarashitm.shadowcast.settings.Settings
 import io.github.igarashitm.shadowcast.speaker.ModelChoice
 import io.github.igarashitm.shadowcast.speaker.ModelState
 import io.github.igarashitm.shadowcast.sync.SyncStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -131,6 +136,47 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteDictionary(id: String) = dictionaries.delete(id)
+
+    private val _packOffers = MutableStateFlow<List<DictionaryPackInfo>>(emptyList())
+
+    /** Bilingual packs to ask about after choosing a lookup language here (#82), one dialog each in turn. */
+    val packOffers: StateFlow<List<DictionaryPackInfo>> = _packOffers.asStateFlow()
+
+    /**
+     * Sets the lookup language and asks about each missing bilingual pack into it for the languages
+     * the library is in: subscriptions and opened files ([Languages.resolve], as transcription does).
+     */
+    fun chooseLookupLanguage(code: String) {
+        update { it.copy(lookupLanguage = code) }
+        viewModelScope.launch {
+            val study = store.current.studyLanguage
+            val languages = withContext(Dispatchers.IO) {
+                val database = app.container.database
+                database.podcasts().listAll().map { Languages.resolve(it.languageOverride, null, it.language, study) } +
+                    database.episodes().listOpened().filter { it.podcastId == null }
+                        .map { Languages.resolve(null, it.languageOverride, null, study) }
+            }
+            _packOffers.value = DictionaryOffer.packsForChoice(
+                code,
+                languages,
+                dictionaries.installed(),
+                store.current.declinedDictionaries,
+            )
+        }
+    }
+
+    fun acceptPackOffer() {
+        val pack = _packOffers.value.firstOrNull() ?: return
+        _packOffers.value = _packOffers.value.drop(1)
+        downloadDictionary(pack.id)
+    }
+
+    /** "Not now": remembered for the pack, so no lookup-language choice asks again. */
+    fun declinePackOffer() {
+        val pack = _packOffers.value.firstOrNull() ?: return
+        update { it.copy(declinedDictionaries = it.declinedDictionaries + pack.id) }
+        _packOffers.value = _packOffers.value.drop(1)
+    }
 
     /** Which release each installed pack came from, and when. */
     val dictionaryReleases: StateFlow<Map<String, DictionaryStore.InstalledPack>> = dictionaries.installedInfo

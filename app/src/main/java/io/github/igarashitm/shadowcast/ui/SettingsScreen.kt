@@ -46,6 +46,7 @@ import io.github.igarashitm.shadowcast.asr.Engine
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.data.QueueMode
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
+import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
 import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
 import io.github.igarashitm.shadowcast.feed.AppleCharts
@@ -82,6 +83,9 @@ fun SettingsScreen(
         BackHandler { showCredits = false }
         CreditsScreen(onBack = { showCredits = false })
         return
+    }
+    dictionaries.offers.firstOrNull()?.let { pack ->
+        DictionaryPackOfferDialog(pack, onDownload = dictionaries.onAcceptOffer, onNotNow = dictionaries.onDeclineOffer)
     }
     var confirmEngine by remember { mutableStateOf<Pair<String?, Int>?>(null) }
     var applyQueueMode by remember { mutableStateOf<QueueMode?>(null) }
@@ -191,7 +195,10 @@ fun SettingsScreen(
                 value = LookupLanguage.of(settings.lookupLanguage),
                 options = LookupLanguage.ALL,
                 label = { it.displayName },
-                onSelect = { language -> onChange { it.copy(lookupLanguage = language.code) } },
+                onSelect = { language ->
+                    dictionaries.onChooseLookupLanguage?.invoke(language.code)
+                        ?: onChange { it.copy(lookupLanguage = language.code) }
+                },
             )
             Text(
                 stringResource(R.string.settings_lookup_language_summary),
@@ -532,6 +539,11 @@ class DictionariesState(
     val onDownload: (String) -> Unit,
     val onDelete: (String) -> Unit,
     val onLoad: (Uri) -> Unit,
+    /** Missing bilingual packs to ask about after choosing a lookup language (#82); the first is shown. */
+    val offers: List<DictionaryPackInfo> = emptyList(),
+    val onChooseLookupLanguage: ((String) -> Unit)? = null,
+    val onAcceptOffer: () -> Unit = {},
+    val onDeclineOffer: () -> Unit = {},
 )
 
 /** Pause to repeat (#66): on or off, the gap after each phrase, replaying it twice, the tone. */

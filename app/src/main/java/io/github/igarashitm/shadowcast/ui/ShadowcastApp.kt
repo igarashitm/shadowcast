@@ -218,6 +218,7 @@ fun ShadowcastApp(
                     val dictionaryStates by settingsVm.dictionaryStates.collectAsStateWithLifecycle()
                     val llmStates by settingsVm.llmStates.collectAsStateWithLifecycle()
                     val dictionaryReleases by settingsVm.dictionaryReleases.collectAsStateWithLifecycle()
+                    val dictionaryPackOffers by settingsVm.packOffers.collectAsStateWithLifecycle()
                     SettingsScreen(
                         settings = settings,
                         onChange = settingsVm::update,
@@ -245,6 +246,10 @@ fun ShadowcastApp(
                             onDownload = settingsVm::downloadDictionary,
                             onDelete = settingsVm::deleteDictionary,
                             onLoad = settingsVm::loadDictionary,
+                            offers = dictionaryPackOffers,
+                            onChooseLookupLanguage = settingsVm::chooseLookupLanguage,
+                            onAcceptOffer = settingsVm::acceptPackOffer,
+                            onDeclineOffer = settingsVm::declinePackOffer,
                         ),
                         retranscription = EngineRetranscription(
                             engines = transcriptEngines,

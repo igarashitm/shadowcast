@@ -185,7 +185,7 @@ class LookupEngine(
                     if (it.reason == LookupMessage.GeminiOff || it.reason == LookupMessage.GeminiUnavailable) {
                         emit(LookupUpdate.Limited(it.reason))
                     }
-                    val fallback = withoutModel(request, it.reason, direct)
+                    val fallback = withoutModel(request, it.reason, direct, found?.glosses == request.answer)
                     emit(
                         if (entry == null &&
                             !direct
@@ -458,12 +458,16 @@ class LookupEngine(
     /**
      * Without Gemini Nano: a translation of the expression and its sentence into the answer
      * language. Nothing can be offered when they are in the same language (the answer always stays
-     * in the chosen language), or in the debug experiment of answering directly.
+     * in the chosen language), or in the debug experiment of answering directly. When a dictionary
+     * written in the answer language has the expression ([entryInAnswer], e.g. en-ja, #82), the
+     * expression's word-for-word translation ("piece of cake" → 「ケーキの片」 under 朝飯前) is left
+     * out; the sentence's stays.
      */
     private suspend fun FlowCollector<LookupUpdate>.withoutModel(
         request: LookupRequest,
         reason: LookupMessage,
         direct: Boolean,
+        entryInAnswer: Boolean,
     ): LookupUpdate {
         if (direct) return LookupUpdate.Unavailable(reason)
         if (request.source == request.answer) {
@@ -474,8 +478,16 @@ class LookupEngine(
         }
         log.i("Gemini Nano unavailable ($reason); showing a translation instead")
         val answer = request.answer
-        val lines = listOf(
-            AnswerLine(null, "「${translate(request.expression, request.source, answer)}」", answer),
+        val lines = listOfNotNull(
+            if (entryInAnswer) {
+                null
+            } else {
+                AnswerLine(
+                    null,
+                    "「${translate(request.expression, request.source, answer)}」",
+                    answer,
+                )
+            },
             AnswerLine(null, translate(request.context.trim(), request.source, answer), answer),
         )
         return LookupUpdate.Answer(listOf(AnswerSection.Translation(lines)), done = true)

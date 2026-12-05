@@ -201,6 +201,9 @@ internal fun PlayerScreen(
     state.modelOffer?.let { offer ->
         ModelOfferDialog(offer, onChoose = vm::chooseParakeetModel, onDecline = vm::declineParakeetModel)
     }
+    state.packOffers.firstOrNull()?.let { pack ->
+        DictionaryPackOfferDialog(pack, onDownload = vm::acceptPackOffer, onNotNow = vm::declinePackOffer)
+    }
     if (choosingTranslation) {
         TranslationDialog(
             current = state.translation?.language,

@@ -84,6 +84,14 @@ class AppSettingsTest {
     }
 
     @Test
+    fun declinedDictionaryOffersAreRememberedPerPack() {
+        val prefs = MemoryPreferences()
+        assertEquals(emptySet<String>(), AppSettings(prefs).current.declinedDictionaries)
+        AppSettings(prefs).update { it.copy(declinedDictionaries = it.declinedDictionaries + "en-ja") }
+        assertEquals(setOf("en-ja"), AppSettings(prefs).current.declinedDictionaries)
+    }
+
+    @Test
     fun newPodcastsJoinUpNextAtTheEndUntilChanged() {
         val prefs = MemoryPreferences()
         assertEquals(QueueMode.End, AppSettings(prefs).current.newPodcastQueueMode)

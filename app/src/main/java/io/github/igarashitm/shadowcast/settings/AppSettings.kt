@@ -61,6 +61,11 @@ data class Settings(
     /** The first lookup offered a dictionary download; don't offer it again (Settings has it). */
     val offeredDictionary: Boolean = false,
     /**
+     * Bilingual dictionary packs the user answered "Not now" to when choosing a lookup language
+     * (#82); that offer isn't made again for them. The lookup card still shows the pack quietly.
+     */
+    val declinedDictionaries: Set<String> = emptySet(),
+    /**
      * Explain lookups with a downloaded open model where Gemini Nano isn't available (#43, beta).
      * Off until the owner settles the default model from the device benchmark.
      */
@@ -179,6 +184,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             putBoolean(KEY_DEBUG_MENU, next.debugMenu)
             putString(KEY_SYNC_FILE, next.syncFile)
             putStringSet(KEY_DISABLED_DIRECTORIES, next.disabledDirectories)
+            putStringSet(KEY_DECLINED_DICTIONARIES, next.declinedDictionaries)
             putString(KEY_PODCAST_ORDER, next.podcastOrder)
             putString(KEY_CHARTS_REGION, next.chartsRegion)
             putBoolean(KEY_PODCAST_ASCENDING, next.podcastAscending)
@@ -238,6 +244,8 @@ class AppSettings(private val prefs: SharedPreferences) {
             syncFile = prefs.getString(KEY_SYNC_FILE, null) ?: defaults.syncFile,
             disabledDirectories = prefs.getStringSet(KEY_DISABLED_DIRECTORIES, null)?.toSet()
                 ?: defaults.disabledDirectories,
+            declinedDictionaries = prefs.getStringSet(KEY_DECLINED_DICTIONARIES, null)?.toSet()
+                ?: defaults.declinedDictionaries,
             podcastOrder = prefs.getString(KEY_PODCAST_ORDER, null) ?: defaults.podcastOrder,
             chartsRegion = prefs.getString(KEY_CHARTS_REGION, null) ?: defaults.chartsRegion,
             podcastAscending = prefs.getBoolean(KEY_PODCAST_ASCENDING, defaults.podcastAscending),
@@ -282,6 +290,7 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_DEBUG_MENU = "debugMenu"
         const val KEY_SYNC_FILE = "syncFile"
         const val KEY_DISABLED_DIRECTORIES = "disabledDirectories"
+        const val KEY_DECLINED_DICTIONARIES = "declinedDictionaries"
         const val KEY_PODCAST_ORDER = "podcastOrder"
         const val KEY_CHARTS_REGION = "chartsRegion"
         const val KEY_PODCAST_ASCENDING = "podcastAscending"

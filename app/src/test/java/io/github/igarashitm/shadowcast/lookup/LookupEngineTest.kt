@@ -511,6 +511,31 @@ class LookupEngineTest {
     }
 
     @Test
+    fun anEntryInTheLookupLanguageLeavesOutTheExpressionsTranslation() = runTest {
+        val translator = FakeTranslator()
+        val request = LookupRequest(
+            "easy as pie",
+            "The quiz was easy as pie.",
+            null,
+            LookupLanguage.ENGLISH,
+            LookupLanguage.JAPANESE,
+        )
+        val engine = dictionaryEngine(
+            FakeModel(LanguageModel.Availability.UNAVAILABLE),
+            translator,
+            entry(LookupLanguage.JAPANESE, "とても簡単。"),
+        )
+        val last = engine.lookUp(request).toList().filterNot { it is LookupUpdate.Asking }.last() as LookupUpdate.Answer
+        assertEquals("(idiomatic) とても簡単。", last.lines.first { it.label == "1" }.text)
+        val translation = last.sections.filterIsInstance<AnswerSection.Translation>().single()
+        assertEquals(
+            "the sentence is still translated, the expression isn't",
+            listOf("[ja] The quiz was easy as pie."),
+            translation.lines.map { it.text },
+        )
+    }
+
+    @Test
     fun withoutAnEntryOrAModelTheCardSaysThereIsNoEntry() = runTest {
         val updates = dictionaryEngine(
             FakeModel(LanguageModel.Availability.UNAVAILABLE),

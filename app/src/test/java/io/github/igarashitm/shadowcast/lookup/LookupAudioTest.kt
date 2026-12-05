@@ -69,6 +69,33 @@ class LookupAudioTest {
         assertEquals("en-ja", DictionaryOffer.packFor("en", "ja", emptySet())?.id)
         assertNull(DictionaryOffer.packFor("en", "ja", setOf("en-ja")))
         assertNull(DictionaryOffer.packFor("ja", "en", setOf("ja-en", "ja-ja")))
+    }
+
+    @Test
+    fun choosingALookupLanguageOffersEachMissingBilingualPackOnce() {
+        fun offered(
+            answer: String,
+            content: List<String>,
+            installed: Set<String> = emptySet(),
+            declined: Set<String> = emptySet(),
+        ) = DictionaryOffer.packsForChoice(answer, content, installed, declined).map { it.id }
+        assertEquals(listOf("en-ja"), offered("ja", listOf("en")))
+        assertEquals(
+            "the English pack's translations don't count",
+            listOf("en-ja"),
+            offered("ja", listOf("en"), setOf("en-en")),
+        )
+        assertEquals("a library in both languages", listOf("en-ja"), offered("ja", listOf("en", "ja", "en")))
+        assertEquals(listOf("ja-en"), offered("en", listOf("ja", "en"), setOf("ja-ja")))
+        assertEquals("already installed", emptyList<String>(), offered("ja", listOf("en"), setOf("en-ja")))
+        assertEquals(
+            "declined with Not now",
+            emptyList<String>(),
+            offered("ja", listOf("en"), declined = setOf("en-ja")),
+        )
+        assertEquals("same language: the card offers that one", emptyList<String>(), offered("en", listOf("en")))
+        assertEquals("no pack for the pair", emptyList<String>(), offered("ko", listOf("en")))
+        assertEquals("nothing in the library", emptyList<String>(), offered("ja", emptyList()))
         assertNull(DictionaryOffer.packFor("ko", "ko", emptySet()))
     }
 }
