@@ -1,0 +1,109 @@
+package io.github.igarashitm.shadowcast.ui
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.igarashitm.shadowcast.asr.ModelAdvisor
+import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
+import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
+import io.github.igarashitm.shadowcast.lookup.LookupLanguage
+import io.github.igarashitm.shadowcast.settings.Settings
+import io.github.igarashitm.shadowcast.speaker.ModelState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Settings on the JVM: the lookup language and its dictionary offer (#82), and switches writing their own setting. */
+@RunWith(AndroidJUnit4::class)
+class SettingsScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val calls = mutableListOf<String>()
+    private var settings by mutableStateOf(Settings())
+    private val enJa: DictionaryPackInfo = requireNotNull(DictionaryPacks.of("en-ja"))
+
+    private fun show(offers: List<DictionaryPackInfo> = emptyList(), chooseLanguage: ((String) -> Unit)? = null) {
+        compose.setContent {
+            MaterialTheme {
+                SettingsScreen(
+                    settings = settings,
+                    onChange = { change -> settings = change(settings) },
+                    exportMessage = null,
+                    onExportOpml = {},
+                    speakerModels = SpeakerModelsState(ModelState.Missing, ModelState.Missing, {}, {}, {}),
+                    parakeetModels = ParakeetModelsState(
+                        emptyMap(),
+                        ModelAdvisor.advise(8_000_000_000, null, null),
+                        {},
+                        {},
+                        {},
+                    ),
+                    dictionaries = DictionariesState(
+                        states = emptyMap(),
+                        releases = emptyMap(),
+                        onCheckNow = {},
+                        onDownload = {},
+                        onDelete = {},
+                        onLoad = {},
+                        offers = offers,
+                        onChooseLookupLanguage = chooseLanguage,
+                        onAcceptOffer = { calls += "accept" },
+                        onDeclineOffer = { calls += "decline" },
+                    ),
+                    retranscription = EngineRetranscription(emptyList(), null, {}, {}),
+                    onBack = {},
+                )
+            }
+        }
+    }
+
+    private fun chooseLookupLanguage(language: LookupLanguage) {
+        compose.onNodeWithText("Lookup language").performScrollTo().performClick()
+        compose.onNodeWithText(language.displayName).performClick()
+    }
+
+    @Test
+    fun choosingALookupLanguageGoesThroughTheOfferCheck() {
+        show(chooseLanguage = { calls += "language $it" })
+        chooseLookupLanguage(LookupLanguage.JAPANESE)
+        assertEquals(listOf("language ja"), calls)
+        assertEquals("the owner saves it", "en", settings.lookupLanguage)
+    }
+
+    @Test
+    fun withoutAnOfferCheckTheLanguageIsSavedDirectly() {
+        show()
+        chooseLookupLanguage(LookupLanguage.JAPANESE)
+        assertEquals("ja", settings.lookupLanguage)
+    }
+
+    @Test
+    fun aMissingBilingualDictionaryIsOfferedWithItsSize() {
+        show(offers = listOf(enJa))
+        compose.onNodeWithText("Download the English → Japanese dictionary? (16 MB)").assertExists()
+        compose.onNodeWithText("Not now").performClick()
+        compose.onNode(hasText("Download") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(listOf("decline", "accept"), calls)
+    }
+
+    @Test
+    fun pauseToRepeatSwitchesItsOwnSetting() {
+        show()
+        val before = settings
+        compose.onNodeWithText("Pause to repeat").performScrollTo().performClick()
+        assertTrue(settings.shadowing != before.shadowing)
+        assertEquals(before.copy(shadowing = settings.shadowing), settings)
+    }
+}
