@@ -101,6 +101,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.asr.AsrModels
+import io.github.igarashitm.shadowcast.audio.PlaybackSpeeds
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.language.LanguageFeatures
@@ -123,7 +124,6 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 private const val REWIND_MS = 3_000L
-private val SPEEDS = listOf(0.75f, 0.85f, 1.0f)
 private val WORD_FONT_SIZE = 20.sp
 
 /**
@@ -336,7 +336,18 @@ internal fun PlayerScreen(
         },
         bottomBar = {
             Column {
-                Transport(state, vm)
+                Transport(
+                    state,
+                    TransportActions(
+                        seek = vm::seek,
+                        toggleLoop = vm::toggleLoop,
+                        previousPhrase = vm::previousPhrase,
+                        rewind = { vm.rewind(REWIND_MS) },
+                        togglePlay = vm::togglePlay,
+                        nextPhrase = vm::nextPhrase,
+                        setSpeed = vm::setSpeed,
+                    ),
+                )
             }
         },
     ) { padding ->
@@ -1127,8 +1138,20 @@ private fun TranscriptWordText(
     }
 }
 
+/** What the transport bar asks of its owner. */
+internal class TransportActions(
+    val seek: (Long) -> Unit,
+    val toggleLoop: () -> Unit,
+    val previousPhrase: () -> Unit,
+    val rewind: () -> Unit,
+    val togglePlay: () -> Unit,
+    val nextPhrase: () -> Unit,
+    val setSpeed: (Float) -> Unit,
+)
+
+/** The position slider, which seeks once when let go, and the playback buttons. */
 @Composable
-private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
+internal fun Transport(state: PlayerState, actions: TransportActions) {
     val duration = state.durationMs.takeIf { it > 0 } ?: state.episode?.durationMs ?: 0L
     var dragging by remember { mutableStateOf<Float?>(null) }
     val shownPosition = dragging?.let { (it * duration).toLong() } ?: state.positionMs
@@ -1140,7 +1163,7 @@ private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
                     value = if (duration > 0) (shownPosition.toFloat() / duration).coerceIn(0f, 1f) else 0f,
                     onValueChange = { dragging = it },
                     onValueChangeFinished = {
-                        dragging?.let { vm.seek((it * duration).toLong()) }
+                        dragging?.let { actions.seek((it * duration).toLong()) }
                         dragging = null
                     },
                     enabled = duration > 0,
@@ -1162,7 +1185,7 @@ private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconToggleButton(checked = state.loopSegment != null, onCheckedChange = { vm.toggleLoop() }) {
+                IconToggleButton(checked = state.loopSegment != null, onCheckedChange = { actions.toggleLoop() }) {
                     Icon(
                         painterResource(R.drawable.ic_loop),
                         contentDescription = stringResource(
@@ -1183,19 +1206,19 @@ private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
                         },
                     )
                 }
-                IconButton(onClick = vm::previousPhrase) {
+                IconButton(onClick = actions.previousPhrase) {
                     Icon(
                         painterResource(R.drawable.ic_previous_phrase),
                         contentDescription = stringResource(R.string.player_previous_phrase),
                     )
                 }
-                IconButton(onClick = { vm.rewind(REWIND_MS) }) {
+                IconButton(onClick = actions.rewind) {
                     Icon(
                         painterResource(R.drawable.ic_rewind),
                         contentDescription = stringResource(R.string.player_back_3_seconds),
                     )
                 }
-                FilledIconButton(onClick = vm::togglePlay, modifier = Modifier.size(56.dp)) {
+                FilledIconButton(onClick = actions.togglePlay, modifier = Modifier.size(56.dp)) {
                     Icon(
                         painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                         contentDescription = stringResource(
@@ -1204,7 +1227,7 @@ private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
                         modifier = Modifier.size(32.dp),
                     )
                 }
-                IconButton(onClick = vm::nextPhrase) {
+                IconButton(onClick = actions.nextPhrase) {
                     Icon(
                         painterResource(R.drawable.ic_next_phrase),
                         contentDescription = stringResource(R.string.player_next_phrase),
@@ -1212,7 +1235,7 @@ private fun Transport(state: PlayerState, vm: ShadowcastViewModel) {
                 }
                 val speedDescription = stringResource(R.string.player_speed_description, state.speed.toString())
                 TextButton(
-                    onClick = { vm.setSpeed(SPEEDS[(SPEEDS.indexOf(state.speed) + 1).mod(SPEEDS.size)]) },
+                    onClick = { actions.setSpeed(PlaybackSpeeds.next(state.speed)) },
                     modifier = Modifier.semantics { contentDescription = speedDescription },
                 ) { Text(stringResource(R.string.player_speed, state.speed.toString())) }
             }
