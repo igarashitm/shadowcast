@@ -88,6 +88,7 @@ import io.github.igarashitm.shadowcast.transcript.PlayingPhrases
 import io.github.igarashitm.shadowcast.transcript.PublisherFallback
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.ResumePoint
+import io.github.igarashitm.shadowcast.transcript.SavedSync
 import io.github.igarashitm.shadowcast.transcript.SourceFacts
 import io.github.igarashitm.shadowcast.transcript.StoredAlignment
 import io.github.igarashitm.shadowcast.transcript.TextUnits
@@ -585,24 +586,34 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      * already in audio time.
      */
     private suspend fun syncedView(episode: Episode, raw: List<TranscriptSegment>): SyncedView {
-        if (episode.publisherEngine == PublisherTranscript.TIMED_ON_DEVICE) {
-            val ads = AlignmentCodec.decode(episode.alignment)?.map?.ads.orEmpty()
-            return SyncedView(raw, null, TimeMap(listOf(TimeMap.Piece(0, 0)), ads).takeIf { ads.isNotEmpty() })
-        }
         val uri = episode.uri
-        if (!PublisherTranscript.isTimedByPublisher(episode.publisherEngine) || raw.isEmpty() || uri == null) {
-            return SyncedView(raw, null, null)
+        val view = SavedSync.view(
+            episode.publisherEngine,
+            episode.alignment,
+            raw,
+            episode.durationMs,
+            hasAudio = uri != null,
+            fileKey = { uri?.let { AudioFileKey.of(getApplication(), it) } },
+        )
+        return when (view) {
+            is SavedSync.View.AsIs -> SyncedView(view.segments, null, view.map)
+
+            is SavedSync.View.Synced -> SyncedView(view.segments, SyncState.Synced(view.map.ads.size), view.map)
+
+            is SavedSync.View.Failed ->
+                SyncedView(view.segments, syncState(recognizerAvailable = true, failed = true), null)
+
+            is SavedSync.View.NeedsSync -> {
+                if (view.discarded != null) {
+                    DebugLog.w(
+                        "Sync",
+                        "Discarding the saved sync of \"${episode.title}\": it has ${view.discarded}; syncing again",
+                    )
+                    store.update(episode.id) { it.copy(alignment = null) }
+                }
+                SyncedView(view.segments, SyncState.Syncing, null)
+            }
         }
-        val stored = AlignmentCodec.decode(episode.alignment)
-        if (stored != null && stored.key == AudioFileKey.of(getApplication(), uri)) {
-            val map =
-                stored.map ?: return SyncedView(raw, syncState(recognizerAvailable = true, failed = true), null)
-            val problem = map.problem(raw.last().endMs, episode.durationMs)
-            if (problem == null) return SyncedView(map.apply(raw), SyncState.Synced(map.ads.size), map)
-            DebugLog.w("Sync", "Discarding the saved sync of \"${episode.title}\": it has $problem; syncing again")
-            store.update(episode.id) { it.copy(alignment = null) }
-        }
-        return SyncedView(raw, SyncState.Syncing, null)
     }
 
     /** Starts syncing the open episode's publisher transcript, when it's waiting for that. */
