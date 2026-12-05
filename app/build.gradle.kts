@@ -1,6 +1,7 @@
 import com.android.build.api.variant.FilterConfiguration
 import java.net.URI
 import java.security.MessageDigest
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 
 plugins {
     alias(libs.plugins.android.application)
@@ -266,5 +267,16 @@ tasks.withType<Test>().configureEach {
     testLogging {
         events("passed", "skipped", "failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
+
+// Robolectric loads app classes in its own sandbox; JaCoCo counts them only with this. AGP applies
+// the jacoco plugin late, so this waits for it.
+pluginManager.withPlugin("jacoco") {
+    tasks.withType<Test>().configureEach {
+        extensions.configure<JacocoTaskExtension> {
+            isIncludeNoLocationClasses = true
+            excludes = listOf("jdk.internal.*")
+        }
     }
 }
