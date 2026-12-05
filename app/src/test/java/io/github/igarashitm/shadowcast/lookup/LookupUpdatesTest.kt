@@ -12,10 +12,8 @@ class LookupUpdatesTest {
     private val spaces = WordBreaker { text, _ -> Regex("\\S+").findAll(text).map { it.range }.toList() }
     private val line = AnswerLine("Meaning", "very easy", english)
 
-    private suspend fun LookupStack.after(
-        vararg updates: LookupUpdate,
-        updates2: LookupUpdates = LookupUpdates(spaces),
-    ) = updates.fold(this) { stack, update -> updates2.change(request, update)(stack) }
+    private suspend fun LookupStack.after(vararg updates: LookupUpdate) =
+        updates.fold(this) { stack, update -> LookupUpdates(spaces).change(request, update)(stack) }
 
     @Test
     fun aStreamingAnswerGetsItsWordsOnlyWhenComplete() = runTest {

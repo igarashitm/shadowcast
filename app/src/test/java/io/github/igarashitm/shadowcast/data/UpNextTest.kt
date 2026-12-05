@@ -156,4 +156,18 @@ class UpNextTest {
         store.addNewDownload("off", QueueMode.Off)
         assertEquals(listOf("top", "front", "later", "end"), upNext())
     }
+
+    @Test
+    fun movingPlayingNextAndLastReorderUpNext() = runTest {
+        for (id in listOf("a", "b", "c", "d")) {
+            episode(id)
+            store.enqueue(id)
+        }
+        store.moveInQueue("d", 0)
+        assertEquals(listOf("d", "a", "b", "c"), upNext())
+        store.playNext("c", currentId = "d")
+        assertEquals(listOf("d", "c", "a", "b"), upNext())
+        store.playLast("d")
+        assertEquals(listOf("c", "a", "b", "d"), upNext())
+    }
 }
