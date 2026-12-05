@@ -467,4 +467,56 @@ class LookupEngineTest {
         }.last()
         assertEquals(LookupUpdate.NoEntry("行動する", multiWord = true, translation = emptyList()), none)
     }
+
+    @Test
+    fun aFailingDictionaryIsLoggedAndTheModelStillAnswers() = runTest {
+        val engine = LookupEngine(Explainer(FakeModel(), ModelGate(), log, clock = { 0L }), FakeTranslator(), log) {
+            throw IOException("pack unreadable")
+        }
+        val last = engine.lookUp(request(LookupLanguage.ENGLISH)).toList().last() as LookupUpdate.Answer
+
+        assertTrue(last.done)
+        assertTrue(last.sections.none { it is AnswerSection.Dictionary })
+        assertEquals("You'll get the hang of it soon.", last.lines.last().text)
+        assertTrue(log.lines.toString(), "W Dictionary lookup failed" in log.lines)
+    }
+
+    @Test
+    fun anEntryStaysAsWrittenWhenItsTranslationModelsCantDownload() = runTest {
+        val translator = FakeTranslator(ready = false, failDownload = true)
+        val request = LookupRequest("行動", "行動を起こす。", null, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH)
+        val updates = dictionaryEngine(
+            FakeModel(LanguageModel.Availability.UNAVAILABLE),
+            translator,
+            entry(LookupLanguage.JAPANESE, "あることを行うこと。"),
+        ).lookUp(request).toList().filterNot { it is LookupUpdate.Asking }
+
+        val last = updates.last() as LookupUpdate.Answer
+        assertTrue(last.done)
+        val sense = last.lines.first { it.label == "1" }
+        assertEquals("(idiomatic) あることを行うこと。", sense.text)
+        assertEquals("the definition keeps its own language", LookupLanguage.JAPANESE, sense.language)
+        assertTrue("nothing was translated", translator.pairs.isEmpty())
+        assertTrue(
+            "no translation section without the models",
+            last.sections.none { it is AnswerSection.Translation },
+        )
+        assertTrue(
+            log.lines.toString(),
+            log.lines.any { it.startsWith("W Translation models ja → en failed to download; showing the entry") },
+        )
+    }
+
+    @Test
+    fun withoutAModelOrTranslationModelsTheCardSaysTheDownloadFailed() = runTest {
+        val updates = engine(
+            FakeModel(LanguageModel.Availability.UNAVAILABLE),
+            FakeTranslator(ready = false, failDownload = true),
+        ).lookUp(request(LookupLanguage.JAPANESE)).toList().filterNot { it is LookupUpdate.Asking }
+
+        assertEquals(
+            LookupUpdate.Unavailable(LookupMessage.TranslationDownloadFailed(LookupLanguage.JAPANESE)),
+            updates.last(),
+        )
+    }
 }
