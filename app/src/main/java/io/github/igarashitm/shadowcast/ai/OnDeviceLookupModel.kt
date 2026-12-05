@@ -34,6 +34,12 @@ class OnDeviceLookupModel(
     private val scope: CoroutineScope,
 ) {
     private val lock = Mutex()
+
+    /**
+     * One conversation at a time: a lookup that replaces a cancelled one (a new selection, another
+     * answer language) starts only once the cancelled answer has stopped and freed its conversation.
+     */
+    private val generating = Mutex()
     private var loaded: Pair<LlmModel, LoadedLlm>? = null
     private var idle: Job? = null
     private var answering = 0
@@ -74,7 +80,7 @@ class OnDeviceLookupModel(
                 }
             }
             try {
-                emitAll(llm.answer(prompt))
+                generating.withLock { emitAll(llm.answer(prompt)) }
             } finally {
                 withContext(NonCancellable) { lock.withLock { answering-- } }
             }
