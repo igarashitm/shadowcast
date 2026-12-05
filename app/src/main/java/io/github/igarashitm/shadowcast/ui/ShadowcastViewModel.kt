@@ -822,11 +822,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         speakerNames = store.loadSpeakerNames(episode.id)
         podcastVoices = speakerPass.podcastVoices(episode)
 
-        val startMs = PlayedRules.startPosition(
+        val startMs = PlayedRules.openPosition(
             episode.positionMs,
+            playerMs = player?.takeIf { it.currentMediaItem?.mediaId == episode.id }?.currentPosition,
             episode.durationMs,
-            played =
-                episode.playedAt != null,
+            played = episode.playedAt != null,
         )
         val language = languageOf(episode)
         if (language != Languages.ENGLISH) DebugLog.i("Library", "\"${episode.title}\" is in $language")

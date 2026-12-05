@@ -39,6 +39,22 @@ class PlayedRulesTest {
     }
 
     @Test
+    fun anEpisodeInThePlayerOpensWhereThePlayerIs() {
+        val short = 69_000L
+        assertEquals(
+            "paused near the end, then back a phrase",
+            35_000L,
+            PlayedRules.openPosition(42_000, playerMs = 35_000, short, played = true),
+        )
+        assertEquals("not in the player", 0L, PlayedRules.openPosition(42_000, playerMs = null, short, played = true))
+        assertEquals(
+            "not in the player, not played",
+            42_000L,
+            PlayedRules.openPosition(42_000, playerMs = null, short, played = false),
+        )
+    }
+
+    @Test
     fun derivesProgress() {
         val base = Episode(id = "a", uri = null, title = "A", durationMs = hour)
         assertEquals(EpisodeProgress.New, base.progress)

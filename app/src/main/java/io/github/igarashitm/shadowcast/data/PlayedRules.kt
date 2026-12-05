@@ -16,6 +16,15 @@ object PlayedRules {
     /** Where to start an episode: a played one that was left near its end starts over. */
     fun startPosition(positionMs: Long, durationMs: Long, played: Boolean): Long =
         if (played && (positionMs <= 0 || isNearEnd(positionMs, durationMs))) 0L else positionMs
+
+    /**
+     * Where the player screen opens an episode. One already in the player ([playerMs]) opens where
+     * the player is: the saved position can be behind it (a seek while paused isn't saved), or the
+     * pause can have marked a short episode played, and starting over would show the start while
+     * the player stays put. Any other episode opens at [startPosition].
+     */
+    fun openPosition(savedMs: Long, playerMs: Long?, durationMs: Long, played: Boolean): Long =
+        playerMs ?: startPosition(savedMs, durationMs, played)
 }
 
 enum class EpisodeProgress { New, InProgress, Played }
