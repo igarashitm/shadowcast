@@ -17,8 +17,12 @@ sealed interface ExplainUpdate {
     /** Gemini Nano isn't answering, for [reason] (off or unavailable); the on-device model is. */
     data class Limited(val reason: LookupMessage) : ExplainUpdate
 
-    /** [source] is being asked now, so the card can say who it is waiting for. */
-    data class Asking(val source: LookupSource) : ExplainUpdate
+    /**
+     * [source] is being asked now, so the card can say who it is waiting for, to answer in
+     * [language]: the lookup language for an on-device model (#83), [Explainer.LANGUAGE] for
+     * Gemini Nano.
+     */
+    data class Asking(val source: LookupSource, val language: LookupLanguage = Explainer.LANGUAGE) : ExplainUpdate
 }
 
 /** Who a lookup is waiting for, for the card's loading line. */
@@ -40,6 +44,12 @@ sealed interface LookupSource {
  * Where Gemini Nano is off or unavailable, [local] may give a small open model the user has
  * downloaded (#43), asked with the same dictionary-grounded prompt through the same gate. Gemini
  * Nano stays the first choice where it works.
+ *
+ * Gemini Nano explains in [LANGUAGE], the only language its Prompt API is validated for, and the
+ * lookup translates that. An on-device model is asked in `answerIn`, the lookup language, itself
+ * (#83): translating its answer field by field garbled meanings, and the lookup checks the answer's
+ * language and translates only when the model didn't follow ([AnswerLanguage]). The debug switch
+ * `geminiAnswersDirectly` asks Gemini Nano that way too.
  */
 class Explainer(
     private val model: LanguageModel,
@@ -54,8 +64,9 @@ class Explainer(
         context: String,
         about: String? = null,
         source: LookupLanguage = LookupLanguage.ENGLISH,
-        answerIn: String? = null,
+        answerIn: LookupLanguage? = null,
         senses: List<String> = emptyList(),
+        geminiAnswersDirectly: Boolean = false,
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
         val availability = if (enabled()) model.availability() else null
@@ -106,8 +117,25 @@ class Explainer(
             LanguageModel.Availability.UNAVAILABLE -> Unit
         }
 
-        val prompt = LookupPrompt.build(expression, context, about, answerIn, source, senses)
-        emit(ExplainUpdate.Asking(chosen.modelName?.let { LookupSource.OnDevice(it) } ?: LookupSource.GeminiNano))
+        val onDevice = chosen !== model
+        val asked = answerIn?.takeIf { onDevice || geminiAnswersDirectly } ?: LANGUAGE
+        val prompt =
+            LookupPrompt.build(
+                expression,
+                context,
+                about,
+                asked.englishName.takeIf {
+                    asked != LANGUAGE
+                },
+                source,
+                senses,
+            )
+        emit(
+            ExplainUpdate.Asking(
+                chosen.modelName?.let { LookupSource.OnDevice(it) } ?: LookupSource.GeminiNano,
+                asked,
+            ),
+        )
         val started = clock()
         for (attempt in 1..MAX_ATTEMPTS) {
             val text = StringBuilder()

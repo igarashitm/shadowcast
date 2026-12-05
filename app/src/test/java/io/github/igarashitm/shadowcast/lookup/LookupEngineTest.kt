@@ -203,21 +203,146 @@ class LookupEngineTest {
         )
     }
 
+    /** An on-device model (#83), which is asked in the lookup language, answering with [chunks]. */
+    private fun onDeviceEngine(
+        chunks: List<String>,
+        translator: Translator = FakeTranslator(),
+        answerLanguage: AnswerLanguage = AnswerLanguage(),
+    ): Pair<LookupEngine, FakeModel> {
+        val local = FakeModel(chunks = chunks)
+        val explainer = Explainer(
+            FakeModel(LanguageModel.Availability.UNAVAILABLE),
+            ModelGate(),
+            log,
+            clock = { 0L },
+            local = { local },
+        )
+        return LookupEngine(explainer, translator, log, answerLanguage) to local
+    }
+
+    private val japaneseAnswer = listOf(
+        "Meaning: とても簡単なこと。\n",
+        "Nuance: くだけた慣用句。\nExample: The test was a piece of cake.",
+    )
+
     @Test
-    fun directAnswerAsksGeminiInTheLanguageWithoutTranslating() = runTest {
-        val model = FakeModel()
-        val translator = FakeTranslator(ready = false)
-        val last = lookUp(
-            engine(model, translator),
-            LookupLanguage.JAPANESE,
-            direct = true,
-        ).last() as LookupUpdate.Answer
+    fun anOnDeviceModelIsAskedInTheLookupLanguageAndShownAsWritten() = runTest {
+        val translator = FakeTranslator()
+        val (engine, model) = onDeviceEngine(japaneseAnswer, translator)
+        val updates = engine.lookUp(request(LookupLanguage.JAPANESE)).toList().filterNot {
+            it is LookupUpdate.Asking || it is LookupUpdate.Limited
+        }
 
         assertTrue(model.prompts.single().contains("Write the explanations in Japanese"))
-        assertTrue(translator.downloads.isEmpty())
-        assertEquals("Meaning", last.lines.first().label)
-        assertEquals(LookupLanguage.JAPANESE, last.lines.first().language)
-        assertEquals(LookupLanguage.ENGLISH, last.lines.last().language)
+        assertEquals(
+            listOf(
+                "意味: とても簡単なこと。",
+                "ニュアンス: くだけた慣用句。",
+                "例文: The test was a piece of cake. ([ja] The test was a piece of cake.)",
+            ),
+            updates.last().shown(),
+        )
+        val last = updates.last() as LookupUpdate.Answer
+        assertEquals(
+            listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH),
+            last.lines.map { it.language },
+        )
+        assertEquals("only the example is translated", listOf("en" to "ja"), translator.pairs)
+        assertTrue(
+            "nothing shows before the meaning is complete and checked",
+            (updates.first() as LookupUpdate.Answer).lines.first().text == "とても簡単なこと。",
+        )
+    }
+
+    @Test
+    fun anOnDeviceAnswerInTheWrongLanguageIsTranslatedAndLogged() = runTest {
+        val translator = FakeTranslator()
+        val (engine, _) = onDeviceEngine(
+            listOf("Meaning: something very easy.\nNuance: casual idiom.\nExample: The test was a piece of cake."),
+            translator,
+        )
+        val last = engine.lookUp(request(LookupLanguage.JAPANESE)).toList().last() as LookupUpdate.Answer
+
+        assertEquals(
+            listOf(
+                "「[ja] get the hang of it」",
+                "意味: [ja] something very easy.",
+                "ニュアンス: [ja] casual idiom.",
+                "例文: The test was a piece of cake. ([ja] The test was a piece of cake.)",
+            ),
+            last.shown(),
+        )
+        assertTrue(
+            log.lines.toString(),
+            "I The model answered in an unknown language, not Japanese; translating it from English" in log.lines,
+        )
+    }
+
+    @Test
+    fun anAnswerInChineseIsTranslatedFromChinese() = runTest {
+        val translator = FakeTranslator()
+        val (engine, _) = onDeviceEngine(listOf("Meaning: 非常容易的事情。\nNuance: 习语。"), translator)
+        val last = engine.lookUp(request(LookupLanguage.JAPANESE)).toList().last() as LookupUpdate.Answer
+
+        assertEquals("意味: [ja] 非常容易的事情。", last.shown()[1])
+        assertTrue(translator.pairs.toString(), "zh" to "ja" in translator.pairs)
+    }
+
+    @Test
+    fun aWrongLanguageAnswerStaysAsWrittenWhenItsTranslationModelsCantDownload() = runTest {
+        val translator = object : Translator by FakeTranslator() {
+            override suspend fun isReady(source: String, target: String) = source != "zh"
+
+            override suspend fun download(source: String, target: String) = throw IOException("offline")
+        }
+        val (engine, _) = onDeviceEngine(listOf("Meaning: 非常容易的事情。\nNuance: 习语。"), translator)
+        val last = engine.lookUp(request(LookupLanguage.JAPANESE)).toList().last() as LookupUpdate.Answer
+
+        assertEquals("意味: 非常容易的事情。", last.shown().first())
+        assertTrue(log.lines.any { it.startsWith("W Translation models zh → ja failed to download") })
+    }
+
+    @Test
+    fun latinLanguagesAreCheckedWithTheLanguageIdentifier() = runTest {
+        val identified = AnswerLanguage { text -> listOf((if ("facile" in text) "fr" else "en") to 0.9f) }
+        val request = request(LookupLanguage.ALL.first { it.code == "fr" })
+
+        val french = onDeviceEngine(
+            listOf("Meaning: une chose très facile.\nNuance: familier."),
+            answerLanguage = identified,
+        )
+            .first.lookUp(request).toList().last() as LookupUpdate.Answer
+        assertEquals("une chose très facile.", french.lines.first().text)
+
+        val english = onDeviceEngine(
+            listOf("Meaning: something very easy.\nNuance: casual."),
+            answerLanguage = identified,
+        )
+            .first.lookUp(request).toList().last() as LookupUpdate.Answer
+        assertEquals(
+            "[fr] something very easy.",
+            english.lines.first {
+                it.language?.code == "fr" && it.label != null
+            }.text,
+        )
+    }
+
+    @Test
+    fun geminiNanoStillAnswersInEnglishForOtherLanguages() = runTest {
+        val model = FakeModel()
+        lookUp(engine(model), LookupLanguage.JAPANESE)
+
+        assertTrue(model.prompts.single().contains("Meaning: <plain English explanation"))
+        assertFalse(model.prompts.single().contains("Write the explanations in"))
+    }
+
+    @Test
+    fun theDebugSwitchAsksGeminiNanoDirectlyWithTheSameCheck() = runTest {
+        val model = FakeModel()
+        val last = lookUp(engine(model), LookupLanguage.JAPANESE, direct = true).last() as LookupUpdate.Answer
+
+        assertTrue(model.prompts.single().contains("Write the explanations in Japanese"))
+        assertEquals("its English answer is translated", "意味: [ja] to learn how to do something.", last.shown()[1])
     }
 
     @Test

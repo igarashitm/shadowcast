@@ -28,6 +28,19 @@ class LookupAnswerTest {
     }
 
     @Test
+    fun readsFullWidthColonsAndJapaneseLabelsAsOnDeviceModelsWriteThem() {
+        val fields = LookupAnswer.parse("意味：とても簡単なこと。\nNuance：くだけた慣用句。\n**例文**: It was a piece of cake.")
+        assertEquals(
+            listOf(
+                AnswerField("Meaning", "とても簡単なこと。"),
+                AnswerField("Nuance", "くだけた慣用句。"),
+                AnswerField("Example", "It was a piece of cake."),
+            ),
+            fields,
+        )
+    }
+
+    @Test
     fun keepsUnlabelledText() {
         assertEquals(listOf(AnswerField(null, "Just some text more")), LookupAnswer.parse("Just some text\nmore"))
         assertEquals(emptyList<AnswerField>(), LookupAnswer.parse("Meaning:   \n\n"))

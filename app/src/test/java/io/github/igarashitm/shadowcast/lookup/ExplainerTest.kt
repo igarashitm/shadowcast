@@ -218,4 +218,26 @@ class ExplainerTest {
             .explain("hang", "get the hang").toList()
         assertTrue("nobody is asked without a model", none.none { it is ExplainUpdate.Asking })
     }
+
+    @Test
+    fun anOnDeviceModelIsAskedInTheLookupLanguageAndGeminiNanoInEnglish() = runTest {
+        val gemini = FakeModel()
+        val geminiUpdates = Explainer(gemini, ModelGate(), log)
+            .explain("hang", "get the hang", answerIn = LookupLanguage.JAPANESE).toList()
+        assertEquals(ExplainUpdate.Asking(LookupSource.GeminiNano, LookupLanguage.ENGLISH), geminiUpdates.first())
+
+        val local = object : LanguageModel by FakeModel() {
+            override val modelName = "Qwen"
+        }
+        val onDevice = Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), ModelGate(), log, local = { local })
+            .explain("hang", "get the hang", answerIn = LookupLanguage.JAPANESE).toList()
+        assertEquals(
+            ExplainUpdate.Asking(LookupSource.OnDevice("Qwen"), LookupLanguage.JAPANESE),
+            onDevice.first { it is ExplainUpdate.Asking },
+        )
+
+        val direct = Explainer(FakeModel(), ModelGate(), log)
+            .explain("hang", "get the hang", answerIn = LookupLanguage.JAPANESE, geminiAnswersDirectly = true).toList()
+        assertEquals(ExplainUpdate.Asking(LookupSource.GeminiNano, LookupLanguage.JAPANESE), direct.first())
+    }
 }

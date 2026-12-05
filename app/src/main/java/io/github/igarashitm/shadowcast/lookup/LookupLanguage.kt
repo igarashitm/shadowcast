@@ -44,17 +44,27 @@ data class LookupLanguage(
 data class AnswerField(val label: String?, val value: String)
 
 object LookupAnswer {
-    private val LABEL =
-        Regex("^\\s*\\**\\s*(Meaning|Nuance|Example|Japanese)\\s*\\**\\s*:\\s*\\**\\s*(.*)$", RegexOption.IGNORE_CASE)
+    private val LABEL = Regex(
+        "^\\s*\\**\\s*(Meaning|Nuance|Example|Japanese|意味|ニュアンス|例文)\\s*\\**\\s*[:：]\\s*\\**\\s*(.*)$",
+        RegexOption.IGNORE_CASE,
+    )
 
-    /** Splits Gemini Nano's answer into its fields; unlabelled lines continue the previous field. */
+    /** Labels a model asked in Japanese may write in Japanese (#83), read as the English ones. */
+    private val JAPANESE_LABELS = mapOf("意味" to "Meaning", "ニュアンス" to "Nuance", "例文" to "Example")
+
+    /**
+     * Splits a model's answer into its fields; unlabelled lines continue the previous field. A
+     * label may end in a full-width colon or be written in Japanese, as on-device models do.
+     */
     fun parse(text: String): List<AnswerField> {
         val fields = ArrayList<AnswerField>()
         for (line in text.lines()) {
             if (line.isBlank()) continue
             val m = LABEL.find(line)
             if (m != null) {
-                val label = m.groupValues[1].lowercase().replaceFirstChar { it.uppercase() }
+                val label =
+                    JAPANESE_LABELS[m.groupValues[1]]
+                        ?: m.groupValues[1].lowercase().replaceFirstChar { it.uppercase() }
                 fields += AnswerField(label, m.groupValues[2].trim().trimEnd('*').trim())
             } else if (fields.isEmpty()) {
                 fields += AnswerField(null, line.trim())

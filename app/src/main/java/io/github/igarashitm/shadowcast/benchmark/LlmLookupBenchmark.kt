@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.benchmark
 
 import io.github.igarashitm.shadowcast.ai.LoadedLlm
+import io.github.igarashitm.shadowcast.lookup.AnswerLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupPrompt
 import java.util.Locale
@@ -141,18 +142,14 @@ object LlmLookupBenchmark {
      * script: Japanese has kana (a small model asked for Japanese may answer in Chinese or English).
      * Null when it can't be told or nothing was asked.
      */
-    fun inAskedLanguage(answer: Answer): Boolean? = when (answer.question.explainIn) {
-        "ja" -> meaning(answer).any { Character.UnicodeScript.of(it.code) in KANA }
-        else -> null
-    }
+    fun inAskedLanguage(answer: Answer): Boolean? =
+        answer.question.explainIn?.let { AnswerLanguage.byScript(meaning(answer), it) }
 
     private fun meaning(answer: Answer): String {
         val example = LookupLanguage.ALL.mapNotNull { it.labels?.get(EXAMPLE) } + EXAMPLE
         return answer.text.lines().takeWhile { line -> example.none { line.trim().startsWith(it) } }
             .joinToString("\n")
     }
-
-    private val KANA = setOf(Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA)
 
     private const val EXAMPLE = "Example"
     private val FIELD = Regex("(Meaning|Nuance|Example):\\s*(.*)")

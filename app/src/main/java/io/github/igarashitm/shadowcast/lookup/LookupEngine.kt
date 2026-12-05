@@ -115,13 +115,15 @@ sealed interface LookupUpdate {
  * translated on-device field by field into any other answer language. Without Gemini Nano, a
  * translation of the expression and its sentence is shown instead, when the two languages differ.
  *
- * With [lookUp]'s `answerDirectly` (a debug experiment), Gemini Nano is asked to answer in the
- * language itself, to compare quality with translation on a device.
+ * On-device models are asked in the answer language itself (#83); their answer is checked and
+ * translated only when it isn't in it ([AnswerLanguage]). With [lookUp]'s `answerDirectly` (a debug
+ * experiment), Gemini Nano is asked that way too.
  */
 class LookupEngine(
     private val explainer: Explainer,
     private val translator: Translator,
     private val log: Logger = Logger.debugLog("Lookup"),
+    private val answerLanguage: AnswerLanguage = AnswerLanguage(),
     private val dictionary: DictionarySource = DictionarySource { null },
 ) {
     /**
@@ -138,8 +140,7 @@ class LookupEngine(
         val senses = found?.hit?.entries.orEmpty().flatMap { it.senses }.map { it.gloss }
         val explained = Explainer.LANGUAGE
         val direct = answerDirectly && request.answer != explained
-        val translate = request.answer != explained && !direct
-        if (translate) {
+        if (request.answer != explained) {
             for (from in listOf(explained, request.source).distinct()) {
                 if (from != request.answer && !prepare(from, request.answer)) {
                     if (entry != null) emit(LookupUpdate.Answer(entry, done = true))
@@ -147,18 +148,17 @@ class LookupEngine(
                 }
             }
         }
-        val explanationLanguage = if (direct) request.answer else explained
-        val answerIn = request.answer.englishName.takeIf { direct }
         var explanation = ""
         var source: LookupSource = LookupSource.Other
-        val progressive = Progressive(request)
+        val shownLines = ExplanationLines(request)
         explainer.explain(
             request.expression,
             request.context,
             request.about,
             request.source,
-            answerIn,
+            request.answer.takeIf { it != explained },
             senses,
+            geminiAnswersDirectly = answerDirectly,
         ).collect {
             when (it) {
                 ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)
@@ -167,16 +167,13 @@ class LookupEngine(
 
                 is ExplainUpdate.Asking -> {
                     source = it.source
+                    shownLines.askedIn(it.language)
                     emit(LookupUpdate.Asking(it.source))
                 }
 
                 is ExplainUpdate.Text -> {
                     explanation = it.text
-                    val shown = if (translate) {
-                        progressive.completed(explanation)
-                    } else {
-                        lines(explanation, explanationLanguage, request.source)
-                    }
+                    val shown = shownLines.streamed(explanation)
                     if (shown != null) {
                         val section = AnswerSection.Explanation(source, noted(request, shown))
                         emit(LookupUpdate.Answer(entry.orEmpty() + section, done = false))
@@ -202,11 +199,7 @@ class LookupEngine(
             }
         }
         if (explanation.isEmpty()) return@flow
-        val answer = if (translate) {
-            progressive.finished(explanation)
-        } else {
-            lines(explanation, explanationLanguage, request.source)
-        }
+        val answer = shownLines.finished(explanation)
         val section = AnswerSection.Explanation(source, noted(request, answer))
         emit(LookupUpdate.Answer(entry.orEmpty() + section, done = true))
     }
@@ -323,20 +316,90 @@ class LookupEngine(
     }
 
     /**
-     * Gemini Nano's answer as lines: explanations in [explanation], the example sentence in the
-     * expression's [source] language, as the prompt asks.
+     * The explanation as card lines, while it streams ([streamed]) and once it's done ([finished]).
+     * An answer in [Explainer.LANGUAGE] for another lookup language is translated ([Progressive]).
+     * An answer asked in the lookup language (#83) waits until its meaning is complete, which is
+     * checked with [AnswerLanguage]: in the language, it's shown as written, with the example's
+     * translation added at the end; not, it's translated like Gemini Nano's, from the language it
+     * seems to be in. English lookups are shown as written, as before.
      */
-    private fun lines(text: String, explanation: LookupLanguage, source: LookupLanguage): List<AnswerLine> =
-        LookupAnswer.parse(text).map { field ->
-            AnswerLine(field.label, field.value, if (field.label == EXAMPLE) source else explanation)
+    private inner class ExplanationLines(private val request: LookupRequest) {
+        private var asked: LookupLanguage = Explainer.LANGUAGE
+        private var translating: Progressive? = null
+        private var decided = false
+        private val labels = HashMap<String, String>()
+
+        fun askedIn(language: LookupLanguage) {
+            asked = language
+            translating = null
+            decided = false
         }
+
+        suspend fun streamed(text: String): List<AnswerLine>? {
+            if (!decide(text, final = false)) return null
+            return translating?.completed(text) ?: if (translating == null) asWritten(text, final = false) else null
+        }
+
+        suspend fun finished(text: String): List<AnswerLine> {
+            decide(text, final = true)
+            return translating?.finished(text) ?: asWritten(text, final = true)
+        }
+
+        /** Chooses between showing and translating once it can; false while the meaning is still streaming. */
+        private suspend fun decide(text: String, final: Boolean): Boolean {
+            if (decided) return true
+            if (asked != request.answer) {
+                translating = Progressive(request, asked)
+            } else if (request.answer != Explainer.LANGUAGE) {
+                val fields = LookupAnswer.parse(text)
+                val meaning = fields.indexOfFirst { it.label == MEANING }.takeIf { it >= 0 } ?: 0
+                if (!final && meaning >= fields.size - 1) return false
+                val verdict = answerLanguage.check(fields.getOrNull(meaning)?.value.orEmpty(), request.answer)
+                if (!verdict.matches) translating = fallback(verdict.language)
+            }
+            decided = true
+            return true
+        }
+
+        private suspend fun fallback(language: String?): Progressive? {
+            val from = LookupLanguage.ALL.firstOrNull { it.code == language } ?: Explainer.LANGUAGE
+            log.i(
+                "The model answered in ${language ?: "an unknown language"}, not ${request.answer.englishName}; " +
+                    "translating it from ${from.englishName}",
+            )
+            val ready = translator.isReady(from.code, request.answer.code) || prepareQuietly(from, request.answer)
+            return if (ready) Progressive(request, from) else null
+        }
+
+        private suspend fun asWritten(text: String, final: Boolean): List<AnswerLine> =
+            LookupAnswer.parse(text).map { field ->
+                val label = field.label?.let { label(it) }
+                if (field.label == EXAMPLE) {
+                    val support = if (final && request.source != request.answer) {
+                        translate(field.value, request.source, request.answer)
+                    } else {
+                        null
+                    }
+                    AnswerLine(label, field.value, request.source, support = support)
+                } else {
+                    AnswerLine(label, field.value, request.answer)
+                }
+            }
+
+        private suspend fun label(label: String): String {
+            val answer = request.answer
+            if (answer == Explainer.LANGUAGE) return label
+            answer.labels?.get(label)?.let { return it }
+            return labels[label] ?: translate(label, Explainer.LANGUAGE, answer).also { labels[label] = it }
+        }
+    }
 
     /**
      * A translated answer built while the explanation streams, so the card never shows the
      * untranslated text: a field is translated once it is complete, which is when the next label
      * starts ([completed]), and the last one when the stream ends ([finished]).
      */
-    private inner class Progressive(private val request: LookupRequest) {
+    private inner class Progressive(private val request: LookupRequest, private val from: LookupLanguage) {
         private val lines = mutableListOf<AnswerLine>()
         private var done = 0
         private var started = false
@@ -366,14 +429,18 @@ class LookupEngine(
                         )
                 }
             }
-            for (field in fields.subList(done, count)) lines += translatedField(request, field)
+            for (field in fields.subList(done, count)) lines += translatedField(request, field, from)
             done = count
             return true
         }
     }
 
     /** One field of the answer translated, the example kept as written with its translation as support. */
-    private suspend fun translatedField(request: LookupRequest, field: AnswerField): List<AnswerLine> {
+    private suspend fun translatedField(
+        request: LookupRequest,
+        field: AnswerField,
+        from: LookupLanguage,
+    ): List<AnswerLine> {
         if (field.label == "Japanese") return emptyList()
         val answer = request.answer
         val label = field.label?.let { answer.labels?.get(it) ?: translate(it, Explainer.LANGUAGE, answer) }
@@ -381,7 +448,7 @@ class LookupEngine(
             val support = if (request.source != answer) translate(field.value, request.source, answer) else null
             listOf(AnswerLine(label, field.value, request.source, support = support))
         } else {
-            listOf(AnswerLine(label, translate(field.value, Explainer.LANGUAGE, answer), answer))
+            listOf(AnswerLine(label, translate(field.value, from, answer), answer))
         }
     }
 
@@ -416,5 +483,6 @@ class LookupEngine(
 
     private companion object {
         const val EXAMPLE = "Example"
+        const val MEANING = "Meaning"
     }
 }
