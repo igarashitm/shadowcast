@@ -9,6 +9,11 @@ coverage:
         threshold: 1%
     patch: false
 
+# Generated sources that aren't in the repository: Room's DAO, database and AutoMigration
+# implementations (from KSP). Code we write is never ignored here.
+ignore:
+  - "**/*_Impl.kt"
+
 component_management:
   individual_components:
     - component_id: logic
