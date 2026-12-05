@@ -73,6 +73,10 @@ debug key, not a release key, but it still stays out of the repository.
   (database, repositories) come from `AppContainer`. No business logic in composables.
 - Keep algorithms (audio segmentation, timing estimation, codecs, prompts) in plain Kotlin with no
   Android dependencies, so they are covered by JVM unit tests in `app/src/test`.
+- Decisions belong in plain Kotlin too, not in view models, services or composables: view models
+  only wire state and run jobs. For a new feature, write its rules as plain Kotlin from the start;
+  for existing code, move them out when touching it (e.g. `feed/DirectorySearch`,
+  `transcript/OwnPlayerActions`).
 - Coroutines: use `viewModelScope` or structured scopes, never `GlobalScope`. Blocking I/O goes on
   `Dispatchers.IO`. Rethrow `CancellationException`.
 - Log through `debug/DebugLog` (not `android.util.Log`) so diagnostics show up in the in-app debug
@@ -88,7 +92,14 @@ debug key, not a release key, but it still stays out of the repository.
   their artifacts set the minimum Kotlin version (currently 2.4).
 
 ### Tests
-- Add or update unit tests for any change to pure logic. Tests must not need a device.
+- Add or update unit tests for any change to pure logic. Tests must not need a device. Tests guard
+  behaviour that could plausibly break; no tests just for coverage.
+- Glue and UI are tested on the JVM with Robolectric (`@RunWith(AndroidJUnit4::class)`), also in
+  `app/src/test`, next to the code's package: Room DAOs and stores on an in-memory database
+  (`Room.inMemoryDatabaseBuilder`), and composables with Compose UI tests (`createComposeRule()`).
+  `robolectric.properties` gives them a plain `Application`, so the app's startup (WorkManager,
+  `AppContainer`) doesn't run; pass what the code needs. Use Robolectric only where plain Kotlin
+  can't reach: each test class starts an Android sandbox (seconds).
 - Keep patch coverage of the logic packages (`audio`, `transcript`, `data`, `feed`, `download`, `net`, `speaker`,
   `lookup`, `ai`, `benchmark`, `asr`, `language`, `dictionary`, `sync`) at 80% or more; Codecov checks it on PRs. UI coverage is informational.
   Android/ML Kit glue inside those packages is listed as the `platform` component in

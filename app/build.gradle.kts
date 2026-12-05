@@ -88,6 +88,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
     buildFeatures {
         compose = true
     }
@@ -245,6 +251,14 @@ dependencies {
     testImplementation(libs.org.json)
     // Reads the dictionary fixture packs (#50) with the same SQL as Android's SQLite.
     testImplementation(libs.sqlite.jdbc)
+    // Robolectric: Android and Compose on the JVM, for glue and UI tests (Room in memory, composables).
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(composeBom)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
 // List each test's outcome in the build output (CI logs are the only place to see them).
