@@ -5,10 +5,11 @@ import android.media.ToneGenerator
 import androidx.media3.common.Player
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.settings.AppSettings
+import io.github.igarashitm.shadowcast.transcript.OwnPlayerActions
+import io.github.igarashitm.shadowcast.transcript.PhrasesSeen
 import io.github.igarashitm.shadowcast.transcript.Shadowing
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import java.util.Locale
-import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -37,13 +38,11 @@ class ShadowingController(
         onSkip = { phrase, skip -> DebugLog.i(TAG, "No pause after phrase $phrase: ${skip.why}") },
     )
 
-    /** What the last tick saw of the phrases: episode, count and source, logged when it changes. */
-    private var seen: Triple<String?, Int, String>? = null
+    /** What the last tick saw of the phrases, logged when it changes. */
+    private var seen: PhrasesSeen? = null
     private var ticker: Job? = null
     private var gap: Job? = null
-    private var expectPause = false
-    private var expectPlay = false
-    private var expectSeekTo: Long? = null
+    private val own = OwnPlayerActions()
     private var tone: ToneGenerator? = null
 
     fun start() {
@@ -94,20 +93,10 @@ class ShadowingController(
             phrases == nowPlaying.view.value -> "the player screen"
             else -> "the store"
         }
-        val now = Triple(id, phrases?.segments?.size ?: 0, source)
-        if (now == seen) return
-        val first = seen?.first != id
+        val now = PhrasesSeen(id, phrases?.segments?.size ?: 0, source)
+        val line = now.changeLine(seen) ?: return
         seen = now
-        when {
-            phrases == null || phrases.segments.isEmpty() -> DebugLog.i(
-                TAG,
-                "Episode $id: no transcript yet: no pauses",
-            )
-
-            first -> DebugLog.i(TAG, "Episode $id: ${phrases.segments.size} phrases from $source")
-
-            else -> DebugLog.i(TAG, "Episode $id: now ${phrases.segments.size} phrases from $source")
-        }
+        DebugLog.i(TAG, line)
     }
 
     private fun step() {
@@ -126,7 +115,7 @@ class ShadowingController(
 
             is Shadowing.Step.Replay -> {
                 DebugLog.i(TAG, "Replay phrase ${tracker.phrase}")
-                expectSeekTo = step.startMs
+                own.seeking(step.startMs)
                 player.seekTo(step.startMs)
             }
 
@@ -135,13 +124,13 @@ class ShadowingController(
                     TAG,
                     "Pause ${"%.1f".format(Locale.ROOT, step.ms / 1000.0)} s after phrase ${tracker.phrase}",
                 )
-                expectPause = true
+                own.pausing()
                 player.pause()
                 if (settings.current.shadowingTone) beep()
                 gap = scope.launch {
                     delay(step.ms)
                     gap = null
-                    expectPlay = true
+                    own.playing()
                     player.play()
                 }
             }
@@ -153,7 +142,7 @@ class ShadowingController(
         pending.cancel()
         gap = null
         if (resume && !player.playWhenReady) {
-            expectPlay = true
+            own.playing()
             player.play()
         }
     }
@@ -169,14 +158,7 @@ class ShadowingController(
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-        if (!playWhenReady && expectPause) {
-            expectPause = false
-            return
-        }
-        if (playWhenReady && expectPlay) {
-            expectPlay = false
-            return
-        }
+        if (own.isOwnPlayWhenReady(playWhenReady)) return
         cancelGap()
     }
 
@@ -186,11 +168,7 @@ class ShadowingController(
         reason: Int,
     ) {
         if (reason != Player.DISCONTINUITY_REASON_SEEK) return
-        val expected = expectSeekTo
-        if (expected != null && abs(newPosition.positionMs - expected) < SEEK_TOLERANCE_MS) {
-            expectSeekTo = null
-            return
-        }
+        if (own.isOwnSeek(newPosition.positionMs)) return
         cancelGap()
         tracker.reset(segments(), newPosition.positionMs)
     }
@@ -204,7 +182,6 @@ class ShadowingController(
     private companion object {
         const val TAG = "Shadowing"
         const val TICK_MS = 50L
-        const val SEEK_TOLERANCE_MS = 50L
         const val TONE_VOLUME = 30
         const val TONE_MS = 120
     }
