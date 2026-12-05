@@ -21,6 +21,8 @@ data class DictionaryEntry(
     val pronunciations: List<Pronunciation> = emptyList(),
     /** JMdict marks the word as common (news1, ichi1, spec1 or gai1). */
     val common: Boolean = false,
+    /** Where a merged pack's entry comes from (`entries.source`, en-ja), for its credit; null in single-source packs. */
+    val source: String? = null,
 )
 
 /**
@@ -95,6 +97,7 @@ class SqlDictionaryPack(private val rows: SqlRows) : DictionaryPack {
                 DictionaryPack.senses(it["senses"].orEmpty()),
                 DictionaryPack.pronunciations(it["pron"]),
                 it["common"] == "1",
+                it["source"]?.ifEmpty { null },
             )
         }.filter { it.senses.isNotEmpty() }
 

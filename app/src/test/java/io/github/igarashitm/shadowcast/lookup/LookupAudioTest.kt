@@ -60,7 +60,15 @@ class LookupAudioTest {
         assertEquals("ja-en", DictionaryOffer.packFor("ja", "en", emptySet())?.id)
         assertEquals("ja-ja", DictionaryOffer.packFor("ja", "ja", emptySet())?.id)
         assertNull(DictionaryOffer.packFor("en", "en", setOf("en-en")))
-        assertNull("the Japanese pack already answers, translated", DictionaryOffer.packFor("ja", "en", setOf("ja-ja")))
+        assertEquals(
+            "a translated entry doesn't stand in for a bilingual dictionary",
+            "ja-en",
+            DictionaryOffer.packFor("ja", "en", setOf("ja-ja"))?.id,
+        )
+        assertEquals("en-ja", DictionaryOffer.packFor("en", "ja", setOf("en-en"))?.id)
+        assertEquals("en-ja", DictionaryOffer.packFor("en", "ja", emptySet())?.id)
+        assertNull(DictionaryOffer.packFor("en", "ja", setOf("en-ja")))
+        assertNull(DictionaryOffer.packFor("ja", "en", setOf("ja-en", "ja-ja")))
         assertNull(DictionaryOffer.packFor("ko", "ko", emptySet()))
     }
 }

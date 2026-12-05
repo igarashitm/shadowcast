@@ -67,6 +67,7 @@ import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
 import io.github.igarashitm.shadowcast.lookup.AnswerSection
+import io.github.igarashitm.shadowcast.lookup.DictionaryAnswer
 import io.github.igarashitm.shadowcast.lookup.LookupAudio
 import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
@@ -653,6 +654,13 @@ private fun AnswerText(
     val text = buildAnnotatedString {
         if (prefix.isNotEmpty()) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(prefix) }
         append(body)
+        DictionaryAnswer.senseLabel(body)?.let { label ->
+            addStyle(
+                SpanStyle(color = muted, fontSize = 0.8.em),
+                prefix.length + label.first,
+                prefix.length + label.last + 1,
+            )
+        }
         append(common)
         line.support?.let { support ->
             withStyle(SpanStyle(color = muted, fontSize = 0.9.em)) { append(" ($support)") }

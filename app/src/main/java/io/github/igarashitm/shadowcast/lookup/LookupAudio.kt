@@ -43,14 +43,16 @@ object LookupAudio {
 /**
  * Which dictionary pack to offer at a lookup (#50, #65): the one a lookup in these languages would
  * use, when it isn't installed yet, on every device, as pronunciations, readings and exact senses
- * help with Gemini Nano too.
+ * help with Gemini Nano too. An installed pack whose definitions would only be machine-translated
+ * doesn't stand in for a dictionary written in the lookup language (#82), so that one is still
+ * offered.
  */
 object DictionaryOffer {
     fun packFor(source: String, answer: String, installed: Set<String>): DictionaryPackInfo? {
         val all = DictionaryPacks.ALL.map { it.id }.toSet()
         val wanted = DictionaryRouting.route(source, answer, all)?.packId ?: return null
         if (wanted in installed) return null
-        if (DictionaryRouting.route(source, answer, installed) != null) return null
+        if (DictionaryRouting.routes(source, answer, installed).any { !it.translateGlosses }) return null
         return DictionaryPacks.of(wanted)
     }
 }

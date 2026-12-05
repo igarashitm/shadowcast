@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.lookup
 
 import io.github.igarashitm.shadowcast.dictionary.DictionaryHit
+import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
 import io.github.igarashitm.shadowcast.dictionary.Pronunciation
 import io.github.igarashitm.shadowcast.language.JapaneseReading
 
@@ -51,6 +52,26 @@ object DictionaryAnswer {
     const val SHOW_PITCH_ACCENT = false
 
     private val ACCENT_NAMES = mapOf("Received-Pronunciation" to "UK", "General-American" to "US")
+
+    /**
+     * The credit for what a card shows of [hit]: the sources of its first [MAX_ENTRIES] entries in
+     * a merged pack (en-ja), each once, else the pack's [attribution].
+     */
+    fun attribution(hit: DictionaryHit, attribution: String): String {
+        val sources = hit.entries.take(MAX_ENTRIES).mapNotNull { it.source?.let(DictionaryPacks::attributionOf) }
+        return sources.distinct().joinToString(" ").ifEmpty { attribution }
+    }
+
+    /**
+     * The sense label at the start of a gloss: en-ja's translations carry the English sense they
+     * translate in 〔〕 ("〔simple or easy job〕お茶の子"), which the card shows smaller. Null when
+     * there is none.
+     */
+    fun senseLabel(gloss: String): IntRange? {
+        if (!gloss.startsWith('〔')) return null
+        val end = gloss.indexOf('〕')
+        return if (end > 0) 0..end else null
+    }
 
     /** Senses shown per entry, and entries per lookup; the rest are rarely what a learner needs. */
     const val MAX_SENSES = 5

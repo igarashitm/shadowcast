@@ -3,8 +3,9 @@ package io.github.igarashitm.shadowcast.dictionary
 /**
  * A dictionary pack Shadowcast can download (#50): built from Wiktionary or JMdict by the
  * dictpack repository's script and published there as a release asset, gzipped, pinned by
- * [url] and checked against [sha256] and [bytes] before it's unpacked. A pack can also be loaded
- * from a file, for testing a new build before it's released.
+ * [url] and checked against [sha256] and [bytes] before it's unpacked. A pack without a [url] isn't
+ * in the pinned release yet: it downloads from dictpack's newest release once its signed manifest
+ * lists it. A pack can also be loaded from a file, for testing a new build before it's released.
  */
 data class DictionaryPackInfo(
     val id: String,
@@ -49,6 +50,17 @@ object DictionaryPacks {
         "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEr8IoUC0mqSW7Tfbazd7QKYd0VhI1M5yciUocHNPD6HoZXXWWH+B4o4hVbQQqfEBMQthNx9Kj8dltLNUqToYBgg=="
     private const val BASE = "https://github.com/igarashitm/dictpack/releases/download/$RELEASE"
 
+    /**
+     * The credit for an entry of a merged pack by its `source` (#82's en-ja: Japanese Wiktionary,
+     * English Wiktionary's translation tables, JMdict reversed), so a card names only the sources
+     * it shows; null for a source the app doesn't know.
+     */
+    fun attributionOf(source: String): String? = when (source) {
+        "ja.wiktionary", "en.wiktionary" -> WIKTIONARY_ATTRIBUTION
+        "jmdict" -> JMDICT_ATTRIBUTION
+        else -> null
+    }
+
     val ALL = listOf(
         DictionaryPackInfo(
             "en-en",
@@ -79,6 +91,16 @@ object DictionaryPacks {
             19_791_502,
             "50c002d4e66ac7ce5b1595316ef17069db6e8c6461168a57ab003c6c6fbf7724",
             JMDICT_ATTRIBUTION,
+        ),
+        DictionaryPackInfo(
+            "en-ja",
+            "English → 日本語 (Wiktionary, JMdict)",
+            "en",
+            "ja",
+            null,
+            0,
+            null,
+            "$WIKTIONARY_ATTRIBUTION $JMDICT_ATTRIBUTION",
         ),
     )
 

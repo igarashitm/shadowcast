@@ -68,18 +68,22 @@ object DictionaryLookup {
  * Which pack answers a lookup (#50), keeping answers in the lookup language the user chose (an
  * owner rule: never back into the transcript's language): a dictionary of the expression's own
  * language when the lookup language is the same; else a bilingual pack into the lookup language
- * (JMdict for Japanese → English); else the expression's own-language dictionary, with its
- * definitions translated into the lookup language.
+ * (JMdict for Japanese → English, en-ja for English → Japanese); else the expression's
+ * own-language dictionary, with its definitions translated into the lookup language. The
+ * translated one is also the fallback when the bilingual pack has no entry (#82).
  */
 object DictionaryRouting {
     data class Route(val packId: String, val translateGlosses: Boolean)
 
     fun id(source: String, target: String) = "$source-$target"
 
-    fun route(source: String, answer: String, installed: Set<String>): Route? = when {
-        source == answer -> Route(id(source, source), false).takeIf { it.packId in installed }
-        id(source, answer) in installed -> Route(id(source, answer), false)
-        id(source, source) in installed -> Route(id(source, source), true)
-        else -> null
+    /** The packs to try, in order, among the [installed] ones. */
+    fun routes(source: String, answer: String, installed: Set<String>): List<Route> = if (source == answer) {
+        listOf(Route(id(source, source), false)).filter { it.packId in installed }
+    } else {
+        listOf(Route(id(source, answer), false), Route(id(source, source), true)).filter { it.packId in installed }
     }
+
+    fun route(source: String, answer: String, installed: Set<String>): Route? =
+        routes(source, answer, installed).firstOrNull()
 }

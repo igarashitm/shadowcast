@@ -126,6 +126,76 @@ class DictionaryTest {
     }
 
     @Test
+    fun englishInJapaneseTriesTheEnglishJapanesePackThenTheTranslatedEntry() {
+        assertEquals(
+            listOf(DictionaryRouting.Route("en-ja", false), DictionaryRouting.Route("en-en", true)),
+            DictionaryRouting.routes("en", "ja", setOf("en-en", "en-ja", "ja-ja")),
+        )
+        assertEquals(DictionaryRouting.Route("en-ja", false), DictionaryRouting.route("en", "ja", setOf("en-ja")))
+        assertEquals(
+            listOf(DictionaryRouting.Route("en-en", false)),
+            DictionaryRouting.routes("en", "en", setOf("en-en", "en-ja")),
+        )
+    }
+
+    /** A synthetic en-ja pack: a merged pack whose entries name their source. */
+    private val englishJapanese by lazy {
+        val connection = DriverManager.getConnection("jdbc:sqlite::memory:")
+        connection.createStatement().use {
+            it.executeUpdate(
+                "CREATE TABLE entries(id INTEGER PRIMARY KEY, key TEXT, headword TEXT, reading TEXT, pos TEXT, " +
+                    "senses TEXT, pron TEXT, common INTEGER, source TEXT)",
+            )
+            it.executeUpdate(
+                "INSERT INTO entries(key, headword, pos, senses, common, source) VALUES " +
+                    """('easy as pie', 'easy as pie', 'phrase', '[{"g":"とても簡単。"}]', 0, 'ja.wiktionary'), """ +
+                    """('easy as pie', 'easy as pie', 'adj', '[{"g":"〔very easy〕朝飯前"}]', 0, 'en.wiktionary'), """ +
+                    """('easy as pie', 'easy as pie', NULL, '[{"g":"楽勝（らくしょう）"}]', 1, 'jmdict'), """ +
+                    """('plain sailing', 'plain sailing', NULL, '[{"g":"順風満帆（じゅんぷうまんぱん）"}]', 1, 'jmdict')""",
+            )
+            it.executeUpdate("CREATE TABLE forms(form TEXT, lemma TEXT)")
+        }
+        SqlDictionaryPack { sql, args ->
+            connection.prepareStatement(sql).use { statement ->
+                args.forEachIndexed { i, a -> statement.setString(i + 1, a) }
+                statement.executeQuery().use { rs ->
+                    val columns = (1..rs.metaData.columnCount).map { rs.metaData.getColumnLabel(it) }
+                    buildList { while (rs.next()) add(columns.associateWith { rs.getString(it) }) }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aMergedPacksEntriesComeInRankOrderAndAreCreditedBySource() {
+        val hit = requireNotNull(DictionaryLookup.find(englishJapanese, "Easy as pie", "en"))
+        assertEquals(listOf("ja.wiktionary", "en.wiktionary", "jmdict"), hit.entries.map { it.source })
+        assertEquals(
+            "two Wiktionary entries shown, credited once",
+            DictionaryPacks.WIKTIONARY_ATTRIBUTION,
+            io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.attribution(hit, "pack"),
+        )
+        val jmdictOnly = requireNotNull(DictionaryLookup.find(englishJapanese, "plain sailing", "en"))
+        assertEquals(
+            DictionaryPacks.JMDICT_ATTRIBUTION,
+            io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.attribution(jmdictOnly, "pack"),
+        )
+        val single = requireNotNull(DictionaryLookup.find(english, "got", "en"))
+        assertNull(single.entries.first().source)
+        assertEquals("pack", io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.attribution(single, "pack"))
+        assertNull(DictionaryPacks.attributionOf("unknown"))
+    }
+
+    @Test
+    fun aTranslationsEnglishSenseLabelIsMarked() {
+        val gloss = "〔very easy〕朝飯前"
+        assertEquals(0..10, io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.senseLabel(gloss))
+        assertEquals("〔very easy〕", gloss.substring(0..10))
+        assertNull(io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.senseLabel("朝飯前"))
+        assertNull(io.github.igarashitm.shadowcast.lookup.DictionaryAnswer.senseLabel("〔unclosed"))
+    }
+
+    @Test
     fun keysIgnoreCaseWidthAndTypographicMarks() {
         assertEquals("don't stop", DictionaryPack.key("  Don’t   Stop "))
         assertEquals("abc", DictionaryPack.key("ＡＢＣ"))
@@ -138,7 +208,9 @@ class DictionaryTest {
 
     @Test
     fun theCatalogueCarriesEveryPacksAttribution() {
-        assertEquals(listOf("en-en", "ja-ja", "ja-en"), DictionaryPacks.ALL.map { it.id })
+        assertEquals(listOf("en-en", "ja-ja", "ja-en", "en-ja"), DictionaryPacks.ALL.map { it.id })
+        assertEquals("ja", DictionaryPacks.of("en-ja")?.targetLanguage)
+        assertTrue(DictionaryPacks.of("en-ja")?.attribution.orEmpty().contains(DictionaryPacks.JMDICT_ATTRIBUTION))
         assertEquals("ja", DictionaryPacks.of("ja-en")?.sourceLanguage)
         assertNull(DictionaryPacks.of("xx-yy"))
         assertTrue(
@@ -156,7 +228,7 @@ class DictionaryTest {
 
     @Test
     fun packsArePinnedToTheRelease() {
-        for (pack in DictionaryPacks.ALL) {
+        for (pack in DictionaryPacks.ALL.filter { it.url != null }) {
             assertEquals(
                 "https://github.com/igarashitm/dictpack/releases/download/${DictionaryPacks.RELEASE}/${pack.id}.sqlite.gz",
                 pack.url,
