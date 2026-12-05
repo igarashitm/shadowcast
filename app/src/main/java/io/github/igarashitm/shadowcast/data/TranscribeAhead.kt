@@ -33,4 +33,25 @@ object TranscribeAhead {
         .take(limit)
         .firstOrNull { it.downloaded && it.needsSync }
         ?.id
+
+    /**
+     * The episode to work on in the background: none while the player's own episode is being
+     * transcribed or synced ([busy]); else the next to transcribe ahead (when [enabled]), then
+     * one to sync, then the next to transcribe again ([redo]). Episodes that [failed] in this
+     * session are left out, so one bad file doesn't keep the queue busy.
+     */
+    fun next(
+        queue: List<Candidate>,
+        currentId: String?,
+        busy: Boolean,
+        enabled: Boolean,
+        failed: Set<String>,
+        redo: RetranscribeQueue,
+    ): String? {
+        if (busy) return null
+        val usable = queue.filter { it.id !in failed }
+        return (if (enabled) pick(usable, currentId) else null)
+            ?: pickSync(usable, currentId)
+            ?: redo.next(currentId, failed)
+    }
 }

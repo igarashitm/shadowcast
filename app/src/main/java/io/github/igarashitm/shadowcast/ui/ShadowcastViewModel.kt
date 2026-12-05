@@ -1385,9 +1385,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 on,
                 redo,
             ->
-            val usable = candidates.filter { it.id !in failed }
-            val ahead = if (on) TranscribeAhead.pick(usable, currentId) else null
-            if (busy) null else ahead ?: TranscribeAhead.pickSync(usable, currentId) ?: redo.next(currentId, failed)
+            TranscribeAhead.next(candidates, currentId, busy, enabled = on, failed, redo)
         }
         combine(allowed, target) { ok, id -> id.takeIf { ok } }
             .distinctUntilChanged().collectLatest { id ->

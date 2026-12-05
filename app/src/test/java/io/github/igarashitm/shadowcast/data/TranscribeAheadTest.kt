@@ -42,4 +42,22 @@ class TranscribeAheadTest {
         assertEquals("next", TranscribeAhead.pickSync(queue, currentId = "playing", limit = 3))
         assertEquals(null, TranscribeAhead.pickSync(queue, currentId = "playing", limit = 2))
     }
+
+    @Test
+    fun theBackgroundJobTranscribesAheadThenSyncsThenTranscribesAgain() {
+        val queue = listOf(
+            TranscribeAhead.Candidate("playing", downloaded = true, needsTranscript = true),
+            TranscribeAhead.Candidate("sync", downloaded = true, needsTranscript = false, needsSync = true),
+            TranscribeAhead.Candidate("ahead", downloaded = true, needsTranscript = true),
+        )
+        val redo = RetranscribeQueue(pending = listOf("old"))
+        fun next(busy: Boolean = false, enabled: Boolean = true, failed: Set<String> = emptySet()) =
+            TranscribeAhead.next(queue, "playing", busy, enabled, failed, redo)
+        assertEquals("ahead", next())
+        assertEquals("transcribing ahead off", "sync", next(enabled = false))
+        assertEquals("failed ones are left out", "sync", next(failed = setOf("ahead")))
+        assertEquals("old", next(failed = setOf("ahead", "sync")))
+        assertEquals("the player's own work comes first", null, next(busy = true))
+        assertEquals(null, TranscribeAhead.next(emptyList(), null, false, true, emptySet(), RetranscribeQueue()))
+    }
 }
