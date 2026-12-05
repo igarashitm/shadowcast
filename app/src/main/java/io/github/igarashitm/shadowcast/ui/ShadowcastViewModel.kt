@@ -1957,7 +1957,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                             LookupStatus.DownloadingTranslation(update.language)
 
                         is LookupUpdate.Answer -> LookupStatus.Answer(
-                            if (update.done) update.sections.sectionsWithWords(WORD_BREAKER) else update.sections,
+                            if (update.done) {
+                                withContext(Dispatchers.Default) { update.sections.sectionsWithWords(WORD_BREAKER) }
+                            } else {
+                                update.sections
+                            },
                             update.done,
                         )
 
@@ -1966,7 +1970,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                         is LookupUpdate.NoEntry -> LookupStatus.NoEntry(
                             update.expression,
                             update.multiWord,
-                            update.translation.withWords(WORD_BREAKER),
+                            withContext(Dispatchers.Default) { update.translation.withWords(WORD_BREAKER) },
                         )
                     }
                     updateLookup { it.withStatus(request, status) }
@@ -2190,7 +2194,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         const val ABOUT_CHARS = 300
         const val MAX_LOGGED_CORRECTIONS = 50
 
-        /** Words in lookup answers: the transcript's Japanese words for Japanese (#61), ICU's otherwise. */
+        /**
+         * Words in lookup answers: the transcript's Japanese words for Japanese (#61), ICU's otherwise.
+         * Runs off the main thread: the first Japanese answer after an English episode loads the
+         * tokenizer's dictionary (seconds on a phone), which on the main thread froze the app.
+         */
         val WORD_BREAKER = WordBreaker { text, language ->
             if (Words.unspaced(language)) JapaneseWords.ranges(text) else IcuWordBreaker.words(text, language)
         }
