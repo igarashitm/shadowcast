@@ -160,7 +160,13 @@ class LlmLookupBenchmarkTest {
         val cake = items.first { it.id == "enja-01" }
         val questions = LlmLookupBenchmark.questions(cake)
         assertEquals(
-            listOf("enja-01/ja", "enja-01/ja/no-context", "enja-01/ja-translated", "enja-01/ja-self-translated"),
+            listOf(
+                "enja-01/ja",
+                "enja-01/ja/no-context",
+                "enja-01/ja-translated",
+                "enja-01/ja-self-translated",
+                "enja-01/ja-sense",
+            ),
             questions.map { it.id },
         )
         assertEquals("English answer translated to Japanese by the model, with the sentence", questions[3].label)
@@ -246,6 +252,36 @@ class LlmLookupBenchmarkTest {
             "device",
         )
         assertTrue(report, report.contains("Translated by the model in 600 ms from:"))
+    }
+
+    @Test
+    fun theSensePickQuestionIsScoredAgainstTheRightSense() {
+        val run = items.first { it.id == "enja-06" }
+        assertEquals(2, run.sense)
+        val question = LlmLookupBenchmark.questions(run).single { it.pickSense }
+        val prompt = LlmLookupBenchmark.prompt(question)
+        assertTrue(prompt, prompt.contains("2. to manage or operate a business or organization"))
+        assertTrue(prompt, prompt.contains("Sense: <the number of the sense that fits, or none>"))
+
+        val right = LlmLookupBenchmark.Answer(
+            run,
+            300,
+            12,
+            900,
+            "Sense: 2\nReason: She owns a bakery.",
+            question = question,
+        )
+        val wrong = right.copy(text = "Sense: 1\nReason: Running.")
+        assertEquals(true, LlmLookupBenchmark.pickedRight(right))
+        assertEquals(false, LlmLookupBenchmark.pickedRight(wrong))
+        assertEquals("answers in English on purpose", null, LlmLookupBenchmark.inAskedLanguage(right))
+        val report = LlmLookupBenchmark.format(
+            LlmLookupBenchmark.Run("Gemma", "LiteRT-LM", 1, null, listOf(right, wrong)),
+            "device",
+        )
+        assertTrue(report, report.contains("Picked sense 2, expected sense 2: right"))
+        assertTrue(report, report.contains("Picked sense 1, expected sense 2: wrong"))
+        assertTrue(report, report.contains("senses picked right 1 of 2"))
     }
 
     @Test

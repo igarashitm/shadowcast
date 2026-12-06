@@ -4,6 +4,7 @@ import io.github.igarashitm.shadowcast.ai.LoadedLlm
 import io.github.igarashitm.shadowcast.lookup.AnswerLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupPrompt
+import io.github.igarashitm.shadowcast.lookup.SensePick
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
@@ -34,6 +35,8 @@ object LlmLookupBenchmark {
         val leaks: List<String> = emptyList(),
         /** Also ask without the sentence, to see whether it leaks into the meaning. */
         val compareContext: Boolean = false,
+        /** The right one of [senses] (from 1), for the sense-pick question (#85). */
+        val sense: Int? = null,
     ) {
         /** The set the dialog filters by: the expression's language, or "en-ja" for English explained in Japanese. */
         val group: String get() = answer?.let { "$language-$it" } ?: language
@@ -51,6 +54,8 @@ object LlmLookupBenchmark {
         val withContext: Boolean = true,
         val translated: Boolean = false,
         val selfTranslated: Boolean = false,
+        /** Asked to pick the dictionary sense that fits (#85), in English, instead of explaining. */
+        val pickSense: Boolean = false,
     ) {
         /** Asked in English, the answer translated afterwards by the device or the model. */
         val inEnglish: Boolean get() = translated || selfTranslated
@@ -58,6 +63,7 @@ object LlmLookupBenchmark {
         val id: String = item.id + listOfNotNull(
             explainIn?.let {
                 when {
+                    pickSense -> "$it-sense"
                     selfTranslated -> "$it-self-translated"
                     translated -> "$it-translated"
                     else -> it
@@ -70,6 +76,7 @@ object LlmLookupBenchmark {
         val label: String? = explainIn?.let { code ->
             val language = LookupLanguage.of(code).englishName
             when {
+                pickSense -> "the model picks the dictionary sense, for $language lookups"
                 selfTranslated -> "English answer translated to $language by the model"
                 translated -> "English answer translated to $language on the device"
                 else -> "answered in $language"
@@ -85,6 +92,7 @@ object LlmLookupBenchmark {
             Question(item, language, withContext = false).takeIf { item.compareContext },
             Question(item, language, translated = true),
             Question(item, language, selfTranslated = true),
+            Question(item, language, pickSense = true).takeIf { item.sense != null },
         )
     }
 
@@ -107,6 +115,7 @@ object LlmLookupBenchmark {
                 o.optString("answer").ifEmpty { null },
                 leaks?.let { array -> (0 until array.length()).map { array.getString(it) } }.orEmpty(),
                 o.optBoolean("compareContext"),
+                o.optInt("sense").takeIf { it > 0 },
             )
         }
     }
@@ -120,6 +129,9 @@ object LlmLookupBenchmark {
      */
     fun prompt(question: Question): String {
         val item = question.item
+        if (question.pickSense) {
+            return SensePick.prompt(item.expression, item.sentence, LookupLanguage.of(item.language), numbered(item))
+        }
         return LookupPrompt.build(
             item.expression,
             if (question.withContext) item.sentence else item.expression,
@@ -148,6 +160,15 @@ object LlmLookupBenchmark {
         }.joinToString("\n")
     }
 
+    /** [item]'s senses as the sense-pick question numbers them. */
+    private fun numbered(item: Item) = item.senses.mapIndexed { i, gloss -> SensePick.Numbered(i + 1, 0, i, gloss) }
+
+    /** Whether a sense-pick [answer] chose its item's right sense; null for other questions. */
+    fun pickedRight(answer: Answer): Boolean? {
+        val expected = answer.item.sense?.takeIf { answer.question.pickSense } ?: return null
+        return (SensePick.parse(answer.text, answer.item.senses.size) as? SensePick.Choice.Sense)?.number == expected
+    }
+
     /** The words of [answer]'s item that leak into the meaning: anything before the example. */
     fun leaks(answer: Answer): List<String> {
         val meaning = meaning(answer)
@@ -159,8 +180,9 @@ object LlmLookupBenchmark {
      * script: Japanese has kana (a small model asked for Japanese may answer in Chinese or English).
      * Null when it can't be told or nothing was asked.
      */
-    fun inAskedLanguage(answer: Answer): Boolean? =
-        answer.question.explainIn?.let { AnswerLanguage.byScript(meaning(answer), it) }
+    fun inAskedLanguage(answer: Answer): Boolean? = answer.question.explainIn?.takeIf {
+        !answer.question.pickSense
+    }?.let { AnswerLanguage.byScript(meaning(answer), it) }
 
     private fun meaning(answer: Answer): String {
         val example = LookupLanguage.ALL.mapNotNull { it.labels?.get(EXAMPLE) } + EXAMPLE
@@ -354,7 +376,17 @@ object LlmLookupBenchmark {
                 ).englishName}: the meaning has no kana",
             )
         }
-        if (answer.question.explainIn != null) {
+        if (answer.question.pickSense) {
+            val expected = answer.item.sense
+            val picked = when (val choice = SensePick.parse(answer.text, answer.item.senses.size)) {
+                is SensePick.Choice.Sense -> "sense ${choice.number}"
+                SensePick.Choice.None -> "none"
+                SensePick.Choice.Unreadable -> "no readable answer"
+            }
+            appendLine(
+                "   Picked $picked, expected sense $expected: ${if (pickedRight(answer) == true) "right" else "wrong"}",
+            )
+        } else if (answer.question.explainIn != null) {
             appendLine("   Judge: meaning [ ] right · example [ ] keeps the meaning · language [ ] natural")
         }
     }
@@ -418,6 +450,8 @@ object LlmLookupBenchmark {
                 (run.peakRssBytes?.let { "${it / (1024 * 1024)} MB" } ?: "-") +
                 " · ${done.size} of ${run.answers.size} answered",
         )
+        val picks = done.mapNotNull { pickedRight(it) }
+        if (picks.isNotEmpty()) append(" · senses picked right ${picks.count { it }} of ${picks.size}")
     }
 
     private fun <T : Comparable<T>> median(sorted: List<T>): T? = sorted.getOrNull(sorted.size / 2)
