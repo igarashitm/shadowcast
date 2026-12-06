@@ -226,39 +226,22 @@ class DeviceSync(
         )
     }
 
-    /** The library as sync sees it: subscriptions, podcast episodes by feed key, and Up Next. */
+    /** The library as sync sees it ([SyncSnapshot]); keeps the episode ids for applying the plan. */
     private suspend fun snapshot(): LocalState {
-        val podcastRows = database.podcasts().listAll()
-        val urls = podcastRows.associate { it.id to it.feedUrl }
-        val keys = HashMap<String, EpisodeKey>()
-        val localEpisodes = HashMap<EpisodeKey, LocalEpisode>()
-        for (e in database.episodes().listPodcastEpisodes()) {
-            val url = e.podcastId?.let(urls::get) ?: continue
-            val key = EpisodeKey(url, e.feedKey ?: continue)
-            keys[e.id] = key
-            localEpisodes[key] = LocalEpisode(e.playedAt != null, e.positionMs, e.playedAt, e.lastOpenedAt)
-        }
-        return LocalState(
-            podcasts = podcastRows.associate {
-                it.feedUrl to LocalPodcast(
-                    sort = it.episodeSort.name,
-                    autoDownload = AutoDownload(it.autoDownload, it.keepLatest),
-                    language = it.languageOverride,
-                    subscribedAt = it.subscribedAt,
-                )
-            },
-            episodes = localEpisodes,
-            upNext = database.episodes().queueIds().mapNotNull(keys::get),
-        ).also { episodeIds = keys.entries.associate { (id, key) -> key to id } }
+        val snapshot = SyncSnapshot.of(
+            database.podcasts().listAll(),
+            database.episodes().listPodcastEpisodes(),
+            database.episodes().queueIds(),
+        )
+        latest = snapshot
+        return snapshot.local
     }
 
-    /** Episode ids by sync key, from the latest [snapshot]. */
-    private var episodeIds: Map<EpisodeKey, String> = emptyMap()
+    /** The latest [snapshot], whose episode ids the plan is applied to. */
+    private var latest = SyncSnapshot(LocalState(), emptyMap())
 
-    private fun loadedKey(local: LocalState): EpisodeKey? {
-        val id = nowPlaying.loadedId.value ?: return null
-        return episodeIds.entries.firstOrNull { it.value == id }?.key?.takeIf { it in local.episodes }
-    }
+    private fun loadedKey(local: LocalState): EpisodeKey? =
+        latest.keyOf(nowPlaying.loadedId.value)?.takeIf { it in local.episodes }
 
     /** Subscribes and unsubscribes as [plan] says; a feed now at another address is marked moved in [merged]. */
     private suspend fun applySubscriptions(plan: SyncPlan, merged: SyncFile): SyncFile {
@@ -301,10 +284,10 @@ class DeviceSync(
             change.language?.let { podcasts.setLanguage(id, it.value) }
         }
         for (change in plan.episodes) {
-            val id = episodeIds[change.key] ?: continue
+            val id = latest.ids[change.key] ?: continue
             episodes.applySynced(id, change.played, change.positionMs)
         }
-        plan.upNext?.let { order -> episodes.replaceQueue(order.mapNotNull(episodeIds::get)) }
+        plan.upNext?.let { order -> episodes.replaceQueue(order.mapNotNull(latest.ids::get)) }
     }
 
     private fun read(uri: String): String = context.contentResolver.openInputStream(uri.toUri())?.use { input ->

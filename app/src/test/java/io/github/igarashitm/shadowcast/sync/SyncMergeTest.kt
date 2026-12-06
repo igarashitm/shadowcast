@@ -273,4 +273,27 @@ class SyncMergeTest {
         assertEquals(b, newest(b, a))
         assertEquals(a, newest(a, null))
     }
+
+    @Test
+    fun aFeedThatMovedKeepsPointingToItsNewAddress() {
+        val moved = "https://new.example.com/feed.xml"
+        val record = PodcastRecord(Stamped(true, 100, "a"), movedTo = moved)
+        val previous = SyncFile("a", 100, podcasts = mapOf(feed to record))
+        val last = library(podcasts = mapOf(moved to podcast))
+
+        val own = SyncMerge.stamp(previous, last, last, "a", 200)
+
+        assertEquals("not turned into an unsubscribe", record, own.podcasts.getValue(feed))
+        assertTrue(own.podcasts.getValue(moved).subscribed.value)
+    }
+
+    @Test
+    fun anEpisodeThisDeviceNoLongerHasKeepsItsMarkForTheOthers() {
+        val played = EpisodeRecord(Stamped(true, 100, "b"), Stamped(1_000L, 100, "b"))
+        val previous = SyncFile("a", 100, episodes = mapOf(e3 to played))
+
+        val own = SyncMerge.stamp(previous, library(), library(), "a", 200)
+
+        assertEquals(played, own.episodes.getValue(e3))
+    }
 }
