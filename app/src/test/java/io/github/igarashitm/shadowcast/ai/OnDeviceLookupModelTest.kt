@@ -1,0 +1,157 @@
+package io.github.igarashitm.shadowcast.ai
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.igarashitm.shadowcast.asr.AsrModelStore
+import io.github.igarashitm.shadowcast.asr.CrashGuard
+import io.github.igarashitm.shadowcast.asr.MarkStore
+import io.github.igarashitm.shadowcast.asr.ParakeetEngine
+import io.github.igarashitm.shadowcast.debug.Logger
+import io.github.igarashitm.shadowcast.download.AudioDownloader
+import java.io.File
+import java.io.RandomAccessFile
+import java.util.Collections
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+
+/**
+ * The on-device lookup model's lifetime (#43, fc6a9d9): one answer at a time, so a lookup that
+ * replaces a cancelled one (another answer language) starts only once the cancelled answer has
+ * stopped, the model loaded once for consecutive lookups, and never released while it answers.
+ */
+@RunWith(AndroidJUnit4::class)
+class OnDeviceLookupModelTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val events: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private var loads = 0
+
+    /** Answers like LiteRT-LM: cancelling waits for the native generation to stop, which takes a while. */
+    private val llm = object : LoadedLlm {
+        override fun answer(prompt: String): Flow<String> = flow {
+            events += "start $prompt"
+            try {
+                emit("Meaning: ")
+                if (prompt == "slow") awaitCancellation()
+                emit("easy")
+            } finally {
+                withContext(NonCancellable) {
+                    delay(STOP_MS)
+                    events += "end $prompt"
+                }
+            }
+        }
+
+        override fun close() {
+            events += "closed"
+        }
+    }
+
+    private val runtime = object : LlmRuntime {
+        override val name = "fake"
+
+        override fun load(model: File, cacheDir: File, gpu: Boolean): LoadedLlm {
+            loads++
+            return llm
+        }
+    }
+
+    private val lookups: OnDeviceLookupModel by lazy {
+        val downloader = AudioDownloader(OkHttpClient()) { Long.MAX_VALUE }
+        val modelDir = folder.newFolder("llm")
+        val model = LlmModels.OFFERED.first { it.role == LlmModel.Role.DEFAULT }
+        RandomAccessFile(File(modelDir, model.file), "rw").use { it.setLength(model.bytes) }
+        val marks = object : MarkStore {
+            private val values = mutableMapOf<String, Any?>()
+
+            override fun getString(key: String) = values[key] as String?
+
+            override fun putString(key: String, value: String?) {
+                values[key] = value
+            }
+
+            override fun getInt(key: String) = values[key] as Int? ?: 0
+
+            override fun putInt(key: String, value: Int) {
+                values[key] = value
+            }
+        }
+        val log = object : Logger {
+            override fun i(message: String) = Unit
+
+            override fun w(message: String, error: Throwable?) = Unit
+        }
+        val parakeet = ParakeetEngine(AsrModelStore(folder.newFolder("asr"), downloader), CrashGuard(marks, log), scope)
+        OnDeviceLookupModel(LlmModelStore(modelDir, downloader), runtime, parakeet, folder.newFolder("cache"), scope)
+    }
+
+    private fun model() = checkNotNull(lookups.forLookup("en", enabled = true, chosen = null))
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+    }
+
+    @Test
+    fun aReplacingLookupStartsOnlyOnceTheCancelledAnswerHasStopped() = runBlocking {
+        val model = model()
+        val first = launch(Dispatchers.Default) { model.generate("slow").toList() }
+        withTimeout(TIMEOUT_MS) { while ("start slow" !in events) delay(10) }
+        first.cancel()
+        val answer = withTimeout(TIMEOUT_MS) { model.generate("next").toList() }
+        first.join()
+        assertEquals(listOf("Meaning: ", "easy"), answer)
+        assertEquals(listOf("start slow", "end slow", "start next", "end next"), events.toList())
+    }
+
+    @Test
+    fun consecutiveLookupsLoadTheModelOnce() = runBlocking {
+        val model = model()
+        model.generate("one").toList()
+        model.generate("two").toList()
+        assertEquals(1, loads)
+        assertEquals("nothing released between them", 0, events.count { it == "closed" })
+    }
+
+    @Test
+    fun theModelIsReleasedInTheBackgroundOnlyWhenNotAnswering() = runBlocking {
+        val model = model()
+        val answering = launch(Dispatchers.Default) { model.generate("slow").toList() }
+        withTimeout(TIMEOUT_MS) { while ("start slow" !in events) delay(10) }
+        lookups.onBackground()
+        delay(STOP_MS)
+        assertEquals("kept while answering", 0, events.count { it == "closed" })
+        answering.cancel()
+        answering.join()
+        lookups.onBackground()
+        withTimeout(TIMEOUT_MS) { while ("closed" !in events) delay(10) }
+        model.generate("again").first()
+        assertEquals("loaded again after the release", 2, loads)
+    }
+
+    private companion object {
+        const val STOP_MS = 200L
+        const val TIMEOUT_MS = 10_000L
+    }
+}
