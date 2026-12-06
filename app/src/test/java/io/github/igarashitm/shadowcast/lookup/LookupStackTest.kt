@@ -127,6 +127,21 @@ class LookupStackTest {
     }
 
     @Test
+    fun anAnswerInTheLanguageSwitchedAwayFromNeverReachesTheNewCard() {
+        val inJapanese = LookupCard(request("tributary", english, japanese), LookupStatus.Loading)
+        val inEnglish = LookupCard(request("tributary", english, english), LookupStatus.Loading)
+        val late = LookupStatus.Answer(listOf(AnswerSection.Translation(emptyList())), done = true)
+        val first = LookupStack.of(inJapanese)
+        val switched = first.back()?.push(inEnglish) ?: LookupStack.of(inEnglish)
+        assertSame(switched, switched.withStatus(inJapanese.request, late))
+        val deeper = LookupStack.of(root).push(inJapanese)
+        val switchedDeeper = deeper.back()?.push(inEnglish) ?: LookupStack.of(inEnglish)
+        assertEquals(listOf("cascade", "tributary"), switchedDeeper.trail)
+        assertSame(switchedDeeper, switchedDeeper.withStatus(inJapanese.request, late))
+        assertEquals(LookupStatus.Loading, switchedDeeper.top.status)
+    }
+
+    @Test
     fun depthIsBoundedByDroppingTheOldest() {
         var stack = LookupStack.of(root)
         repeat(LookupStack.MAX_DEPTH + 5) { stack = stack.push(LookupCard(request("w$it"), LookupStatus.Loading)) }
