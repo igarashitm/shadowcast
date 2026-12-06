@@ -78,4 +78,30 @@ class LookupUpdatesTest {
         val unnamed = LookupUpdates(spaces).failed(request, IllegalStateException())(loading)
         assertEquals(LookupStatus.Unavailable(LookupMessage.Failed("IllegalStateException")), unnamed.top.status)
     }
+
+    @Test
+    fun wordsAreBrokenOnTheGivenDispatcherNotTheCallersThread() = runTest {
+        val dispatched = mutableListOf<String>()
+        var brokenOn: String? = null
+        val worker = object : kotlinx.coroutines.CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+                dispatched += "words"
+                val thread = Thread {
+                    block.run()
+                }
+                thread.name = "words-thread"
+                thread.start()
+            }
+        }
+        val recording = WordBreaker { text, language ->
+            brokenOn = Thread.currentThread().name
+            spaces.words(text, language)
+        }
+        LookupUpdates(
+            recording,
+            worker,
+        ).change(request, LookupUpdate.Answer(listOf(AnswerSection.Translation(listOf(line))), done = true))
+        assertEquals("words-thread", brokenOn)
+        assertTrue(dispatched.isNotEmpty())
+    }
 }
