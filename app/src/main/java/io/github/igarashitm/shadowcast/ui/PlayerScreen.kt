@@ -455,6 +455,7 @@ internal fun PlayerScreen(
                 onDismiss = vm::dismissLookup,
                 onDownloadPack = vm::downloadPack,
                 onOpenSettings = onShowSettings,
+                onDictionaryChip = vm::chooseDictionaryChip,
             ),
             offer = state.dictionaryOffer,
             note = state.lookupNote,

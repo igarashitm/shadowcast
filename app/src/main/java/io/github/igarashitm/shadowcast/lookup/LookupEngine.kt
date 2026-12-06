@@ -5,9 +5,11 @@ import io.github.igarashitm.shadowcast.dictionary.DictionaryLookup
 import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.language.WordForm
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 
 /**
  * What to look up: [expression], written in [source], as used in [context], explained in [answer].
@@ -67,9 +69,20 @@ data class AnswerLine(
 sealed interface AnswerSection {
     val lines: List<AnswerLine>
 
-    /** An entry from the dictionary pack [pack] (its name), with the [attribution] its licence asks for. */
-    data class Dictionary(val pack: String, override val lines: List<AnswerLine>, val attribution: String) :
-        AnswerSection
+    /**
+     * An entry from the dictionary pack [pack] (its name), with the [attribution] its licence asks
+     * for. A multi-word selection's card has [chips] for its words and phrases (#87), [selected]
+     * showing; [switched] once the user chose another than the first, so the running lookup's later
+     * updates keep it.
+     */
+    data class Dictionary(
+        val pack: String,
+        override val lines: List<AnswerLine>,
+        val attribution: String,
+        val chips: List<DictionaryChip> = emptyList(),
+        val selected: Int = 0,
+        val switched: Boolean = false,
+    ) : AnswerSection
 
     /** The explanation in context from [source]; no [lines] yet while it is being asked. */
     data class Explanation(val source: LookupSource, override val lines: List<AnswerLine>) : AnswerSection
@@ -141,8 +154,17 @@ class LookupEngine(
      */
     fun lookUp(request: LookupRequest, answerDirectly: Boolean = false): Flow<LookupUpdate> = flow {
         val found = findEntry(request)
+        val chips = found?.let { chipsFor(request) }.orEmpty()
         val entry = found?.let {
-            listOf(AnswerSection.Dictionary(it.pack, dictionaryLines(request, it), it.attribution))
+            listOf(
+                AnswerSection.Dictionary(
+                    it.pack,
+                    dictionaryLines(request, it),
+                    it.attribution,
+                    chips,
+                    DictionaryChips.default(chips, it.hit.matched, request.source.code),
+                ),
+            )
         }
         if (entry != null) emit(LookupUpdate.Answer(entry, done = false))
         if (found != null && entry != null && picksSense(request, found)) {
@@ -329,10 +351,32 @@ class LookupEngine(
         null
     }
 
-    private suspend fun FlowCollector<LookupUpdate>.dictionaryLines(
-        request: LookupRequest,
-        result: DictionaryResult,
-    ): List<AnswerLine> {
+    /** The chips for [request]'s selection (#87), each looked up in the dictionary this lookup uses; off the main thread. */
+    private suspend fun chipsFor(request: LookupRequest): List<DictionaryChip> = try {
+        withContext(Dispatchers.Default) {
+            DictionaryChips.of(request.expression, request.source.code, request.forms) { text, forms ->
+                dictionary.find(request.copy(expression = text, forms = forms))?.hit
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        log.w("Couldn't list the selection's words for the dictionary card", e)
+        emptyList()
+    }
+
+    /**
+     * The 📖 card for [chip] of [request]'s selection (#87), for switching the card without asking
+     * the model again: a local dictionary lookup, its definitions translated as the first card's.
+     * Null when the chip has no entry.
+     */
+    suspend fun dictionaryCard(request: LookupRequest, chip: DictionaryChip): AnswerSection.Dictionary? {
+        val part = request.copy(expression = chip.expression, forms = chip.forms)
+        val found = findEntry(part) ?: return null
+        return AnswerSection.Dictionary(found.pack, dictionaryLines(part, found), found.attribution)
+    }
+
+    private suspend fun dictionaryLines(request: LookupRequest, result: DictionaryResult): List<AnswerLine> {
         log.i("Dictionary: \"${result.hit.matched}\" → ${result.hit.entries.size} entries")
         val translate = result.glosses != request.answer &&
             translator.isReady(result.glosses.code, request.answer.code).let { ready ->

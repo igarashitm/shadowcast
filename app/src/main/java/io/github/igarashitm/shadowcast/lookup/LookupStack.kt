@@ -73,7 +73,27 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
 
     /** Replaces the top card's status when it still answers [request]; a late update for a card left behind is dropped. */
     fun withStatus(request: LookupRequest, status: LookupStatus): LookupStack =
-        if (top.request == request) copy(cards = cards.dropLast(1) + top.copy(status = status)) else this
+        if (top.request == request) copy(cards = cards.dropLast(1) + top.copy(status = keepSwitched(status))) else this
+
+    /**
+     * The top card for [request] with its 📖 section replaced by [dictionary], another word or phrase
+     * of the selection (#87); the rest of the card, the model's answer included, stays as it is.
+     * A selection in the card's answer is cleared, as its lines have moved.
+     */
+    fun withDictionary(request: LookupRequest, dictionary: AnswerSection.Dictionary): LookupStack {
+        if (top.request != request) return this
+        val status = top.status as? LookupStatus.Answer ?: return this
+        val sections = status.sections.map { if (it is AnswerSection.Dictionary) dictionary else it }
+        return copy(cards = cards.dropLast(1) + top.copy(status = status.copy(sections = sections)), selection = null)
+    }
+
+    /** [status] with the 📖 section the user switched to kept, as the lookup's later updates carry the first one. */
+    private fun keepSwitched(status: LookupStatus): LookupStatus {
+        val current = (top.status as? LookupStatus.Answer)?.sections
+            ?.firstOrNull { it is AnswerSection.Dictionary && it.switched } ?: return status
+        if (status !is LookupStatus.Answer) return status
+        return status.copy(sections = status.sections.map { if (it is AnswerSection.Dictionary) current else it })
+    }
 
     /**
      * The top card for [request] now waits for [source]'s explanation: an empty

@@ -47,6 +47,7 @@ import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.language.Words
 import io.github.igarashitm.shadowcast.lookup.AnswerLanguage
 import io.github.igarashitm.shadowcast.lookup.AnswerPath
+import io.github.igarashitm.shadowcast.lookup.AnswerSection
 import io.github.igarashitm.shadowcast.lookup.DictionaryOffer
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
@@ -62,6 +63,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupUpdates
 import io.github.igarashitm.shadowcast.lookup.SelectionLookup
 import io.github.igarashitm.shadowcast.lookup.StandardVoice
 import io.github.igarashitm.shadowcast.lookup.WordBreaker
+import io.github.igarashitm.shadowcast.lookup.sectionsWithWords
 import io.github.igarashitm.shadowcast.playback.PlaybackItems
 import io.github.igarashitm.shadowcast.playback.PlaybackService
 import io.github.igarashitm.shadowcast.speaker.ClusterSettings
@@ -1914,6 +1916,31 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Back to the card below; cancels the top card's lookup if it is still running. */
+    private var chipJob: Job? = null
+
+    /**
+     * Switches the top card's 📖 section to chip [index] of its selection (#87): a local dictionary
+     * lookup, so it's quick, and the model's answer below isn't asked again.
+     */
+    fun chooseDictionaryChip(index: Int) {
+        val stack = _state.value.lookup ?: return
+        val request = stack.top.request
+        val dictionary = (stack.top.status as? LookupStatus.Answer)?.sections
+            ?.firstNotNullOfOrNull { it as? AnswerSection.Dictionary } ?: return
+        val chip = dictionary.chips.getOrNull(index)?.takeIf { it.hasEntry && index != dictionary.selected } ?: return
+        chipJob?.cancel()
+        chipJob = viewModelScope.launch {
+            val card = lookups.dictionaryCard(request, chip) ?: return@launch
+            val withWords = withContext(Dispatchers.Default) { listOf(card).sectionsWithWords(WORD_BREAKER) }.single()
+            val shown = (withWords as AnswerSection.Dictionary).copy(
+                chips = dictionary.chips,
+                selected = index,
+                switched = true,
+            )
+            updateLookup { it.withDictionary(request, shown) }
+        }
+    }
+
     fun lookupBack() {
         val back = _state.value.lookup?.back() ?: return
         lookupJob?.cancel()

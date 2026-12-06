@@ -1,11 +1,17 @@
 package io.github.igarashitm.shadowcast.ui
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -17,6 +23,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
 import io.github.igarashitm.shadowcast.lookup.AnswerSection
+import io.github.igarashitm.shadowcast.lookup.DictionaryChip
 import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupMessage
@@ -234,5 +241,62 @@ class LookupSheetTest {
         val dictionary = compose.onNodeWithText("Dictionary · English → 日本語").fetchSemanticsNode().positionInRoot.y
         val pick = compose.onNodeWithText("Meaning in this context · Gemma 4 E2B").fetchSemanticsNode().positionInRoot.y
         assertTrue("the pick below the dictionary", pick > dictionary)
+    }
+
+    @Test
+    fun theDictionaryChipsSwitchOnlyTheDictionaryCard() {
+        val chips =
+            listOf(
+                DictionaryChip("objective", "objective"),
+                DictionaryChip("channeling", "channeling"),
+                DictionaryChip("of", "of", hasEntry = false),
+            )
+        val first = AnswerSection.Dictionary(
+            "Wiktionary",
+            listOf(AnswerLine(null, "objective · noun", english)),
+            "",
+            chips,
+            0,
+        )
+        val explanation = AnswerSection.Explanation(LookupSource.GeminiNano, listOf(inContext))
+        var stack by mutableStateOf(LookupStack.of(card(answer(first, explanation))))
+        val chosen = mutableListOf<Int>()
+        compose.setContent {
+            MaterialTheme {
+                LookupSheet(
+                    stack,
+                    LookupSheetActions(
+                        onLanguage = {},
+                        onBack = {},
+                        onBackTo = {},
+                        onWordLongPress = { _, _ -> },
+                        onWordDrag = { _, _ -> },
+                        onLookUpSelection = {},
+                        onClearSelection = {},
+                        onPlayHere = {},
+                        onSpeak = {},
+                        onAcceptOffer = {},
+                        onDismissOffer = {},
+                        onDismiss = {},
+                        onDictionaryChip = { chosen += it },
+                    ),
+                )
+            }
+        }
+        compose.onNode(hasText("objective") and isSelectable()).assertIsSelected()
+        compose.onNode(hasText("of") and isSelectable()).assertIsNotEnabled()
+        compose.onNode(hasText("channeling") and isSelectable()).performClick()
+        assertEquals(listOf(1), chosen)
+
+        val other = first.copy(
+            lines = listOf(AnswerLine(null, "channeling · noun", english)),
+            selected = 1,
+            switched = true,
+        )
+        stack = stack.withDictionary(stack.top.request, other)
+        compose.onNodeWithText("channeling · noun").assertExists()
+        compose.onNodeWithText("objective · noun").assertDoesNotExist()
+        compose.onNode(hasText("channeling") and isSelectable()).assertIsSelected()
+        compose.onNodeWithText("simple to do").assertExists()
     }
 }

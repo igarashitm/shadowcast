@@ -663,6 +663,43 @@ class LookupEngineTest {
         )
     }
 
+    private fun wordEntry(word: String, gloss: String) = DictionaryResult(
+        DictionaryHit(word, word, listOf(DictionaryEntry(word, null, "noun", listOf(Sense(gloss))))),
+        LookupLanguage.ENGLISH,
+        "From Wiktionary, by its contributors, CC BY-SA 4.0 and GFDL.",
+        "English (Wiktionary)",
+    )
+
+    @Test
+    fun aTwoWordSelectionsCardHasChipsAndSwitchesWithoutTheModel() = runTest {
+        val entries = mapOf(
+            "objective" to wordEntry("objective", "A goal."),
+            "channeling" to wordEntry("channeling", "Directing."),
+        )
+        val model = FakeModel()
+        val engine =
+            LookupEngine(Explainer(model, ModelGate(), log, clock = { 0L }), FakeTranslator(), log) { request ->
+                entries[request.expression] ?: entries[request.expression.split(" ").first()]
+            }
+        val request =
+            LookupRequest(
+                "objective channeling",
+                "An objective channeling of effort.",
+                null,
+                LookupLanguage.ENGLISH,
+                LookupLanguage.ENGLISH,
+            )
+        val first = engine.lookUp(request).toList().filterIsInstance<LookupUpdate.Answer>().first()
+        val card = first.sections.first() as AnswerSection.Dictionary
+        assertEquals(listOf("objective", "channeling"), card.chips.map { it.text })
+        assertEquals("today's match first", 0, card.selected)
+
+        val prompts = model.prompts.size
+        val switched = engine.dictionaryCard(request, card.chips[1])
+        assertEquals("channeling · noun", switched?.lines?.first()?.text)
+        assertEquals("the model isn't asked again", prompts, model.prompts.size)
+    }
+
     @Test
     fun noSenseFittingFallsBackToTheExplanation() = runTest {
         val model = FakeModel(chunks = listOf("Sense: none\nReason: A bakery."), then = englishAnswerChunks)

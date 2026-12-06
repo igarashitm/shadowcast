@@ -28,6 +28,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -100,6 +101,8 @@ class LookupSheetActions(
     val onDownloadPack: (DictionaryPackInfo) -> Unit = {},
     /** Opens Settings, from the "Limited" indicator's explanation. */
     val onOpenSettings: () -> Unit = {},
+    /** Switches the 📖 card to chip n of the selection's words and phrases (#87). */
+    val onDictionaryChip: (Int) -> Unit = {},
 )
 
 /**
@@ -349,6 +352,9 @@ private fun SectionCard(
             }
         },
     ) {
+        if (section is AnswerSection.Dictionary && section.chips.isNotEmpty()) {
+            DictionaryChipRow(section, actions.onDictionaryChip)
+        }
         section.lines.forEachIndexed { i, line ->
             val index = first + i
             val selected = stack.selection?.takeIf { it.line == index }?.words
@@ -361,6 +367,22 @@ private fun SectionCard(
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.End,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            )
+        }
+    }
+}
+
+/** The selection's words and phrases as chips (#87): the selected one marked, those without an entry disabled. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DictionaryChipRow(section: AnswerSection.Dictionary, onChoose: (Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 4.dp)) {
+        section.chips.forEachIndexed { i, chip ->
+            FilterChip(
+                selected = i == section.selected,
+                onClick = { onChoose(i) },
+                enabled = chip.hasEntry,
+                label = { Text(chip.text) },
             )
         }
     }

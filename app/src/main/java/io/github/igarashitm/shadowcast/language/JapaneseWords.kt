@@ -4,7 +4,13 @@ import com.atilika.kuromoji.ipadic.Tokenizer
 import io.github.igarashitm.shadowcast.asr.TimedToken
 
 /** One morpheme as Kuromoji found it: its text, dictionary form and reading (katakana), when known. */
-data class WordForm(val surface: String, val base: String?, val reading: String?)
+data class WordForm(
+    val surface: String,
+    val base: String?,
+    val reading: String?,
+    /** Kuromoji's first-level part of speech (e.g. 動詞, 助動詞), when known. */
+    val pos: String? = null,
+)
 
 /** A word of Japanese text: [text] at characters [start] until [end] of the source, made of [forms]. */
 data class JapaneseWord(val text: String, val start: Int, val end: Int, val forms: List<WordForm>) {
@@ -48,14 +54,19 @@ object JapaneseWords {
         tokenizer.tokenize("準備")
     }
 
-    /** A morpheme as Kuromoji tags it: its [surface] and first-level part of speech ([pos], e.g. フィラー, 名詞). */
-    data class Morpheme(val surface: String, val pos: String)
+    /**
+     * A morpheme as Kuromoji tags it: its [surface], first-level part of speech ([pos], e.g. フィラー,
+     * 名詞), dictionary form ([base], when Kuromoji knows it) and offset in the text ([start]).
+     */
+    data class Morpheme(val surface: String, val pos: String, val base: String? = null, val start: Int = 0)
 
     /** [text]'s morphemes in order, for rules that need the part of speech (#86's filler cleanup). */
     fun morphemes(text: String): List<Morpheme> = if (text.isBlank()) {
         emptyList()
     } else {
-        tokenizer.tokenize(text).map { Morpheme(it.surface, it.partOfSpeechLevel1) }
+        tokenizer.tokenize(text).map {
+            Morpheme(it.surface, it.partOfSpeechLevel1, it.baseForm.takeIf { b -> b != "*" }, it.position)
+        }
     }
 
     fun words(text: String): List<JapaneseWord> {
@@ -66,7 +77,12 @@ object JapaneseWords {
             val surface = token.surface
             if (surface.isBlank()) continue
             val start = token.position
-            val form = WordForm(surface, token.baseForm.takeIf { it != "*" }, token.reading.takeIf { it != "*" })
+            val form = WordForm(
+                surface,
+                token.baseForm.takeIf { it != "*" },
+                token.reading.takeIf { it != "*" },
+                token.partOfSpeechLevel1,
+            )
             val pos1 = token.partOfSpeechLevel1
             val pos2 = token.partOfSpeechLevel2
             val previous = out.lastOrNull()

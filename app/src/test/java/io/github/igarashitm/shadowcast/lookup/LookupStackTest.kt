@@ -208,4 +208,35 @@ class LookupStackTest {
         val movedOn = loading.push(LookupCard(request("tributary"), LookupStatus.Loading))
         assertSame(movedOn, movedOn.withRequest(plain, detailed))
     }
+
+    @Test
+    fun switchingTheDictionaryChipKeepsTheAnswerAndOutlivesLaterUpdates() {
+        val english = LookupLanguage.ENGLISH
+        val request = LookupRequest("objective channeling", "context", null, english, english)
+        val chips = listOf(DictionaryChip("objective", "objective"), DictionaryChip("channeling", "channeling"))
+        val first = AnswerSection.Dictionary("pack", listOf(AnswerLine(null, "objective", english)), "", chips, 0)
+        val explanation = AnswerSection.Explanation(
+            LookupSource.GeminiNano,
+            listOf(AnswerLine("Meaning", "aimed", english)),
+        )
+        val stack = LookupStack.of(LookupCard(request, LookupStatus.Answer(listOf(first, explanation), done = false)))
+
+        val other = AnswerSection.Dictionary(
+            "pack",
+            listOf(AnswerLine(null, "channeling", english)),
+            "",
+            chips,
+            1,
+            switched = true,
+        )
+        val switched = stack.withDictionary(request, other)
+        assertEquals(listOf(other, explanation), (switched.top.status as LookupStatus.Answer).sections)
+
+        val more = AnswerSection.Explanation(
+            LookupSource.GeminiNano,
+            explanation.lines + AnswerLine("Nuance", "formal", english),
+        )
+        val later = switched.withStatus(request, LookupStatus.Answer(listOf(first, more), done = true))
+        assertEquals("the chosen chip stays", listOf(other, more), (later.top.status as LookupStatus.Answer).sections)
+    }
 }

@@ -327,5 +327,11 @@ class DictionaryTest {
         assertTrue("in dictionary form", DictionaryLookup.covers("勉強する", "勉強し", "ja", verb))
         assertFalse(DictionaryLookup.covers("勉強", "勉強し", "ja", verb))
         assertTrue("a single morpheme", DictionaryLookup.covers("前", "前", "ja", listOf(WordForm("前", "前", "マエ"))))
+        val inflected = listOf(
+            WordForm("食べ", "食べる", "タベ", "動詞"),
+            WordForm("まし", "ます", "マシ", "助動詞"),
+            WordForm("た", "た", "タ", "助動詞"),
+        )
+        assertTrue("an inflected verb in dictionary form", DictionaryLookup.covers("食べる", "食べました", "ja", inflected))
     }
 }

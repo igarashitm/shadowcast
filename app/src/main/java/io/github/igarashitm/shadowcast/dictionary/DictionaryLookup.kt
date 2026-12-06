@@ -40,7 +40,8 @@ object DictionaryLookup {
      * falls back to its first word (#85). An idiom found as written or in its dictionary form covers
      * it, as does one that leaves out a single word around it ("got the hang of" in "got the hang of
      * it"); the one word left out has to be a function word ([FUNCTION_WORDS]). Japanese is covered by the selection itself or the selection with its last morpheme in
-     * dictionary form, not by one morpheme of a compound.
+     * dictionary form, or by its first morpheme's dictionary form when the rest only inflects it (食べる
+     * for 食べました), not by one morpheme of a compound.
      */
     fun covers(matched: String, expression: String, language: String, forms: List<WordForm> = emptyList()): Boolean {
         if (language == Languages.JAPANESE) {
@@ -49,7 +50,8 @@ object DictionaryLookup {
                 expression.trim { !it.isLetterOrDigit() },
                 forms.dropLast(1).joinToString("") { it.surface } + (forms.last().base ?: forms.last().surface),
             )
-            return matched in whole
+            val inflected = forms.first().base == matched && forms.drop(1).all { it.pos in INFLECTION }
+            return matched in whole || inflected
         }
         val selected = words(expression).map { it.lowercase() }
         if (selected.size <= 1) return true
@@ -78,11 +80,18 @@ object DictionaryLookup {
         "his", "its", "our", "their", "to",
     )
 
+    /** An article, pronoun or "to": no chip of its own (#87), and an entry may leave it out ([covers]). */
+    fun isFunctionWord(word: String): Boolean = word.lowercase() in FUNCTION_WORDS
+
     /** Word by word the same, allowing the forms the lemmatizer relates ("got" and "get"). */
     private fun sameWords(a: List<String>, b: List<String>): Boolean = a.size == b.size &&
         a.indices.all { i -> a[i] == b[i] || b[i] in Lemmatizer.english(a[i]) || a[i] in Lemmatizer.english(b[i]) }
 
-    private fun words(text: String): List<String> = text.split(Regex("\\s+"))
+    /** Parts of speech that only inflect the word before them (食べ・まし・た), so its dictionary form covers them. */
+    private val INFLECTION = setOf("助動詞", "助詞")
+
+    /** [text]'s words without the punctuation around them, as selections are matched. */
+    fun words(text: String): List<String> = text.split(Regex("\\s+"))
         .map { w -> w.trim { !it.isLetterOrDigit() && it != '\'' && it != '-' } }
         .filter { it.isNotEmpty() }
 
