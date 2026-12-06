@@ -2,9 +2,14 @@ package io.github.igarashitm.shadowcast.benchmark
 
 import io.github.igarashitm.shadowcast.download.AudioDownloader
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -46,5 +51,53 @@ class TranslationModelStoreTest {
         store.delete(model)
         assertEquals(model.files.size, store.missing(model).size)
         assertFalse(store.isReady(TranslationModel.ELAN_JA_EN))
+    }
+
+    /** A store whose downloads never reach the network: every request gets [body], and is counted. */
+    private fun offline(body: String, requests: MutableList<String>) = TranslationModelStore(
+        root,
+        AudioDownloader(
+            OkHttpClient.Builder().addInterceptor { chain ->
+                requests += chain.request().url.toString()
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("application/octet-stream".toMediaType()))
+                    .build()
+            }.build(),
+        ) { Long.MAX_VALUE },
+    )
+
+    @Test
+    fun aDamagedDownloadIsRefusedAndNothingOfItIsKept() {
+        val requests = mutableListOf<String>()
+        val store = offline("not the model", requests)
+        val failed = runCatching { runBlocking { store.download(TranslationModel.M2M100) { _, _ -> } } }
+        assertTrue(failed.exceptionOrNull()?.message.orEmpty(), failed.exceptionOrNull() is IOException)
+        assertTrue(failed.exceptionOrNull()?.message.orEmpty().contains("damaged"))
+        assertEquals(1, requests.size)
+        assertTrue(requests.single().contains(TranslationModel.M2M100_REVISION))
+        assertEquals(emptyList<String>(), store.dir(TranslationModel.M2M100).listFiles().orEmpty().map { it.name })
+        assertFalse(store.isReady(TranslationModel.M2M100))
+    }
+
+    @Test
+    fun filesAlreadyThereAreNotDownloadedAgain() {
+        val requests = mutableListOf<String>()
+        val store = offline("unused", requests)
+        val dir = store.dir(TranslationModel.M2M100).apply { mkdirs() }
+        for (file in TranslationModel.M2M100.files) File(dir, file.name).writeText("kept")
+        runBlocking { store.download(TranslationModel.M2M100) { _, _ -> } }
+        assertEquals(emptyList<String>(), requests)
+    }
+
+    @Test
+    fun elanMtCantBeDownloaded() {
+        val requests = mutableListOf<String>()
+        val failed = runCatching { runBlocking { offline("x", requests).download(model) { _, _ -> } } }
+        assertTrue(failed.exceptionOrNull()?.message.orEmpty().contains("load its files instead"))
+        assertEquals(emptyList<String>(), requests)
     }
 }
