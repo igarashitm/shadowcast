@@ -6,21 +6,21 @@
     <string name="library_add_podcast">ポッドキャストを追加</string>
     <string name="library_open_audio_file">音声ファイルを開く</string>
     <string name="library_tab_podcasts">ポッドキャスト</string>
-    <string name="library_tab_up_next">次に再生</string>
+    <string name="library_tab_up_next">プレイリスト</string>
     <string name="library_tab_recent">最近</string>
     <string name="library_remove_episode_title">エピソードを削除しますか？</string>
     <string name="library_remove_file_text">「%1$s」とその文字起こしを Shadowcast から削除します。音声ファイル自体は削除されません。</string>
     <string name="library_remove_recent_text">「%1$s」を再生位置と文字起こしとともに「最近」から削除します。ポッドキャストには残ります。</string>
     <string name="library_untitled">無題</string>
 
-    <string name="library_up_next_empty">「次に再生」は空です。\n\n新しくダウンロードしたエピソードは自動で追加されます。各エピソードのメニューからも追加できます。エピソードが終わると、次のエピソードが始まります。</string>
+    <string name="library_up_next_empty">プレイリストは空です。\n\n新しくダウンロードしたエピソードは自動で追加されます。各エピソードのメニューからも追加できます。エピソードが終わると、次のエピソードが始まります。</string>
     <string name="library_drag_to_reorder">ドラッグして並べ替え</string>
     <string name="library_waiting_for_download">ダウンロード待ち</string>
     <string name="library_time_left">残り %1$s</string>
-    <string name="library_play_next">すぐ次に再生</string>
+    <string name="library_play_next">次に再生</string>
     <string name="library_move_to_end">最後に移動</string>
-    <string name="library_remove_from_up_next">「次に再生」から削除</string>
-    <string name="library_add_to_up_next">「次に再生」に追加</string>
+    <string name="library_remove_from_up_next">プレイリストから削除</string>
+    <string name="library_add_to_up_next">プレイリストに追加</string>
     <string name="library_transcript_ready">文字起こし済み</string>
     <string name="library_publisher_transcript">配信元の文字起こし</string>
     <string name="library_transcribing">文字起こし中</string>
@@ -103,7 +103,7 @@
 
     <string name="library_back_to_podcasts">‹ ポッドキャスト</string>
     <string name="library_refresh">更新</string>
-    <string name="library_menu_downloads_and_up_next">ダウンロードと「次に再生」…</string>
+    <string name="library_menu_downloads_and_up_next">ダウンロードとプレイリスト…</string>
     <string name="library_menu_language">言語…</string>
     <string name="library_menu_language_current">言語：%1$s…</string>
     <string name="library_menu_retranscribe">ダウンロード済みエピソードの文字起こしをやり直す…</string>
@@ -127,10 +127,10 @@
     <string name="library_add_failed">このポッドキャストを追加できませんでした（%1$s）。アドレスを確認して、もう一度お試しください。</string>
     <string name="library_search_failed">検索に失敗しました。もう一度お試しください。</string>
 
-    <string name="library_downloads_and_up_next">ダウンロードと「次に再生」</string>
+    <string name="library_downloads_and_up_next">ダウンロードとプレイリスト</string>
     <string name="library_download_new">新しいエピソードをダウンロード</string>
     <string name="library_keep_newest">ダウンロードしておく未再生の最新エピソード：</string>
-    <string name="library_join_up_next">新しいダウンロードを「次に再生」に追加：</string>
+    <string name="library_join_up_next">新しいダウンロードをプレイリストに追加：</string>
     <string name="library_queue_end">最後に</string>
     <string name="library_queue_front">先頭に</string>
     <string name="library_queue_off">追加しない</string>

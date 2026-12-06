@@ -51,17 +51,17 @@
     <string name="settings_speaker_custom_detail">ご自身でダウンロードした sherpa-onnx の話者埋め込みモデル（.onnx）です。個人利用に限ってライセンスされたものなども使えます。アプリ内にコピーされ、端末の外に出ることはありません。</string>
     <string name="settings_speaker_choose_file">ファイルを選択…</string>
 
-    <string name="settings_section_up_next">次に再生</string>
-    <string name="settings_queue_downloads_title">新しいダウンロードを「次に再生」に追加</string>
-    <string name="settings_new_podcast_queue_title">新しいポッドキャストの「次に再生」への追加</string>
+    <string name="settings_section_up_next">プレイリスト</string>
+    <string name="settings_queue_downloads_title">新しいダウンロードをプレイリストに追加</string>
+    <string name="settings_new_podcast_queue_title">新しいポッドキャストのプレイリストへの追加</string>
     <string name="settings_new_podcast_queue_summary">新しく登録したポッドキャストのダウンロードの追加先です。ポッドキャストごとにそのページで変更できます。</string>
     <string name="settings_new_podcast_queue_apply_title">登録済みのポッドキャストにも適用しますか？</string>
     <string name="settings_new_podcast_queue_apply_text">新しく登録するポッドキャストは「%1$s」になります。登録済みのポッドキャストは、すべてに適用しない限りそれぞれの設定のままです。</string>
     <string name="settings_new_podcast_queue_apply_all">すべてに適用</string>
     <string name="settings_new_podcast_queue_only_new">新しいものだけ</string>
-    <string name="settings_transcribe_ahead_title">「次に再生」を先に文字起こし</string>
+    <string name="settings_transcribe_ahead_title">プレイリストを先に文字起こし</string>
     <string name="settings_transcribe_ahead_summary">Shadowcast を開いている間、ダウンロード済みの次の 2 エピソードを文字起こしして準備しておきます。電池を使います。端末内の文字起こしはアプリを開いている間だけ動きます。</string>
-    <string name="settings_continue_queue_title">「次に再生」を続けて再生</string>
+    <string name="settings_continue_queue_title">プレイリストを続けて再生</string>
     <string name="settings_continue_queue_summary">エピソードが終わると次を再生します。フレーズをくり返している間は、その場にとどまります。</string>
 
     <string name="settings_section_retranscribe">文字起こしをやり直す</string>
@@ -139,7 +139,7 @@
     <string name="settings_pause_to_repeat_tone">一時停止のたびに音を鳴らす</string>
     <string name="settings_pause_to_repeat_tone_summary">短く小さな音で、意図的な一時停止だとわかります。</string>
     <string name="settings_section_sync">同期 (試験的)</string>
-    <string name="settings_sync_summary">購読、再生済み、再生位置、「次に再生」を、Google ドライブ (または他のストレージアプリ) に置いた 1 つのファイルで端末間でそろえます。1 台でファイルを作成し、他の端末で同じファイルを選んでください。アプリはそのファイルだけを読み書きし、同期のための通信はしません。ファイルはストレージアプリが運び、そこで見えます。ダウンロード、文字起こし、設定は同期しません。</string>
+    <string name="settings_sync_summary">購読、再生済み、再生位置、プレイリストを、Google ドライブ (または他のストレージアプリ) に置いた 1 つのファイルで端末間でそろえます。1 台でファイルを作成し、他の端末で同じファイルを選んでください。アプリはそのファイルだけを読み書きし、同期のための通信はしません。ファイルはストレージアプリが運び、そこで見えます。ダウンロード、文字起こし、設定は同期しません。</string>
     <string name="settings_sync_file">同期ファイル: %1$s</string>
     <string name="settings_sync_file_unknown">選択済み</string>
     <string name="settings_sync_last">最終同期 %1$s</string>
