@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.ai
 
 import io.github.igarashitm.shadowcast.asr.ParakeetEngine
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.lookup.AnswerPath
 import io.github.igarashitm.shadowcast.lookup.LanguageModel
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
@@ -48,8 +49,16 @@ class OnDeviceLookupModel(
         parakeet.beforeLoad = { close("Parakeet needs the memory") }
     }
 
-    /** The model a lookup in [language] uses, or null when the feature is off or none is downloaded. */
-    fun forLookup(language: String, enabled: Boolean, chosen: String?): LanguageModel? {
+    /**
+     * The model a lookup in [language] uses, or null when the feature is off or none is downloaded;
+     * [pathOverride] (a debug setting) replaces its catalogue answer path.
+     */
+    fun forLookup(
+        language: String,
+        enabled: Boolean,
+        chosen: String?,
+        pathOverride: AnswerPath? = null,
+    ): LanguageModel? {
         if (!enabled) return null
         val model = LlmChoice.forLookup(language, chosen, store.installed()) ?: return null
         return object : LanguageModel {
@@ -61,7 +70,7 @@ class OnDeviceLookupModel(
 
             override val modelName: String = model.name
 
-            override val answerPath = model.answerPath
+            override val answerPath = AnswerPath.effective(model.answerPath, pathOverride)
         }
     }
 

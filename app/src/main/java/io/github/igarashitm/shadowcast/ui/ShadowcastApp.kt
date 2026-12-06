@@ -171,6 +171,8 @@ fun ShadowcastApp(
                         onSpeakerReport = vm::speakerReport,
                         lookupAnswerDirectly = settings.lookupAnswerDirectly,
                         onLookupAnswerDirectly = { on -> settingsVm.update { it.copy(lookupAnswerDirectly = on) } },
+                        answerPath = settings.debugAnswerPath,
+                        onAnswerPath = { path -> settingsVm.update { it.copy(debugAnswerPath = path) } },
                         slowParakeet = settings.debugSlowParakeet,
                         onSlowParakeet = { on -> settingsVm.update { it.copy(debugSlowParakeet = on) } },
                         centerSpeakers = settings.debugCenterSpeakers,

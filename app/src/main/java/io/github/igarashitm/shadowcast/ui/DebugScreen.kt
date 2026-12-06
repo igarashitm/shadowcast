@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -41,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.lookup.AnswerPath
 import io.github.igarashitm.shadowcast.sync.SyncStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -53,6 +57,9 @@ fun DebugScreen(
     onSpeakerReport: () -> Unit,
     lookupAnswerDirectly: Boolean,
     onLookupAnswerDirectly: (Boolean) -> Unit,
+    /** The answer path every downloadable model uses ([AnswerPath] name), or empty for the catalogue's. */
+    answerPath: String = "",
+    onAnswerPath: (String) -> Unit = {},
     slowParakeet: Boolean,
     onSlowParakeet: (Boolean) -> Unit,
     centerSpeakers: Boolean,
@@ -104,6 +111,7 @@ fun DebugScreen(
                 Text("Lookups: ask Gemini Nano to answer in the lookup language (experiment)", Modifier.weight(1f))
                 Switch(checked = lookupAnswerDirectly, onCheckedChange = onLookupAnswerDirectly)
             }
+            AnswerPathRow(answerPath, onAnswerPath)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Parakeet: count recognition as 10× slower (tries the speed note)", Modifier.weight(1f))
                 Switch(checked = slowParakeet, onCheckedChange = onSlowParakeet)
@@ -211,4 +219,34 @@ private fun share(context: Context, text: String) {
         putExtra(Intent.EXTRA_TEXT, text)
     }
     context.startActivity(Intent.createChooser(send, "Share debug log"))
+}
+
+/** The answer paths the debug setting offers, by setting value: empty for each model's own. */
+private val ANSWER_PATHS = listOf(
+    "" to "Default (the catalogue's)",
+    AnswerPath.ENGLISH_ML_KIT.name to "English + ML Kit",
+    AnswerPath.ENGLISH_SELF.name to "English + the model's translation",
+    AnswerPath.DIRECT.name to "Direct",
+)
+
+/** Overrides the answer path of every downloadable model, for comparing them in real use (#73). */
+@Composable
+private fun AnswerPathRow(value: String, onChoose: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Lookups: answer path for on-device models", Modifier.weight(1f))
+        Box {
+            TextButton(onClick = { open = true }) {
+                Text(ANSWER_PATHS.firstOrNull { it.first == value }?.second ?: value)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                for ((key, label) in ANSWER_PATHS) {
+                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                        open = false
+                        onChoose(key)
+                    })
+                }
+            }
+        }
+    }
 }

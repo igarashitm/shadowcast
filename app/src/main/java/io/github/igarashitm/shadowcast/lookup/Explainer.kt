@@ -129,6 +129,7 @@ class Explainer(
             else -> AnswerPath.ENGLISH_ML_KIT
         }
         val asked = if (path == AnswerPath.ENGLISH_ML_KIT) LANGUAGE else target ?: LANGUAGE
+        if (onDevice && target != null) log.i("Answer path for ${chosen.modelName}: $path")
         val prompt =
             LookupPrompt.build(
                 expression,

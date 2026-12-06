@@ -273,6 +273,7 @@ class ExplainerTest {
             local.prompts[1],
         )
         assertEquals(2, holds)
+        assertTrue(log.lines.toString(), "I Answer path for Qwen: ENGLISH_SELF" in log.lines)
     }
 
     @Test

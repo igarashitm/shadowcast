@@ -21,4 +21,13 @@ enum class AnswerPath {
      * model didn't follow, ML Kit translates it ([AnswerLanguage]).
      */
     DIRECT,
+    ;
+
+    companion object {
+        /** The path from a setting's value (a name), or null for none or one not known. */
+        fun fromSetting(value: String): AnswerPath? = entries.firstOrNull { it.name == value }
+
+        /** A model's path: the debug [override] when there is one, else the catalogue's [own]. */
+        fun effective(own: AnswerPath, override: AnswerPath?): AnswerPath = override ?: own
+    }
 }

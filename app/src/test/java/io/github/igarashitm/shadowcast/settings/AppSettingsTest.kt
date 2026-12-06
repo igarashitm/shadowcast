@@ -102,4 +102,12 @@ class AppSettingsTest {
         prefs.edit().putString("newPodcastQueueMode", "Sideways").commit()
         assertEquals(QueueMode.End, AppSettings(prefs).current.newPodcastQueueMode)
     }
+
+    @Test
+    fun theDebugAnswerPathIsKeptUntilSetBack() {
+        val prefs = MemoryPreferences()
+        assertEquals("each model's own", "", AppSettings(prefs).current.debugAnswerPath)
+        AppSettings(prefs).update { it.copy(debugAnswerPath = "ENGLISH_SELF") }
+        assertEquals("ENGLISH_SELF", AppSettings(prefs).current.debugAnswerPath)
+    }
 }

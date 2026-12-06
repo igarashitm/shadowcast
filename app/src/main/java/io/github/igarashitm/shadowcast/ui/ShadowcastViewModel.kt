@@ -46,6 +46,7 @@ import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.language.Words
 import io.github.igarashitm.shadowcast.lookup.AnswerLanguage
+import io.github.igarashitm.shadowcast.lookup.AnswerPath
 import io.github.igarashitm.shadowcast.lookup.DictionaryOffer
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
@@ -315,7 +316,12 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             modelGate,
             enabled = { settings.current.useGeminiNano },
             local = { language ->
-                app.container.onDeviceLookup.forLookup(language.code, settings.current.onDeviceLlm, chosenLlm())
+                app.container.onDeviceLookup.forLookup(
+                    language.code,
+                    settings.current.onDeviceLlm,
+                    chosenLlm(),
+                    AnswerPath.fromSetting(settings.current.debugAnswerPath),
+                )
             },
         ),
         app.container.translator,
