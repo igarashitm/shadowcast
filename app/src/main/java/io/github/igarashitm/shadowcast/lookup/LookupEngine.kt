@@ -271,11 +271,18 @@ class LookupEngine(
         val picked = senses[choice.number - 1]
         log.i("The model picked sense ${choice.number} of ${senses.size}")
         val reason = choice.reason?.let { english ->
-            val ready = translator.isReady(Explainer.LANGUAGE.code, request.answer.code) ||
-                prepareQuietly(Explainer.LANGUAGE, request.answer)
-            if (ready && request.answer != Explainer.LANGUAGE) {
-                translate(english, Explainer.LANGUAGE, request.answer)
-            } else {
+            try {
+                val ready = translator.isReady(Explainer.LANGUAGE.code, request.answer.code) ||
+                    prepareQuietly(Explainer.LANGUAGE, request.answer)
+                if (ready && request.answer != Explainer.LANGUAGE) {
+                    translate(english, Explainer.LANGUAGE, request.answer)
+                } else {
+                    english
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.w("Translating the sense's reason failed; showing it in English", e)
                 english
             }
         }

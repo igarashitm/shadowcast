@@ -41,7 +41,11 @@ class LookupEngineTest {
         }
     }
 
-    private class FakeTranslator(var ready: Boolean = true, val failDownload: Boolean = false) : Translator {
+    private class FakeTranslator(
+        var ready: Boolean = true,
+        val failDownload: Boolean = false,
+        val failTranslate: Boolean = false,
+    ) : Translator {
         val downloads = mutableListOf<String>()
         val pairs = mutableListOf<Pair<String, String>>()
 
@@ -54,6 +58,7 @@ class LookupEngineTest {
         }
 
         override suspend fun translate(text: String, source: String, target: String): String {
+            if (failTranslate) throw IllegalStateException("translator broke")
             pairs += source to target
             return "[$target] $text"
         }
@@ -569,6 +574,83 @@ class LookupEngineTest {
         assertTrue("the whole entry stays below", last.sections[1] is AnswerSection.Dictionary)
         assertTrue("no explanation", last.sections.none { it is AnswerSection.Explanation })
         assertTrue(log.lines.toString(), "I The model picked sense 2 of 2" in log.lines)
+    }
+
+    /** "critical" as en-ja has it: two entries, so sense 3 is the second entry's first. */
+    private val twoEntries = DictionaryResult(
+        DictionaryHit(
+            "critical",
+            "critical",
+            listOf(
+                DictionaryEntry(
+                    "critical",
+                    null,
+                    "adjective",
+                    listOf(Sense("〔finding fault〕批判的な"), Sense("〔crucial〕重大な")),
+                ),
+                DictionaryEntry(
+                    "critical",
+                    null,
+                    "adjective",
+                    listOf(Sense("〔of a crisis〕危篤の", listOf("He is in critical condition."))),
+                ),
+            ),
+        ),
+        LookupLanguage.JAPANESE,
+        "From Wiktionary, by its contributors, CC BY-SA 4.0 and GFDL.",
+        "English → 日本語",
+    )
+
+    private fun criticalRequest() = LookupRequest(
+        "critical",
+        "The patient is in critical condition.",
+        null,
+        LookupLanguage.ENGLISH,
+        LookupLanguage.JAPANESE,
+    )
+
+    @Test
+    fun aReasonThatCantBeTranslatedIsShownInEnglish() = runTest {
+        val model = FakeModel(chunks = listOf("Sense: 3\nReason: Health."))
+        val last = dictionaryEngine(model, FakeTranslator(failTranslate = true), twoEntries)
+            .lookUp(criticalRequest()).toList().last() as LookupUpdate.Answer
+        assertTrue(last.done)
+        assertEquals(AnswerNote.SenseReason("Health."), last.sections.first().lines.last().note)
+        assertTrue(log.lines.toString(), log.lines.any { it.startsWith("W Translating the sense's reason failed") })
+    }
+
+    @Test
+    fun thePickOfSenseSixOfEightAcrossTwoEntriesStaysOnTheCard() = runTest {
+        val glosses = listOf("批判的な", "重大な", "臨界の", "決定的な")
+        val eight = DictionaryResult(
+            DictionaryHit(
+                "critical",
+                "critical",
+                listOf(
+                    DictionaryEntry("critical", null, "adjective", glosses.map { Sense("〔a〕$it") }),
+                    DictionaryEntry("critical", null, "adjective", glosses.map { Sense("〔b〕$it") }),
+                ),
+            ),
+            LookupLanguage.JAPANESE,
+            "From Wiktionary, by its contributors, CC BY-SA 4.0 and GFDL.",
+            "English → 日本語",
+        )
+        val model = FakeModel(LanguageModel.Availability.UNAVAILABLE)
+        val local = FakeModel(chunks = listOf("Sense: 6\nReason: Serious illness."))
+        val explainer = Explainer(model, ModelGate(), log, clock = { 0L }, local = { local })
+        val engine = LookupEngine(explainer, FakeTranslator(), log) { eight }
+        val request = criticalRequest()
+        val updates = LookupUpdates({ text, _ -> listOf(0 until text.length) })
+        var stack = LookupStack.of(LookupCard(request, LookupStatus.Loading))
+        engine.lookUp(request).collect { update -> stack = updates.change(request, update)(stack) }
+
+        val status = stack.top.status as LookupStatus.Answer
+        assertTrue(status.done)
+        val inContext = status.sections.first() as AnswerSection.InContext
+        assertEquals("〔b〕重大な", inContext.lines[1].text)
+        assertEquals(AnswerNote.SenseReason("[ja] Serious illness."), inContext.lines.last().note)
+        assertTrue(status.sections[1] is AnswerSection.Dictionary)
+        assertTrue("no asking card left", status.sections.none { it is AnswerSection.Explanation })
     }
 
     @Test
