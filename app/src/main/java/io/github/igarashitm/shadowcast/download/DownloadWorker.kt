@@ -19,8 +19,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Downloads one episode. Retryable failures (network, server errors) return [Result.retry], so
- * WorkManager tries again with backoff and the partial file is resumed; after [MAX_ATTEMPTS] or a
- * permanent failure the episode shows the error, and a notification says so.
+ * WorkManager tries again with backoff and the partial file is resumed; after
+ * [DownloadRules.MAX_ATTEMPTS] or a permanent failure the episode shows the error, and a
+ * notification says so ([DownloadRules] decides what each attempt leaves behind).
  *
  * While it runs, the worker is foreground work with the shared progress notification
  * ([DownloadNotifications]), so Android doesn't pause a long download in the background. Android
@@ -65,29 +66,35 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
             val durationMs = runCatching { AudioDecoder.durationMs(applicationContext, uri.toUri()) }.getOrDefault(0L)
             val key = AudioFileKey.of(applicationContext, uri.toUri())
             episodes.finishDownload(id, uri, durationMs, key)
-            if (episode.audioKey != null && key != null && episode.audioKey != key) {
+            val finish = DownloadRules.afterSuccess(
+                episode.audioKey,
+                key,
+                played = episode.playedAt != null,
+                queueNewDownloads = container.settings.current.queueNewDownloads,
+            )
+            if (finish.redoTranscripts) {
                 DebugLog.i(
                     "Downloads",
                     "\"${episode.title}\" is a different file than before (other ads?); transcripts timed by it are redone",
                 )
                 container.episodes.resetDeviceTranscript(id)
             }
-            if (container.settings.current.queueNewDownloads && episode.playedAt == null) {
+            if (finish.queue) {
                 val mode = episode.podcastId?.let { container.podcasts.queueMode(it) } ?: QueueMode.End
                 container.episodes.addNewDownload(id, mode)
             }
             DebugLog.i("Downloads", "Downloaded \"${episode.title}\" (${target.length() / 1024} KiB, $durationMs ms)")
             Result.success()
         } catch (e: CancellationException) {
-            if (stopReason != WorkInfo.STOP_REASON_CANCELLED_BY_APP) {
+            DownloadRules.afterStop(cancelled = stopReason == WorkInfo.STOP_REASON_CANCELLED_BY_APP)?.let { state ->
                 withContext(NonCancellable) {
-                    episodes.setDownload(id, DownloadState.Queued, AudioDownloader.partFile(target).length(), null)
+                    episodes.setDownload(id, state, AudioDownloader.partFile(target).length(), null)
                 }
             }
             throw e
         } catch (e: DownloadException) {
             val bytes = AudioDownloader.partFile(target).length()
-            if (e.retryable && runAttemptCount + 1 < MAX_ATTEMPTS) {
+            if (DownloadRules.afterFailure(e.reason, runAttemptCount) == DownloadRules.AfterFailure.Retry) {
                 DebugLog.w("Downloads", "\"${episode.title}\": ${e.message} (will retry)")
                 episodes.setDownload(id, DownloadState.Queued, bytes, e.reason.encode())
                 Result.retry()
@@ -123,7 +130,6 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
         const val KEY_EPISODE = "episode"
         const val KEY_DOWNLOADED = "downloaded"
         const val KEY_TOTAL = "total"
-        private const val MAX_ATTEMPTS = 6
         private const val PROGRESS_INTERVAL_MS = 1_000L
 
         /** Never fill the device: keep this much free after the download. */
