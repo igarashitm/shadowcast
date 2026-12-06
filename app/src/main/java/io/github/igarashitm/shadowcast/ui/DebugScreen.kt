@@ -62,6 +62,9 @@ fun DebugScreen(
     /** The answer path every downloadable model uses ([AnswerPath] name), or empty for the catalogue's. */
     answerPath: String = "",
     onAnswerPath: (String) -> Unit = {},
+    /** Whether the model picks the dictionary sense in context (#85); off explains as before. */
+    sensePick: Boolean = true,
+    onSensePick: (Boolean) -> Unit = {},
     slowParakeet: Boolean,
     onSlowParakeet: (Boolean) -> Unit,
     centerSpeakers: Boolean,
@@ -114,6 +117,10 @@ fun DebugScreen(
                 Switch(checked = lookupAnswerDirectly, onCheckedChange = onLookupAnswerDirectly)
             }
             AnswerPathRow(answerPath, onAnswerPath)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Lookups: pick a dictionary sense in context (#85)", Modifier.weight(1f))
+                Switch(checked = sensePick, onCheckedChange = onSensePick)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Parakeet: count recognition as 10× slower (tries the speed note)", Modifier.weight(1f))
                 Switch(checked = slowParakeet, onCheckedChange = onSlowParakeet)

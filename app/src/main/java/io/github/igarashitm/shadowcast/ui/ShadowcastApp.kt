@@ -175,6 +175,8 @@ fun ShadowcastApp(
                         onLookupAnswerDirectly = { on -> settingsVm.update { it.copy(lookupAnswerDirectly = on) } },
                         answerPath = settings.debugAnswerPath,
                         onAnswerPath = { path -> settingsVm.update { it.copy(debugAnswerPath = path) } },
+                        sensePick = settings.debugSensePick,
+                        onSensePick = { on -> settingsVm.update { it.copy(debugSensePick = on) } },
                         slowParakeet = settings.debugSlowParakeet,
                         onSlowParakeet = { on -> settingsVm.update { it.copy(debugSlowParakeet = on) } },
                         centerSpeakers = settings.debugCenterSpeakers,

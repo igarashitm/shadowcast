@@ -701,6 +701,16 @@ class LookupEngineTest {
     }
 
     @Test
+    fun theDebugSwitchExplainsInsteadOfPicking() = runTest {
+        val model = FakeModel(chunks = englishAnswerChunks)
+        val updates = dictionaryEngine(model, result = bilingual).lookUp(cakeRequest(), sensePick = false).toList()
+
+        assertFalse(model.prompts.single().contains("Which dictionary sense"))
+        assertTrue((updates.last() as LookupUpdate.Answer).sections.any { it is AnswerSection.Explanation })
+        assertTrue(log.lines.toString(), "I Sense pick turned off in Debug; explaining instead" in log.lines)
+    }
+
+    @Test
     fun noSenseFittingFallsBackToTheExplanation() = runTest {
         val model = FakeModel(chunks = listOf("Sense: none\nReason: A bakery."), then = englishAnswerChunks)
         val updates = dictionaryEngine(model, result = bilingual).lookUp(cakeRequest()).toList()

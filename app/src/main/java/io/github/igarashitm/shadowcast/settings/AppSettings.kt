@@ -87,6 +87,8 @@ data class Settings(
      * empty for each model's own from the catalogue.
      */
     val debugAnswerPath: String = "",
+    /** Debug: let the model pick the dictionary sense in context (#85); off explains every lookup as before. */
+    val debugSensePick: Boolean = true,
     /** Language the player translates transcripts into, or empty for none. */
     val transcriptTranslation: String = "",
     /** Label speakers in on-device transcripts (#36); needs a speaker model on the device. */
@@ -179,6 +181,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             putString(KEY_LOOKUP_LANGUAGE, next.lookupLanguage)
             putBoolean(KEY_LOOKUP_DIRECT, next.lookupAnswerDirectly)
             putString(KEY_DEBUG_ANSWER_PATH, next.debugAnswerPath)
+            putBoolean(KEY_DEBUG_SENSE_PICK, next.debugSensePick)
             putString(KEY_TRANSCRIPT_TRANSLATION, next.transcriptTranslation)
             putBoolean(KEY_SPEAKER_LABELS, next.speakerLabels)
             putString(KEY_SPEAKER_MODEL, next.speakerModel.name)
@@ -235,6 +238,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             lookupLanguage = prefs.getString(KEY_LOOKUP_LANGUAGE, null) ?: defaults.lookupLanguage,
             lookupAnswerDirectly = prefs.getBoolean(KEY_LOOKUP_DIRECT, defaults.lookupAnswerDirectly),
             debugAnswerPath = prefs.getString(KEY_DEBUG_ANSWER_PATH, null) ?: defaults.debugAnswerPath,
+            debugSensePick = prefs.getBoolean(KEY_DEBUG_SENSE_PICK, defaults.debugSensePick),
             transcriptTranslation = prefs.getString(KEY_TRANSCRIPT_TRANSLATION, null) ?: defaults.transcriptTranslation,
             speakerLabels = prefs.getBoolean(KEY_SPEAKER_LABELS, defaults.speakerLabels),
             speakerModel = prefs.getString(KEY_SPEAKER_MODEL, null)
@@ -287,6 +291,7 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_LOOKUP_LANGUAGE = "lookupLanguage"
         const val KEY_LOOKUP_DIRECT = "lookupAnswerDirectly"
         const val KEY_DEBUG_ANSWER_PATH = "debugAnswerPath"
+        const val KEY_DEBUG_SENSE_PICK = "debugSensePick"
         const val KEY_TRANSCRIPT_TRANSLATION = "transcriptTranslation"
         const val KEY_SPEAKER_LABELS = "speakerLabels"
         const val KEY_SPEAKER_MODEL = "speakerModel"

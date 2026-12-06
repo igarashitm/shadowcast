@@ -1991,7 +1991,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             val request = withJapaneseForms(original)
             if (request != original) updateLookup { it.withRequest(original, request) }
             try {
-                lookups.lookUp(request, settings.current.lookupAnswerDirectly).collect { update ->
+                val current = settings.current
+                lookups.lookUp(request, current.lookupAnswerDirectly, current.debugSensePick).collect { update ->
                     updateLookup(lookupUpdates.change(request, update))
                 }
             } catch (e: CancellationException) {

@@ -150,9 +150,14 @@ class LookupEngine(
     /**
      * Answers [request]. A dictionary entry (#50) comes first, at once, and stays on top of the
      * card: the explanation in context (Gemini Nano's, or an on-device model's, #43) streams in
-     * under it, and the entry stands in place of "unavailable" when there is none.
+     * under it, and the entry stands in place of "unavailable" when there is none. [sensePick] off (a
+     * debug switch) explains even where the model would pick the dictionary sense (#85).
      */
-    fun lookUp(request: LookupRequest, answerDirectly: Boolean = false): Flow<LookupUpdate> = flow {
+    fun lookUp(
+        request: LookupRequest,
+        answerDirectly: Boolean = false,
+        sensePick: Boolean = true,
+    ): Flow<LookupUpdate> = flow {
         val found = findEntry(request)
         val chips = found?.let { chipsFor(request) }.orEmpty()
         val entry = found?.let {
@@ -168,7 +173,11 @@ class LookupEngine(
         }
         if (entry != null) emit(LookupUpdate.Answer(entry, done = false))
         if (found != null && entry != null && picksSense(request, found)) {
-            if (!DictionaryLookup.covers(found.hit.matched, request.expression, request.source.code, request.forms)) {
+            if (!sensePick) {
+                log.i("Sense pick turned off in Debug; explaining instead")
+            } else if (
+                !DictionaryLookup.covers(found.hit.matched, request.expression, request.source.code, request.forms)
+            ) {
                 log.i("Dictionary entry covers only \"${found.hit.matched}\"; explaining the whole selection instead")
             } else if (pickSense(request, found, entry)) {
                 return@flow

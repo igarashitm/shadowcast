@@ -110,4 +110,12 @@ class AppSettingsTest {
         AppSettings(prefs).update { it.copy(debugAnswerPath = "ENGLISH_SELF") }
         assertEquals("ENGLISH_SELF", AppSettings(prefs).current.debugAnswerPath)
     }
+
+    @Test
+    fun theSensePickIsOnUntilTurnedOff() {
+        val prefs = MemoryPreferences()
+        assertTrue(AppSettings(prefs).current.debugSensePick)
+        AppSettings(prefs).update { it.copy(debugSensePick = false) }
+        assertFalse(AppSettings(prefs).current.debugSensePick)
+    }
 }
