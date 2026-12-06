@@ -415,7 +415,7 @@ class PreviewActions(
  * episodes. Back (the button or the system gesture) returns to the results as they were.
  */
 @Composable
-private fun PreviewDialog(state: PreviewState, subscribing: Boolean, message: UiText?, actions: PreviewActions) {
+internal fun PreviewDialog(state: PreviewState, subscribing: Boolean, message: UiText?, actions: PreviewActions) {
     val result = state.result
     val preview = state.preview
     AlertDialog(
