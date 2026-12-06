@@ -86,6 +86,7 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | [WeSpeaker ResNet34-LM speaker model (default for speaker labels), as converted by sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) | CC BY 4.0 (trained on VoxCeleb) |
 | [Dictionary packs en-en and ja-ja: Wiktionary via wiktextract (kaikki.org), built by dictpack](https://github.com/igarashitm/dictpack) | CC BY-SA 4.0 and GFDL |
 | [Dictionary pack ja-en: JMdict by the Electronic Dictionary Research and Development Group, built by dictpack](https://www.edrdg.org/edrdg/licence.html) | CC BY-SA 4.0 (EDRDG licence) |
+| [Dictionary pack en-ja: Japanese Wiktionary's English entries and English Wiktionary's Japanese translations via wiktextract (kaikki.org), and JMdict glosses reversed (Electronic Dictionary Research and Development Group), built by dictpack](https://github.com/igarashitm/dictpack) | CC BY-SA 4.0 and GFDL (Wiktionary); CC BY-SA 4.0 (JMdict, EDRDG licence) |
 | [ML Kit translation and language models, downloaded by ML Kit](https://developers.google.com/ml-kit/terms) | ML Kit Terms of Service |
 | [Gemini Nano, managed by Android AICore](https://developer.android.com/ai/gemini-nano) | Google terms for AICore and Gemini Nano |
 

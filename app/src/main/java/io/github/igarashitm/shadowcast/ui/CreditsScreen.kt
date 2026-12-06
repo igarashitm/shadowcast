@@ -74,6 +74,16 @@ val MODEL_CREDITS = listOf(
         source = "github.com/igarashitm/dictpack (releases)",
     ),
     ModelCredit(
+        title = "English → Japanese dictionary (Wiktionary, JMdict)",
+        use = R.string.settings_credits_use_en_ja,
+        credit = "Japanese Wiktionary's English entries and English Wiktionary's Japanese translations, by " +
+            "their contributors, extracted with wiktextract (kaikki.org); and JMdict looked up from its English " +
+            "glosses: " + DictionaryPacks.JMDICT_ATTRIBUTION + " Merged, converted to SQLite and reduced; " +
+            "each entry names its source.",
+        licence = "CC BY-SA 4.0 and GFDL (Wiktionary) · CC BY-SA 4.0 (JMdict, www.edrdg.org/edrdg/licence.html)",
+        source = "github.com/igarashitm/dictpack (releases)",
+    ),
+    ModelCredit(
         title = "Kuromoji with mecab-ipadic",
         use = R.string.settings_credits_use_kuromoji,
         credit = "Kuromoji by Atilika Inc. and contributors (Apache-2.0), with the mecab-ipadic-2.7.0 dictionary by " +

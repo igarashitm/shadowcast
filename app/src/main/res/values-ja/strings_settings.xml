@@ -114,6 +114,7 @@
     <string name="settings_credits_use_asr_small">音声認識（Standard）</string>
     <string name="settings_credits_use_wiktionary">単語検索のオフライン辞書（ダウンロード）</string>
     <string name="settings_credits_use_jmdict">日本語の単語検索を英語で説明（ダウンロード）</string>
+    <string name="settings_credits_use_en_ja">英語の単語検索を日本語で説明（ダウンロード）</string>
     <string name="settings_credits_use_kuromoji">文字起こしと単語検索での日本語の単語分割（同梱）</string>
     <string name="settings_credits_use_speakers">話者ラベル</string>
     <string name="settings_on_device_llm_title">端末内のモデルで説明する（ベータ）</string>

@@ -128,6 +128,7 @@
     <string name="settings_credits_use_asr_small">Speech recognition, Standard</string>
     <string name="settings_credits_use_wiktionary">Offline dictionary entries in lookups (downloaded)</string>
     <string name="settings_credits_use_jmdict">Japanese lookups answered in English (downloaded)</string>
+    <string name="settings_credits_use_en_ja">English lookups answered in Japanese (downloaded)</string>
     <string name="settings_credits_use_kuromoji">Japanese words in transcripts and lookups (bundled)</string>
     <string name="settings_credits_use_speakers">Speaker labels</string>
     <string name="settings_on_device_llm_title">Explain with an on-device model (beta)</string>

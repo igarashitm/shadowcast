@@ -13,7 +13,9 @@ issue first.
 
 ## Build and test
 
-You need JDK 17 and the Android SDK (`compileSdk` 36). Then:
+You need JDK 21 and the Android SDK (`compileSdk` 36). Building works with JDK 17 or newer, but the
+unit tests need JDK 21: Robolectric's Android 16 (SDK 36) sandbox runs only on it. CI uses Temurin 21.
+The app itself still targets Java 17. Then:
 
 ```bash
 ./gradlew spotlessApply        # format (ktlint)

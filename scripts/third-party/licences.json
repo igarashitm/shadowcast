@@ -43,6 +43,7 @@
     {"name": "WeSpeaker ResNet34-LM speaker model (default for speaker labels), as converted by sherpa-onnx", "licence": "CC BY 4.0 (trained on VoxCeleb)", "url": "https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models"},
     {"name": "Dictionary packs en-en and ja-ja: Wiktionary via wiktextract (kaikki.org), built by dictpack", "licence": "CC BY-SA 4.0 and GFDL", "url": "https://github.com/igarashitm/dictpack"},
     {"name": "Dictionary pack ja-en: JMdict by the Electronic Dictionary Research and Development Group, built by dictpack", "licence": "CC BY-SA 4.0 (EDRDG licence)", "url": "https://www.edrdg.org/edrdg/licence.html"},
+    {"name": "Dictionary pack en-ja: Japanese Wiktionary's English entries and English Wiktionary's Japanese translations via wiktextract (kaikki.org), and JMdict glosses reversed (Electronic Dictionary Research and Development Group), built by dictpack", "licence": "CC BY-SA 4.0 and GFDL (Wiktionary); CC BY-SA 4.0 (JMdict, EDRDG licence)", "url": "https://github.com/igarashitm/dictpack"},
     {"name": "ML Kit translation and language models, downloaded by ML Kit", "licence": "ML Kit Terms of Service", "url": "https://developers.google.com/ml-kit/terms"},
     {"name": "Gemini Nano, managed by Android AICore", "licence": "Google terms for AICore and Gemini Nano", "url": "https://developer.android.com/ai/gemini-nano"}
   ],
