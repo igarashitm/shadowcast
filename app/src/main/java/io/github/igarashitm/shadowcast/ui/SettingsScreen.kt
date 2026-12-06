@@ -183,14 +183,7 @@ fun SettingsScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
             HorizontalDivider()
-            SectionTitle(stringResource(R.string.settings_section_ai))
-            SwitchRow(
-                title = stringResource(R.string.settings_gemini_lookups_title),
-                subtitle = stringResource(R.string.settings_gemini_lookups_summary),
-                checked = settings.useGeminiNano,
-                onChange = { on -> onChange { it.copy(useGeminiNano = on) } },
-            )
-            onDeviceModels?.let { OnDeviceModels(settings, onChange, it) }
+            SectionTitle(stringResource(R.string.settings_section_lookups))
             ChoiceRow(
                 title = stringResource(R.string.settings_lookup_language_title),
                 value = LookupLanguage.of(settings.lookupLanguage),
@@ -207,6 +200,14 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
+            Subheading(stringResource(R.string.settings_lookups_in_context))
+            SwitchRow(
+                title = stringResource(R.string.settings_gemini_lookups_title),
+                subtitle = stringResource(R.string.settings_gemini_lookups_summary),
+                checked = settings.useGeminiNano,
+                onChange = { on -> onChange { it.copy(useGeminiNano = on) } },
+            )
+            onDeviceModels?.let { OnDeviceModels(settings, onChange, it) }
             HorizontalDivider()
             SectionTitle(stringResource(R.string.settings_section_dictionaries))
             Text(
@@ -616,7 +617,7 @@ class OnDeviceModelsState(
 )
 
 /**
- * "Explain with an on-device model (beta)" and, when it's on, the general models to choose from:
+ * "An on-device model (beta)" and, when it's on, the general models to choose from:
  * one for every language, the device's advice marked (#43).
  */
 @Composable
@@ -752,6 +753,17 @@ private fun SectionTitle(text: String) {
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+    )
+}
+
+/** A small heading inside a section, for a group of rows. */
+@Composable
+private fun Subheading(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 2.dp),
     )
 }
 

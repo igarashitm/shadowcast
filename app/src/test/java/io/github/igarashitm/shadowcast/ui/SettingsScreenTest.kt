@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.igarashitm.shadowcast.ai.LlmChoice
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
@@ -68,6 +69,7 @@ class SettingsScreenTest {
                     ),
                     retranscription = EngineRetranscription(emptyList(), null, {}, {}),
                     onBack = {},
+                    onDeviceModels = OnDeviceModelsState(emptyMap(), LlmChoice.advise(8_000_000_000), {}, {}, {}),
                 )
             }
         }
@@ -126,5 +128,24 @@ class SettingsScreenTest {
             substring = true,
         ).assertExists()
         compose.onNodeWithText("Load dictionary pack from file", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun lookupsStartWithTheLanguageThenTheExplanationsInContext() {
+        show()
+        val titles = listOf(
+            "Lookups",
+            "Lookup language",
+            "Explanations in context",
+            "Gemini Nano, where available",
+            "An on-device model (beta)",
+            "Dictionaries",
+        )
+        compose.onNodeWithText("Lookups").performScrollTo()
+        val tops = titles.map { title ->
+            compose.onNodeWithText(title).fetchSemanticsNode().positionInRoot.y
+        }
+        assertEquals(tops.toString(), tops.sorted(), tops)
+        compose.onNodeWithText("translated into this language on your device", substring = true).assertExists()
     }
 }

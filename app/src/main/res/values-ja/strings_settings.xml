@@ -23,11 +23,12 @@
     <string name="settings_parakeet_model_recommended">Parakeet: %1$s（おすすめ）</string>
     <string name="settings_parakeet_detail">%1$s · Hugging Face からダウンロード</string>
 
-    <string name="settings_section_ai">端末内 AI</string>
-    <string name="settings_gemini_lookups_title">利用できる場合は単語検索に Gemini Nano を使う</string>
+    <string name="settings_section_lookups">単語検索</string>
+    <string name="settings_lookups_in_context">文脈に沿った説明</string>
+    <string name="settings_gemini_lookups_title">Gemini Nano（使える端末で）</string>
     <string name="settings_gemini_lookups_summary">オフにすると、Gemini Nano のない端末と同じ方法で説明します。</string>
     <string name="settings_lookup_language_title">説明の言語</string>
-    <string name="settings_lookup_language_summary">Gemini Nano は英語で説明し、ほかの言語へは端末内で翻訳します。各言語の翻訳モデル（約30 MB）は、初回に Google からダウンロードされます。</string>
+    <string name="settings_lookup_language_summary">説明は英語で書かれ、端末内でこの言語に翻訳されます。各言語の翻訳モデル（約30 MB）は、初回に Google からダウンロードされます。辞書の項目は、この言語の辞書を入れていればこの言語で表示し、入れていなければ翻訳します。</string>
 
     <string name="settings_section_dictionaries">辞書</string>
     <string name="settings_dictionaries_summary">単語検索に使う辞書は、エピソードの言語と説明の言語からアプリが自動で選びます。ここでは、オフラインで使うために前もってダウンロードしたり、容量を空けるために削除したりできます。検索は端末内で行われます。</string>
@@ -119,7 +120,7 @@
     <string name="settings_credits_use_en_ja">英語の単語検索を日本語で説明（ダウンロード）</string>
     <string name="settings_credits_use_kuromoji">文字起こしと単語検索での日本語の単語分割（同梱）</string>
     <string name="settings_credits_use_speakers">話者ラベル</string>
-    <string name="settings_on_device_llm_title">端末内のモデルで説明する（ベータ）</string>
+    <string name="settings_on_device_llm_title">端末内のモデル（ベータ）</string>
     <string name="settings_on_device_llm_summary">Gemini Nano を使えない端末で、ダウンロードしたオープンモデルが辞書をもとに文脈に合わせて単語を説明します。処理に時間がかかり、回答中は文字起こしが一時停止します。</string>
     <string name="settings_llm_model_recommended">%1$s（おすすめ）</string>
     <string name="settings_llm_model_detail">ダウンロード %1$s · %2$s</string>

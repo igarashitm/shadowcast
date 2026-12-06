@@ -26,11 +26,12 @@
     <!-- The argument is the model's size and what it is good at. -->
     <string name="settings_parakeet_detail">%1$s · downloaded from Hugging Face</string>
 
-    <string name="settings_section_ai">On-device AI</string>
-    <string name="settings_gemini_lookups_title">Use Gemini Nano for lookups if available</string>
+    <string name="settings_section_lookups">Lookups</string>
+    <string name="settings_lookups_in_context">Explanations in context</string>
+    <string name="settings_gemini_lookups_title">Gemini Nano, where available</string>
     <string name="settings_gemini_lookups_summary">Off: explain words the way a device without Gemini Nano does.</string>
     <string name="settings_lookup_language_title">Lookup language</string>
-    <string name="settings_lookup_language_summary">Gemini Nano explains in English; other languages are translated on your device. Each language\'s translation model (about 30 MB) is downloaded from Google the first time.</string>
+    <string name="settings_lookup_language_summary">Explanations are written in English and translated into this language on your device. Each language\'s translation model (about 30 MB) is downloaded from Google the first time. Dictionary entries are in this language when a dictionary for it is installed, and translated otherwise.</string>
 
     <string name="settings_section_dictionaries">Dictionaries</string>
     <string name="settings_dictionaries_summary">The app picks the dictionary for each lookup from the episode\'s language and your lookup language. Download packs here ahead of time to use them offline, or delete them to free space. Lookups stay on your device.</string>
@@ -133,7 +134,7 @@
     <string name="settings_credits_use_en_ja">English lookups answered in Japanese (downloaded)</string>
     <string name="settings_credits_use_kuromoji">Japanese words in transcripts and lookups (bundled)</string>
     <string name="settings_credits_use_speakers">Speaker labels</string>
-    <string name="settings_on_device_llm_title">Explain with an on-device model (beta)</string>
+    <string name="settings_on_device_llm_title">An on-device model (beta)</string>
     <string name="settings_on_device_llm_summary">Where Gemini Nano isn\'t available, a downloaded open model explains lookups in context, based on the dictionary. It\'s slower, and transcription pauses while it answers.</string>
     <string name="settings_llm_model_recommended">%1$s (recommended)</string>
     <string name="settings_llm_model_detail">%1$s download · %2$s</string>
