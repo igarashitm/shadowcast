@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -166,6 +167,9 @@ class LlmLookupBenchmarkTest {
                 "enja-01/ja-translated",
                 "enja-01/ja-self-translated",
                 "enja-01/ja-sense",
+                "enja-01/ja-self-translated/context-1-1",
+                "enja-01/ja-self-translated/context-2-1",
+                "enja-01/ja-self-translated/context-1-1/meaning-one-to-three",
             ),
             questions.map { it.id },
         )
@@ -174,8 +178,11 @@ class LlmLookupBenchmarkTest {
         assertTrue(selfAsked, !selfAsked.contains("Write the explanations in"))
         assertEquals("answered in Japanese, without the sentence", questions[1].label)
         assertEquals("English answer translated to Japanese on the device, with the sentence", questions[2].label)
-        assertEquals(listOf("en-01"), LlmLookupBenchmark.questions(items[0]).map { it.id })
-        assertNull(LlmLookupBenchmark.questions(items[0]).single().label)
+        assertEquals(
+            listOf("en-01", "en-01/context-1-1", "en-01/context-2-1", "en-01/context-1-1/meaning-one-to-three"),
+            LlmLookupBenchmark.questions(items[0]).map { it.id },
+        )
+        assertNull(LlmLookupBenchmark.questions(items[0]).first().label)
 
         val direct = LlmLookupBenchmark.prompt(questions[0])
         assertTrue(direct, direct.contains("dessert"))
@@ -235,7 +242,10 @@ class LlmLookupBenchmarkTest {
 
             override fun close() = Unit
         }
-        val question = LlmLookupBenchmark.questions(items.first { it.id == "enja-01" }).single { it.selfTranslated }
+        val question = LlmLookupBenchmark.questions(items.first { it.id == "enja-01" }).single {
+            it.selfTranslated &&
+                !it.compares
+        }
         val answer = LlmLookupBenchmark.ask(llm, question) { clock }
 
         assertTrue(answer.text, answer.text.startsWith("Meaning: とても簡単。"))
@@ -282,6 +292,63 @@ class LlmLookupBenchmarkTest {
         assertTrue(report, report.contains("Picked sense 2, expected sense 2: right"))
         assertTrue(report, report.contains("Picked sense 1, expected sense 2: wrong"))
         assertTrue(report, report.contains("senses picked right 1 of 2"))
+    }
+
+    @Test
+    fun theContextAndMeaningLengthComparisonsDifferOnlyInWhatTheyCompare() {
+        val cake = items.first { it.id == "enja-01" }
+        val (around, before, longer) = LlmLookupBenchmark.questions(cake).filter { it.compares }
+        assertEquals(
+            cake.before.last() + " " + cake.sentence + " " + cake.after.first(),
+            LlmLookupBenchmark.passage(around),
+        )
+        assertEquals(
+            cake.before.takeLast(2).joinToString(" ") + " " + cake.sentence + " " + cake.after.first(),
+            LlmLookupBenchmark.passage(before),
+        )
+        val app = LlmLookupBenchmark.prompt(around)
+        assertTrue(app, app.contains("in one or two plain English sentences>"))
+        assertFalse("no example across languages", app.contains("Example:"))
+        val long = LlmLookupBenchmark.prompt(longer)
+        assertEquals(app.replace("one or two", "one to three"), long)
+        assertEquals(
+            "English answer translated to Japanese by the model, with one phrase before and after (as the app), " +
+                "Meaning in one to three sentences",
+            longer.label,
+        )
+    }
+
+    @Test
+    fun aComparisonReportsLengthsAndTimesIncludingTheTranslation() = runBlocking {
+        var clock = 0L
+        val prompts = mutableListOf<String>()
+        val llm = object : LoadedLlm {
+            override fun answer(prompt: String): Flow<String> = flow {
+                prompts += prompt
+                clock += 400
+                if (prompts.size == 1) {
+                    emit("Meaning: Very easy. Simple to do.\n")
+                    emit("Nuance: casual idiom.")
+                } else {
+                    emit("Meaning: とても簡単。\nNuance: くだけた。")
+                }
+                clock += 200
+            }
+
+            override fun close() = Unit
+        }
+        val question = LlmLookupBenchmark.questions(items.first { it.id == "enja-01" }).first { it.compares }
+        val answer = LlmLookupBenchmark.ask(llm, question) { clock }
+        val report = LlmLookupBenchmark.format(
+            LlmLookupBenchmark.Run("Qwen", "LiteRT-LM", 1, null, listOf(answer)),
+            "device",
+        )
+        assertTrue(report, report.contains("Prompt ${LlmLookupBenchmark.prompt(question).length} chars"))
+        assertTrue(report, report.contains("Meaning 24 chars, 2 sentences; translated 6 chars, 1 sentences"))
+        assertTrue(
+            report,
+            report.contains("Output 2 tokens + translation 1 tokens in 600 ms; first token 400 ms; total 1200 ms"),
+        )
     }
 
     @Test

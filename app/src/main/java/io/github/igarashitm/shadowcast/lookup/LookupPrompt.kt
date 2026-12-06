@@ -15,7 +15,6 @@ package io.github.igarashitm.shadowcast.lookup
  */
 object LookupPrompt {
     /** Keeps the prompt well inside the model's ~4,000-token input limit. */
-    private const val MAX_CONTEXT_CHARS = 1_200
     private const val MAX_ABOUT_CHARS = 400
     private const val MAX_SENSES = 5
     private const val MAX_SENSE_CHARS = 200
@@ -32,6 +31,7 @@ object LookupPrompt {
         source: LookupLanguage = LookupLanguage.ENGLISH,
         senses: List<String> = emptyList(),
         withExample: Boolean = true,
+        meaningLength: String = MEANING_LENGTH,
     ): String {
         val episode = about?.let { clip(it, MAX_ABOUT_CHARS) }?.ifEmpty { null }
         val english = source == LookupLanguage.ENGLISH
@@ -44,7 +44,7 @@ object LookupPrompt {
             episode?.let { "The episode is about: \"$it\"" },
             "Explain the ${if (english) "" else "${source.englishName} "}expression \"${expression.trim()}\" " +
                 "as it is used in this passage:",
-            "\"${clip(context, MAX_CONTEXT_CHARS)}\"",
+            "\"${clip(context, MAX_CONTEXT)}\"",
             senses.takeIf { it.isNotEmpty() }?.let { list ->
                 "\nA dictionary lists these senses:\n" +
                     list.take(MAX_SENSES).withIndex().joinToString("\n") { (i, s) ->
@@ -54,7 +54,7 @@ object LookupPrompt {
             },
             "",
             "Answer in exactly this format, briefly:",
-            "Meaning: <what the expression means in this passage, in one or two plain " +
+            "Meaning: <what the expression means in this passage, in $meaningLength plain " +
                 "${if (answerIn == null) "English " else ""}sentences>",
             "Nuance: <only its register or feel, e.g. casual, formal, idiom, sarcastic; a short phrase, no explanation>",
             if (withExample) {
@@ -112,6 +112,12 @@ object LookupPrompt {
             if (example) "Example: <the example, unchanged>" else null,
         ).joinToString("\n")
     }
+
+    /** How long the Meaning is asked to be; the #73 benchmark compares longer ones. */
+    const val MEANING_LENGTH = "one or two"
+
+    /** The most the passage can be, to keep the prompt well inside the model's input. */
+    const val MAX_CONTEXT = 1_200
 
     private val TRANSLATED_FIELDS = setOf("Meaning", "Nuance")
     private const val EXAMPLE = "Example"

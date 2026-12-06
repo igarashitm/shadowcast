@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.benchmark
 
 import io.github.igarashitm.shadowcast.ai.LoadedLlm
 import io.github.igarashitm.shadowcast.lookup.AnswerLanguage
+import io.github.igarashitm.shadowcast.lookup.LookupAnswer
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupPrompt
 import io.github.igarashitm.shadowcast.lookup.SensePick
@@ -37,6 +38,9 @@ object LlmLookupBenchmark {
         val compareContext: Boolean = false,
         /** The right one of [senses] (from 1), for the sense-pick question (#85). */
         val sense: Int? = null,
+        /** The phrases before and after [sentence], for the context-size comparison. */
+        val before: List<String> = emptyList(),
+        val after: List<String> = emptyList(),
     ) {
         /** The set the dialog filters by: the expression's language, or "en-ja" for English explained in Japanese. */
         val group: String get() = answer?.let { "$language-$it" } ?: language
@@ -56,7 +60,14 @@ object LlmLookupBenchmark {
         val selfTranslated: Boolean = false,
         /** Asked to pick the dictionary sense that fits (#85), in English, instead of explaining. */
         val pickSense: Boolean = false,
+        /** The passage around the sentence ([Context]): the comparison of context sizes. */
+        val context: Context = Context.SENTENCE,
+        /** How long the Meaning is asked to be ([LookupPrompt.MEANING_LENGTH] in the app). */
+        val meaningLength: String = LookupPrompt.MEANING_LENGTH,
     ) {
+        /** One of the context or Meaning-length comparison questions, whose report shows lengths and times. */
+        val compares: Boolean get() = context != Context.SENTENCE
+
         /** Asked in English, the answer translated afterwards by the device or the model. */
         val inEnglish: Boolean get() = translated || selfTranslated
 
@@ -70,6 +81,8 @@ object LlmLookupBenchmark {
                 }
             },
             "no-context".takeIf { !withContext },
+            context.id,
+            "meaning-${meaningLength.replace(' ', '-')}".takeIf { meaningLength != LookupPrompt.MEANING_LENGTH },
         ).joinToString("") { "/$it" }
 
         /** How it was asked, for the report; null for a plain English lookup. */
@@ -80,19 +93,52 @@ object LlmLookupBenchmark {
                 selfTranslated -> "English answer translated to $language by the model"
                 translated -> "English answer translated to $language on the device"
                 else -> "answered in $language"
-            } + if (withContext) ", with the sentence" else ", without the sentence"
+            } + (if (withContext) ", ${context.label}" else ", without the sentence") +
+                if (meaningLength != LookupPrompt.MEANING_LENGTH) ", Meaning in $meaningLength sentences" else ""
+        } ?: context.takeIf { it != Context.SENTENCE }?.let {
+            "explained in English, ${it.label}" +
+                if (meaningLength != LookupPrompt.MEANING_LENGTH) ", Meaning in $meaningLength sentences" else ""
         }
+    }
+
+    /** How much of the passage around the sentence a question gives: the app gives one phrase on each side. */
+    enum class Context(val id: String?, val label: String, val before: Int, val after: Int) {
+        SENTENCE(null, "with the sentence", 0, 0),
+        AROUND_1("context-1-1", "with one phrase before and after (as the app)", 1, 1),
+        BEFORE_2("context-2-1", "with two phrases before and one after", 2, 1),
+    }
+
+    /** The passage [question] gives: its sentence, with the phrases its [Context] adds. */
+    fun passage(question: Question): String {
+        val item = question.item
+        val context = question.context
+        return (item.before.takeLast(context.before) + item.sentence + item.after.take(context.after)).joinToString(" ")
     }
 
     /** The questions [item] is asked as: once, or for an [Item.answer] language the variants [Question] lists. */
     fun questions(item: Item): List<Question> {
-        val language = item.answer ?: return listOf(Question(item))
+        val language = item.answer ?: return listOf(Question(item)) + comparisons(item, null)
         return listOfNotNull(
             Question(item, language),
             Question(item, language, withContext = false).takeIf { item.compareContext },
             Question(item, language, translated = true),
             Question(item, language, selfTranslated = true),
             Question(item, language, pickSense = true).takeIf { item.sense != null },
+        ) + comparisons(item, language)
+    }
+
+    /**
+     * The context and Meaning-length comparison for [item] (#73): the app's context (one phrase each
+     * side), two phrases before, and the app's context with a Meaning of one to three sentences;
+     * explained as the app does, the model translating its own answer for another [language].
+     */
+    private fun comparisons(item: Item, language: String?): List<Question> {
+        if (item.before.isEmpty() && item.after.isEmpty()) return emptyList()
+        val self = language != null
+        return listOf(
+            Question(item, language, selfTranslated = self, context = Context.AROUND_1),
+            Question(item, language, selfTranslated = self, context = Context.BEFORE_2),
+            Question(item, language, selfTranslated = self, context = Context.AROUND_1, meaningLength = "one to three"),
         )
     }
 
@@ -116,6 +162,8 @@ object LlmLookupBenchmark {
                 leaks?.let { array -> (0 until array.length()).map { array.getString(it) } }.orEmpty(),
                 o.optBoolean("compareContext"),
                 o.optInt("sense").takeIf { it > 0 },
+                strings(o, "before"),
+                strings(o, "after"),
             )
         }
     }
@@ -134,12 +182,50 @@ object LlmLookupBenchmark {
         }
         return LookupPrompt.build(
             item.expression,
-            if (question.withContext) item.sentence else item.expression,
+            if (question.withContext) passage(question) else item.expression,
             answerIn = question.explainIn.takeIf { !question.inEnglish }?.let { LookupLanguage.of(it).englishName },
             source = LookupLanguage.of(item.language),
             senses = item.senses,
+            withExample = (question.explainIn ?: "en") == item.language,
+            meaningLength = question.meaningLength,
         )
     }
+
+    private fun strings(o: JSONObject, key: String): List<String> =
+        o.optJSONArray(key)?.let { array -> (0 until array.length()).map { array.getString(it) } }.orEmpty()
+
+    /** A comparison question's lengths and times (#73): what the owner weighs quality against. */
+    private fun StringBuilder.appendComparison(answer: Answer) {
+        val passage = passage(answer.question)
+        val cut = if (passage.length >
+            LookupPrompt.MAX_CONTEXT
+        ) {
+            " (the passage, ${passage.length} chars, is cut by the cap)"
+        } else {
+            ""
+        }
+        appendLine("   Prompt ${prompt(answer.question).length} chars$cut")
+        val english = meaning(answer.english ?: answer.text)
+        append("   Meaning ${english.length} chars, ${sentences(english)} sentences")
+        if (answer.english != null) {
+            val translated = meaning(answer.text)
+            append("; translated ${translated.length} chars, ${sentences(translated)} sentences")
+        }
+        appendLine()
+        val translation = answer.translationMs?.let { ms ->
+            " + translation ${answer.translationTokens} tokens in $ms ms"
+        }.orEmpty()
+        val total = (answer.totalMs ?: 0) + (answer.translationMs ?: 0)
+        appendLine(
+            "   Output ${answer.tokens} tokens$translation; first token ${answer.firstTokenMs ?: "-"} ms; total $total ms",
+        )
+    }
+
+    /** The Meaning field of an answer, in any label language. */
+    private fun meaning(text: String): String =
+        LookupAnswer.parse(text).firstOrNull { it.label == "Meaning" }?.value.orEmpty()
+
+    private fun sentences(text: String): Int = text.split(Regex("[.!?。！？]+")).count { it.isNotBlank() }
 
     /**
      * [english], an answer in the prompt's format, as the device translation shows it in [target]:
@@ -211,6 +297,8 @@ object LlmLookupBenchmark {
         val english: String? = null,
         /** How long the translation took (the device's or, for a self-translated question, the model's), when there was one. */
         val translationMs: Long? = null,
+        /** The pieces the model's own translation streamed, for a self-translated question. */
+        val translationTokens: Int = 0,
     ) {
         val tokensPerSecond: Double? get() = if (countsTokens && generationMs > 0 &&
             tokens > 1
@@ -322,8 +410,17 @@ object LlmLookupBenchmark {
                 LookupLanguage.of(target),
                 LookupLanguage.of(item.language),
             )
-            llm.answer(prompt).collect { text.append(it) }
-            english.copy(text = text.toString(), english = english.text, translationMs = now() - started)
+            var tokens = 0
+            llm.answer(prompt).collect {
+                tokens++
+                text.append(it)
+            }
+            english.copy(
+                text = text.toString(),
+                english = english.text,
+                translationMs = now() - started,
+                translationTokens = tokens,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -376,6 +473,7 @@ object LlmLookupBenchmark {
                 ).englishName}: the meaning has no kana",
             )
         }
+        if (answer.question.compares && answer.error == null) appendComparison(answer)
         if (answer.question.pickSense) {
             val expected = answer.item.sense
             val picked = when (val choice = SensePick.parse(answer.text, answer.item.senses.size)) {
