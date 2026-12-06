@@ -164,7 +164,8 @@
     <string name="settings_sync_create">Create sync file</string>
     <string name="settings_sync_choose">Choose existing file</string>
     <string name="settings_sync_choose_other">Choose another file</string>
-    <string name="settings_sync_error_access">Lost access to the sync file. Choose it again with Choose another file.</string>
+    <string name="settings_sync_error_access">Shadowcast lost access to the sync file. Choose it again.</string>
+    <string name="sync_choose_again">Choose again</string>
     <string name="settings_sync_error_gone">The sync file was deleted or moved. Choose it again, or create a new one.</string>
     <string name="settings_sync_error_format">That file isn\'t a Shadowcast sync file, or a newer version of the app wrote it. Update the app or choose another file.</string>
     <string name="settings_sync_error_failed">Sync failed. Try Sync now again; the Debug screen\'s log has the details.</string>

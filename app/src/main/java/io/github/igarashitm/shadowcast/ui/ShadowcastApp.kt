@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.sync.SyncError
 import kotlinx.coroutines.flow.flowOf
 
 /** The navigation bar (or a desktop-mode taskbar), which the mini player pads for the screen above it. */
@@ -358,6 +359,8 @@ fun ShadowcastApp(
                     onPlayLast = podcastsVm::playLast,
                     onImportOpml = podcastsVm::importOpml,
                     onFinishImport = podcastsVm::finishImport,
+                    syncLostAccess = settings.syncFile.isNotEmpty() && syncStatus.lastError == SyncError.LostAccess,
+                    onUseSyncFile = settingsVm::useSyncFile,
                 )
             }
         }

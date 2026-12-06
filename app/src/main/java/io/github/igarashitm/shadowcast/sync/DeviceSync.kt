@@ -129,7 +129,9 @@ class DeviceSync(
         }
         settings.update { it.copy(syncFile = uri) }
         SyncWorker.schedule(context, enabled = true)
-        scope.launch(Dispatchers.IO) { _status.update { it.copy(fileName = displayName(uri), lastError = null) } }
+        prefs.edit { remove(KEY_LAST_ERROR) }
+        _status.update { it.copy(lastError = null) }
+        scope.launch(Dispatchers.IO) { _status.update { it.copy(fileName = displayName(uri)) } }
         DebugLog.i(TAG, "Sync file chosen")
         request("sync file chosen")
     }
@@ -156,17 +158,26 @@ class DeviceSync(
         DebugLog.i(TAG, "Sync stopped")
     }
 
-    /** Syncs now, after any sync already running. Returns whether it succeeded. */
+    /**
+     * Syncs now, after any sync already running. Returns whether it succeeded. Once access to the
+     * file is lost (its permission is gone, e.g. after a reinstall, or the storage app refuses it),
+     * it doesn't try again, and logs it once, until the file is chosen again ([useFile]): Settings
+     * and the library say so, with Choose again.
+     */
     suspend fun syncNow(reason: String): Boolean = mutex.withLock {
         val uri = settings.current.syncFile.ifEmpty { null } ?: return@withLock false
+        if (_status.value.lastError == SyncError.LostAccess) return@withLock false
+        val granted = hasPersistedAccess(uri)
         _status.update { it.copy(running = true) }
         val error = try {
+            if (!granted) throw SecurityException("no persisted read and write permission for the sync file")
             withContext(NonCancellable + Dispatchers.IO) { sync(uri, reason) }
             null
         } catch (e: CancellationException) {
             throw e
         } catch (e: SecurityException) {
-            DebugLog.w(TAG, "Lost access to the sync file", e)
+            val why = if (granted) "the storage app refused it" else "its permission is gone"
+            DebugLog.w(TAG, "Lost access to the sync file ($why); not syncing until it's chosen again", e)
             SyncError.LostAccess
         } catch (e: FileNotFoundException) {
             DebugLog.w(TAG, "The sync file is gone", e)
@@ -289,6 +300,13 @@ class DeviceSync(
         }
         plan.upNext?.let { order -> episodes.replaceQueue(order.mapNotNull(latest.ids::get)) }
     }
+
+    /** Whether the app still holds the read and write permission it took when the file was chosen. */
+    private fun hasPersistedAccess(uri: String): Boolean = runCatching {
+        context.contentResolver.persistedUriPermissions.any {
+            it.uri.toString() == uri && it.isReadPermission && it.isWritePermission
+        }
+    }.getOrDefault(false)
 
     private fun read(uri: String): String = context.contentResolver.openInputStream(uri.toUri())?.use { input ->
         input.bufferedReader().readText()

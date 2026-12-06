@@ -149,7 +149,8 @@
     <string name="settings_sync_create">同期ファイルを作成</string>
     <string name="settings_sync_choose">既存のファイルを選ぶ</string>
     <string name="settings_sync_choose_other">別のファイルを選ぶ</string>
-    <string name="settings_sync_error_access">同期ファイルにアクセスできなくなりました。「別のファイルを選ぶ」で選び直してください。</string>
+    <string name="settings_sync_error_access">Shadowcast は同期ファイルにアクセスできなくなりました。選び直してください。</string>
+    <string name="sync_choose_again">選び直す</string>
     <string name="settings_sync_error_gone">同期ファイルが削除されたか移動しました。選び直すか、新しく作成してください。</string>
     <string name="settings_sync_error_format">Shadowcast の同期ファイルではないか、新しいバージョンのアプリが書いたファイルです。アプリを更新するか、別のファイルを選んでください。</string>
     <string name="settings_sync_error_failed">同期に失敗しました。もう一度「今すぐ同期」を試してください。詳細はデバッグ画面のログにあります。</string>

@@ -112,6 +112,9 @@ fun LibraryScreen(
     onPlayLast: (Episode) -> Unit,
     onImportOpml: (Uri) -> Unit,
     onFinishImport: (Boolean) -> Unit,
+    /** Sync lost access to its file (#70): a banner says so, with Choose again. */
+    syncLostAccess: Boolean = false,
+    onUseSyncFile: (Uri) -> Unit = {},
 ) {
     val context = LocalContext.current
     var pendingDelete by remember { mutableStateOf<Episode?>(null) }
@@ -144,6 +147,7 @@ fun LibraryScreen(
     ) { scaffoldPadding ->
         Column(Modifier.fillMaxSize().padding(scaffoldPadding).consumeWindowInsets(scaffoldPadding)) {
             LibraryTabs(tab, onTabChange, onShowSettings, onShowDebug)
+            if (syncLostAccess) SyncLostAccessBanner(onUseSyncFile)
             when (tab) {
                 LibraryTab.Podcasts -> if (podcastDetail != null) {
                     podcastDetail()
