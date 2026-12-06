@@ -212,28 +212,30 @@ class LookupSheetTest {
     }
 
     @Test
-    fun aSensePickedInContextLeadsWithItsReason() {
+    fun aSensePickedInContextComesBelowTheDictionaryWithItsReason() {
         val japanese = LookupLanguage.JAPANESE
         show(
             LookupStack.of(
                 card(
                     answer(
+                        AnswerSection.Dictionary("English → 日本語", listOf(meaning), "CC BY-SA"),
                         AnswerSection.InContext(
                             LookupSource.OnDevice("Gemma 4 E2B"),
                             listOf(
                                 AnswerLine(null, "piece of cake · noun", english),
-                                AnswerLine(null, "〔simple or easy job〕お茶の子", japanese),
+                                AnswerLine("2", "〔simple or easy job〕お茶の子", japanese),
                                 AnswerLine.note(AnswerNote.SenseReason("試験は簡単だった。")),
                             ),
                         ),
-                        AnswerSection.Dictionary("English → 日本語", listOf(meaning), "CC BY-SA"),
                     ),
                 ),
             ),
         )
         compose.onNodeWithText("Meaning in this context · Gemma 4 E2B").assertExists()
-        compose.onNodeWithText("〔simple or easy job〕お茶の子").assertExists()
+        compose.onNodeWithText("2: 〔simple or easy job〕お茶の子").assertExists()
         compose.onNodeWithText("Why this sense: 試験は簡単だった。").assertExists()
-        compose.onNodeWithText("Dictionary · English → 日本語").assertExists()
+        val dictionary = compose.onNodeWithText("Dictionary · English → 日本語").fetchSemanticsNode().positionInRoot.y
+        val pick = compose.onNodeWithText("Meaning in this context · Gemma 4 E2B").fetchSemanticsNode().positionInRoot.y
+        assertTrue("the pick below the dictionary", pick > dictionary)
     }
 }

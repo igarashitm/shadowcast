@@ -75,7 +75,8 @@ object DictionaryAnswer {
 
     /**
      * Sense [sense] of entry [entry] of [result] as the card's "in this context" lines (#85): the
-     * headword, the gloss as the dictionary has it and its examples, laid out like [lines].
+     * headword, the gloss as the dictionary has it, numbered as the dictionary card numbers it, and
+     * its examples, laid out like [lines].
      */
     fun chosen(result: DictionaryResult, entry: Int, sense: Int, source: LookupLanguage): List<AnswerLine> {
         val e = result.hit.entries[entry]
@@ -89,7 +90,7 @@ object DictionaryAnswer {
                 source,
                 common = e.common,
             ),
-            AnswerLine(null, tags + s.gloss, result.glosses),
+            AnswerLine("${sense + 1}", tags + s.gloss, result.glosses),
         ) + s.examples.map { AnswerLine(null, "“$it”", source) }
     }
 

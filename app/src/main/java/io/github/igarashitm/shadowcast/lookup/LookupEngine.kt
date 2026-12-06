@@ -77,8 +77,9 @@ sealed interface AnswerSection {
     data class Translation(override val lines: List<AnswerLine>) : AnswerSection
 
     /**
-     * The dictionary sense [source] picked as the one that fits the passage (#85): its headword,
-     * gloss and examples as the dictionary has them, then the model's reason, translated.
+     * The dictionary sense [source] picked as the one that fits the passage (#85), shown below the
+     * dictionary entry: its headword, gloss and examples as the dictionary has them, then the
+     * model's reason, translated.
      */
     data class InContext(val source: LookupSource, override val lines: List<AnswerLine>) : AnswerSection
 }
@@ -224,7 +225,8 @@ class LookupEngine(
 
     /**
      * Asks the explaining model which sense of [found] fits the passage ([SensePick]), and shows it
-     * on top of the [entry], with its reason translated. True when it picked one; false, after
+     * below the [entry], where the explanation goes, with its reason translated: the dictionary is
+     * the answer, the model's pick supporting information. True when it picked one; false, after
      * logging why, when it answered "none", couldn't be read, or no model answered, so the lookup
      * explains as usual.
      */
@@ -288,7 +290,7 @@ class LookupEngine(
         }
         val lines = DictionaryAnswer.chosen(found, picked.entry, picked.sense, request.source) +
             listOfNotNull(reason?.let { AnswerLine.note(AnswerNote.SenseReason(it)) })
-        emit(LookupUpdate.Answer(listOf(AnswerSection.InContext(source, lines)) + entry, done = true))
+        emit(LookupUpdate.Answer(entry + AnswerSection.InContext(source, lines), done = true))
         return true
     }
 

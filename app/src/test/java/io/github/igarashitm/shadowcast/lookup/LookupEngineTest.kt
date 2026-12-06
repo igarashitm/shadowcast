@@ -564,14 +564,14 @@ class LookupEngineTest {
         assertTrue(model.prompts.single().contains("Which dictionary sense"))
         val last = updates.last() as LookupUpdate.Answer
         assertTrue(last.done)
-        val inContext = last.sections.first() as AnswerSection.InContext
+        assertTrue("the dictionary first", last.sections.first() is AnswerSection.Dictionary)
+        val inContext = last.sections[1] as AnswerSection.InContext
         assertEquals(LookupSource.GeminiNano, inContext.source)
         assertEquals(
             listOf("piece of cake · noun", "〔simple or easy job〕お茶の子", "“The test was a piece of cake.”"),
             inContext.lines.filter { it.note == null }.map { it.text },
         )
         assertEquals(AnswerNote.SenseReason("[ja] The exam was easy."), inContext.lines.last().note)
-        assertTrue("the whole entry stays below", last.sections[1] is AnswerSection.Dictionary)
         assertTrue("no explanation", last.sections.none { it is AnswerSection.Explanation })
         assertTrue(log.lines.toString(), "I The model picked sense 2 of 2" in log.lines)
     }
@@ -615,7 +615,7 @@ class LookupEngineTest {
         val last = dictionaryEngine(model, FakeTranslator(failTranslate = true), twoEntries)
             .lookUp(criticalRequest()).toList().last() as LookupUpdate.Answer
         assertTrue(last.done)
-        assertEquals(AnswerNote.SenseReason("Health."), last.sections.first().lines.last().note)
+        assertEquals(AnswerNote.SenseReason("Health."), last.sections.last().lines.last().note)
         assertTrue(log.lines.toString(), log.lines.any { it.startsWith("W Translating the sense's reason failed") })
     }
 
@@ -646,10 +646,11 @@ class LookupEngineTest {
 
         val status = stack.top.status as LookupStatus.Answer
         assertTrue(status.done)
-        val inContext = status.sections.first() as AnswerSection.InContext
+        assertTrue("the dictionary first", status.sections.first() is AnswerSection.Dictionary)
+        val inContext = status.sections[1] as AnswerSection.InContext
         assertEquals("〔b〕重大な", inContext.lines[1].text)
+        assertEquals("numbered as the dictionary card numbers it", "2", inContext.lines[1].label)
         assertEquals(AnswerNote.SenseReason("[ja] Serious illness."), inContext.lines.last().note)
-        assertTrue(status.sections[1] is AnswerSection.Dictionary)
         assertTrue("no asking card left", status.sections.none { it is AnswerSection.Explanation })
     }
 
