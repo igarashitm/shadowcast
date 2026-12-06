@@ -344,4 +344,34 @@ class LookupSheetTest {
         compose.onNodeWithText("In this context · Qwen").assertExists()
         compose.onNodeWithText("Ask Gemini (test)").assertDoesNotExist()
     }
+
+    @Test
+    fun withNoEntryAskGeminiIsStillOffered() {
+        val asked = mutableListOf<LookupRequest>()
+        show(
+            LookupStack.of(card(LookupStatus.NoEntry("piece of cake", multiWord = true, translation = emptyList()))),
+            askGemini = { asked += it },
+        )
+        compose.onNodeWithText("Ask Gemini (test)").performClick()
+        assertEquals(listOf("piece of cake"), asked.map { it.expression })
+    }
+
+    @Test
+    fun whenTheLookupIsUnavailableAskGeminiIsStillOffered() {
+        val asked = mutableListOf<LookupRequest>()
+        show(LookupStack.of(card(LookupStatus.Unavailable(LookupMessage.GeminiOff))), askGemini = { asked += it })
+        compose.onNodeWithText("Ask Gemini (test)").performClick()
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun anUnfinishedAnswerWithoutAnInContextCardWaitsBeforeOfferingAskGemini() {
+        show(
+            LookupStack.of(
+                card(answer(AnswerSection.Dictionary("English Wiktionary", listOf(meaning), "CC BY-SA"), done = false)),
+            ),
+            askGemini = {},
+        )
+        compose.onNodeWithText("Ask Gemini (test)").assertDoesNotExist()
+    }
 }
