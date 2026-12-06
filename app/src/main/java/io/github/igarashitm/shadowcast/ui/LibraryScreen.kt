@@ -448,7 +448,7 @@ private fun transcriptNote(episode: Episode, transcribingAhead: String?): String
 }
 
 @Composable
-private fun RecentEpisodes(episodes: List<Episode>, onOpenEpisode: (Episode) -> Unit, onDelete: (Episode) -> Unit) {
+internal fun RecentEpisodes(episodes: List<Episode>, onOpenEpisode: (Episode) -> Unit, onDelete: (Episode) -> Unit) {
     if (episodes.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
             Text(
