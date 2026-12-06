@@ -72,6 +72,13 @@ class DictionaryStore(
         null
     }
 
+    override suspend fun lemmas(word: String, language: String): List<String> = withContext(Dispatchers.IO) {
+        val key = DictionaryPack.key(word)
+        installed().filter { DictionaryPacks.of(it)?.sourceLanguage == language }
+            .flatMap { id -> pack(id)?.lemmas(key).orEmpty() }
+            .distinct()
+    }
+
     /**
      * Downloads [id]: from dictpack's newest release when its signed manifest checks out, else
      * from the pinned release; checks size and SHA-256 and unpacks it.

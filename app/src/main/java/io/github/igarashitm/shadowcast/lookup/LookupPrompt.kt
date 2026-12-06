@@ -31,6 +31,7 @@ object LookupPrompt {
         answerIn: String? = null,
         source: LookupLanguage = LookupLanguage.ENGLISH,
         senses: List<String> = emptyList(),
+        withExample: Boolean = true,
     ): String {
         val episode = about?.let { clip(it, MAX_ABOUT_CHARS) }?.ifEmpty { null }
         val english = source == LookupLanguage.ENGLISH
@@ -53,15 +54,24 @@ object LookupPrompt {
             },
             "",
             "Answer in exactly this format, briefly:",
-            "Meaning: <plain ${if (answerIn == null) "English " else ""}explanation in one or two sentences, for this context>",
-            "Nuance: <register or nuance, e.g. casual, idiom, phrasal verb; one sentence>",
-            "Example: <one short new example sentence${if (english) "" else " in ${source.englishName}"}>",
+            "Meaning: <what the expression means in this passage, in one or two plain " +
+                "${if (answerIn == null) "English " else ""}sentences>",
+            "Nuance: <only its register or feel, e.g. casual, formal, idiom, sarcastic; a short phrase, no explanation>",
+            if (withExample) {
+                "Example: <one new sentence${if (english) "" else " in ${source.englishName}"} that uses the " +
+                    "expression, with no explanation>"
+            } else {
+                null
+            },
             answerIn?.let {
-                if (english) {
-                    "Write the explanations in $it, keeping the labels and the example sentence in English."
-                } else {
-                    "Write the explanations in $it, keeping the labels in English and the example sentence in " +
-                        "${source.englishName}."
+                when {
+                    !withExample -> "Write the explanations in $it, keeping the labels in English."
+
+                    english -> "Write the explanations in $it, keeping the labels and the example sentence in English."
+
+                    else ->
+                        "Write the explanations in $it, keeping the labels in English and the example sentence in " +
+                            "${source.englishName}."
                 }
             },
         ).joinToString("\n")
@@ -86,19 +96,22 @@ object LookupPrompt {
         fields: String,
         language: LookupLanguage,
         source: LookupLanguage = LookupLanguage.ENGLISH,
-    ): String = listOf(
-        "Translate this explanation of the ${source.englishName} expression \"${expression.trim()}\" into " +
-            "${language.englishName}, for a language learner:",
-        "",
-        fields,
-        "",
-        "Translate the Meaning and the Nuance into natural ${language.englishName}. " +
-            "Copy the Example unchanged, in ${source.englishName}.",
-        "Answer in exactly this format, keeping the labels in English:",
-        "Meaning: <the meaning in ${language.englishName}>",
-        "Nuance: <the nuance in ${language.englishName}>",
-        "Example: <the example, unchanged>",
-    ).joinToString("\n")
+    ): String {
+        val example = fields.lines().any { it.startsWith("$EXAMPLE:") }
+        return listOfNotNull(
+            "Translate this explanation of the ${source.englishName} expression \"${expression.trim()}\" into " +
+                "${language.englishName}, for a language learner:",
+            "",
+            fields,
+            "",
+            "Translate the Meaning and the Nuance into natural ${language.englishName}." +
+                if (example) " Copy the Example unchanged, in ${source.englishName}." else "",
+            "Answer in exactly this format, keeping the labels in English:",
+            "Meaning: <the meaning in ${language.englishName}>",
+            "Nuance: <the nuance in ${language.englishName}>",
+            if (example) "Example: <the example, unchanged>" else null,
+        ).joinToString("\n")
+    }
 
     private val TRANSLATED_FIELDS = setOf("Meaning", "Nuance")
     private const val EXAMPLE = "Example"

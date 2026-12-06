@@ -9,6 +9,9 @@ import io.github.igarashitm.shadowcast.language.JapaneseReading
 fun interface DictionarySource {
     /** The entry for [request] from the pack its languages route to, or null when none has it. */
     suspend fun find(request: LookupRequest): DictionaryResult?
+
+    /** Dictionary forms of [word] in [language] from the packs' form tables ("got" → "get"); none by default. */
+    suspend fun lemmas(word: String, language: String): List<String> = emptyList()
 }
 
 /**

@@ -47,7 +47,9 @@ class LookupPromptTest {
 
         assertTrue(prompt.lines().first(), prompt.lines().first().contains("language learner"))
         assertTrue(prompt.contains("Explain the Japanese expression \"支流\" as it is used in this passage:"))
-        assertTrue(prompt.contains("Example: <one short new example sentence in Japanese>"))
+        assertTrue(
+            prompt.contains("Example: <one new sentence in Japanese that uses the expression, with no explanation>"),
+        )
         assertFalse(prompt.contains("learner of English"))
     }
 
@@ -55,5 +57,42 @@ class LookupPromptTest {
     fun directAnswerKeepsTheExampleInTheExpressionsLanguage() {
         val prompt = LookupPrompt.build("支流", "y", answerIn = "Korean", source = LookupLanguage.JAPANESE)
         assertTrue(prompt.lines().last().endsWith("the example sentence in Japanese."))
+    }
+
+    @Test
+    fun anExampleIsAskedForOnlyInTheExpressionsOwnLanguage() {
+        val across = LookupPrompt.build("piece of cake", "x", answerIn = "Japanese", withExample = false)
+        assertFalse(across, across.contains("Example:"))
+        assertTrue(
+            across.lines().last(),
+            across.lines().last() == "Write the explanations in Japanese, keeping the labels in English.",
+        )
+        val same = LookupPrompt.build("piece of cake", "x")
+        assertTrue(same.contains("Example: <one new sentence that uses the expression, with no explanation>"))
+    }
+
+    @Test
+    fun theFieldsAreStrictlyDefined() {
+        val prompt = LookupPrompt.build("piece of cake", "x")
+        assertTrue(
+            prompt.contains(
+                "Meaning: <what the expression means in this passage, in one or two plain English sentences>",
+            ),
+        )
+        assertTrue(
+            prompt.contains(
+                "Nuance: <only its register or feel, e.g. casual, formal, idiom, sarcastic; a short phrase, no explanation>",
+            ),
+        )
+    }
+
+    @Test
+    fun theSelfTranslationLeavesOutAnExampleThereIsNone() {
+        val prompt = LookupPrompt.translation(
+            "piece of cake",
+            "Meaning: very easy\nNuance: casual",
+            LookupLanguage.JAPANESE,
+        )
+        assertFalse(prompt, prompt.contains("Example"))
     }
 }

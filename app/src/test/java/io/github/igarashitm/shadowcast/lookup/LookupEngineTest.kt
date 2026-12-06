@@ -79,6 +79,54 @@ class LookupEngineTest {
     }
 
     @Test
+    fun aSameLanguageExampleWithoutTheExpressionIsDropped() = runTest {
+        val model = FakeModel(
+            chunks = listOf(
+                "Meaning: to learn how.\nNuance: casual idiom.\nExample: This idiom is about learning skills.",
+            ),
+        )
+        val last = lookUp(engine(model), LookupLanguage.ENGLISH).last() as LookupUpdate.Answer
+        assertTrue(last.shown().none { it.startsWith("Example") })
+        assertTrue(log.lines.toString(), "I Dropped an example without the expression" in log.lines)
+    }
+
+    @Test
+    fun aSameLanguageExampleWithTheExpressionShowsWhenComplete() = runTest {
+        val model = FakeModel(
+            chunks = listOf(
+                "Meaning: to learn how.\nNuance: casual idiom.\n",
+                "Example: I got the hang of it quickly.",
+            ),
+        )
+        val formTable = object : DictionarySource {
+            override suspend fun find(request: LookupRequest): DictionaryResult? = null
+
+            override suspend fun lemmas(word: String, language: String) = if (word ==
+                "got"
+            ) {
+                listOf("get")
+            } else {
+                emptyList()
+            }
+        }
+        val engine =
+            LookupEngine(
+                Explainer(model, ModelGate(), log, clock = {
+                    0L
+                }),
+                FakeTranslator(),
+                log,
+                dictionary = formTable,
+            )
+        val answers = lookUp(engine, LookupLanguage.ENGLISH).filterIsInstance<LookupUpdate.Answer>()
+        assertTrue("not while streaming", answers.dropLast(1).none { a -> a.shown().any { it.startsWith("Example") } })
+        assertTrue(
+            answers.last().shown().toString(),
+            "Example: I got the hang of it quickly." in answers.last().shown(),
+        )
+    }
+
+    @Test
     fun englishStreamsAndFinishes() = runTest {
         val updates = lookUp(engine(), LookupLanguage.ENGLISH)
 
@@ -98,17 +146,14 @@ class LookupEngineTest {
                 "「[ja] get the hang of it」",
                 "意味: [ja] to learn how to do something.",
                 "ニュアンス: [ja] casual idiom.",
-                "例文: You'll get the hang of it soon. ([ja] You'll get the hang of it soon.)",
             ),
             last.shown(),
         )
         assertEquals(
-            listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH),
+            listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE),
             last.lines.map { it.language },
         )
-        val example = last.lines.last()
-        assertEquals("You'll get the hang of it soon.", example.text)
-        assertEquals("[ja] You'll get the hang of it soon.", example.support)
+        assertTrue("no example across languages", last.lines.none { it.label == "例文" })
         assertTrue(last.done)
     }
 
@@ -126,18 +171,11 @@ class LookupEngineTest {
         val answers = updates.filterIsInstance<LookupUpdate.Answer>()
 
         for (answer in answers) {
-            for (line in answer.lines.filter { it.language == LookupLanguage.ENGLISH }) {
-                assertEquals(answer.shown().toString(), "例文", line.label)
-            }
+            assertTrue(answer.shown().toString(), answer.lines.none { it.language == LookupLanguage.ENGLISH })
         }
         assertEquals(
             listOf(
                 listOf("「[ja] get the hang of it」", "意味: [ja] to learn how to do something."),
-                listOf(
-                    "「[ja] get the hang of it」",
-                    "意味: [ja] to learn how to do something.",
-                    "ニュアンス: [ja] casual idiom.",
-                ),
             ),
             answers.dropLast(1).map { it.shown() },
         )
@@ -148,10 +186,7 @@ class LookupEngineTest {
         }
         val expected = lookUp(engine(), LookupLanguage.JAPANESE).last()
         assertEquals(expected, answers.last())
-        val example = answers.last().lines.last()
-        assertEquals("例文", example.label)
-        assertEquals(LookupLanguage.ENGLISH, example.language)
-        assertEquals("[ja] You'll get the hang of it soon.", example.support)
+        assertTrue("no example across languages", answers.last().lines.none { it.label == "例文" })
     }
 
     @Test
@@ -272,7 +307,6 @@ class LookupEngineTest {
             listOf(
                 "意味: とても簡単なこと。",
                 "ニュアンス: くだけた慣用句。",
-                "例文: The test was a piece of cake. ([ja] The test was a piece of cake.)",
             ),
             answers.last().shown(),
         )
@@ -307,16 +341,15 @@ class LookupEngineTest {
             listOf(
                 "意味: とても簡単なこと。",
                 "ニュアンス: くだけた慣用句。",
-                "例文: The test was a piece of cake. ([ja] The test was a piece of cake.)",
             ),
             updates.last().shown(),
         )
         val last = updates.last() as LookupUpdate.Answer
         assertEquals(
-            listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, LookupLanguage.ENGLISH),
+            listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE),
             last.lines.map { it.language },
         )
-        assertEquals("only the example is translated", listOf("en" to "ja"), translator.pairs)
+        assertEquals("nothing is translated", emptyList<Pair<String, String>>(), translator.pairs)
         assertTrue(
             "nothing shows before the meaning is complete and checked",
             (updates.first() as LookupUpdate.Answer).lines.first().text == "とても簡単なこと。",
@@ -340,7 +373,6 @@ class LookupEngineTest {
             listOf(
                 "意味: とても簡単なこと。",
                 "ニュアンス: くだけた慣用句。",
-                "例文: The test was a piece of cake. ([ja] The test was a piece of cake.)",
             ),
             updates.last().shown(),
         )
@@ -364,7 +396,6 @@ class LookupEngineTest {
                 "「[ja] get the hang of it」",
                 "意味: [ja] something very easy.",
                 "ニュアンス: [ja] casual idiom.",
-                "例文: The test was a piece of cake. ([ja] The test was a piece of cake.)",
             ),
             last.shown(),
         )
@@ -428,7 +459,8 @@ class LookupEngineTest {
         val model = FakeModel()
         lookUp(engine(model), LookupLanguage.JAPANESE)
 
-        assertTrue(model.prompts.single().contains("Meaning: <plain English explanation"))
+        assertTrue(model.prompts.single().contains("in one or two plain English sentences>"))
+        assertFalse("no example across languages", model.prompts.single().contains("Example:"))
         assertFalse(model.prompts.single().contains("Write the explanations in"))
     }
 

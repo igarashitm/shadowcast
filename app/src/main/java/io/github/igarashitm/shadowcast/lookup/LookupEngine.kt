@@ -202,7 +202,7 @@ class LookupEngine(
             request.context,
             request.about,
             request.source,
-            request.answer.takeIf { it != explained },
+            request.answer,
             senses,
             geminiAnswersDirectly = answerDirectly,
         ).collect {
@@ -513,7 +513,7 @@ class LookupEngine(
         }
 
         private suspend fun asWritten(text: String, final: Boolean): List<AnswerLine> =
-            LookupAnswer.parse(text).map { field ->
+            shownFields(request, text, final).map { field ->
                 val label = field.label?.let { label(it) }
                 if (field.label == EXAMPLE) {
                     val support = if (final && request.source != request.answer) {
@@ -547,12 +547,12 @@ class LookupEngine(
 
         /** The translated lines so far, or null while no new field has completed. */
         suspend fun completed(explanation: String): List<AnswerLine>? {
-            val fields = LookupAnswer.parse(explanation)
+            val fields = shownFields(request, explanation, final = false)
             return if (translateUpTo(fields, fields.size - 1)) lines.toList() else null
         }
 
         suspend fun finished(explanation: String): List<AnswerLine> {
-            val fields = LookupAnswer.parse(explanation)
+            val fields = shownFields(request, explanation, final = true)
             translateUpTo(fields, fields.size)
             return lines.toList()
         }
@@ -574,6 +574,37 @@ class LookupEngine(
             done = count
             return true
         }
+    }
+
+    /**
+     * The fields of [text] the card shows. An example is asked for only when the lookup language is
+     * the expression's own (the 📖 card has the dictionary's examples otherwise), so one written
+     * anyway is dropped; and it shows only once complete ([final]) and only when it uses the
+     * expression ([ExampleCheck]): a small model sometimes puts an explanation there instead.
+     */
+    private suspend fun shownFields(request: LookupRequest, text: String, final: Boolean): List<AnswerField> {
+        val fields = LookupAnswer.parse(text)
+        val example = fields.firstOrNull { it.label == EXAMPLE } ?: return fields
+        val keep = final && request.source == request.answer && usesExpression(example.value, request)
+        return if (keep) fields else fields.filter { it.label != EXAMPLE }
+    }
+
+    /** Whether [example] uses [request]'s expression in any form, irregular ones from the dictionary included; logs when not. */
+    private suspend fun usesExpression(example: String, request: LookupRequest): Boolean {
+        val language = request.source.code
+        val words = DictionaryLookup.words(example) + DictionaryLookup.words(request.expression)
+        val known = words.associate { it.lowercase() to findLemmas(it, language) }
+        val uses = ExampleCheck.uses(example, request.expression, language, request.forms) { known[it].orEmpty() }
+        if (!uses) log.i("Dropped an example without the expression")
+        return uses
+    }
+
+    private suspend fun findLemmas(word: String, language: String): List<String> = try {
+        dictionary.lemmas(word, language)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        emptyList()
     }
 
     /** One field of the answer translated, the example kept as written with its translation as support. */

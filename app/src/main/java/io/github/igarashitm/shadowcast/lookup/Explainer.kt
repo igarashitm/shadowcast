@@ -148,6 +148,7 @@ class Explainer(
                 asked.englishName.takeIf { path == AnswerPath.DIRECT },
                 source,
                 senses,
+                withExample = (answerIn ?: LANGUAGE) == source,
             )
         }
         emit(

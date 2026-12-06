@@ -63,9 +63,12 @@ class JapaneseReadingTest {
         assertTrue(prompt, prompt.contains("Which sense fits this passage? Base the meaning on it."))
         assertTrue(prompt, prompt.contains("3. " + "x".repeat(200) + "…"))
         assertFalse(prompt, prompt.contains("6. 6"))
-        assertTrue(prompt.contains("Meaning: <plain English explanation"))
+        assertTrue(prompt.contains("in one or two plain English sentences>"))
         val direct = LookupPrompt.build("行動", "行動する。", answerIn = "Japanese", source = LookupLanguage.JAPANESE)
-        assertTrue(direct, direct.contains("Meaning: <plain explanation in one or two sentences"))
+        assertTrue(
+            direct,
+            direct.contains("Meaning: <what the expression means in this passage, in one or two plain sentences>"),
+        )
         assertFalse(direct, direct.contains("dictionary lists"))
     }
 }
