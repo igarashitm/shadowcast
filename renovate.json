@@ -66,8 +66,14 @@
       "groupName": "sherpa-onnx",
       "automerge": false,
       "prBodyNotes": [
-        "CI fails at `fetchSherpaOnnx` until the release AAR's SHA-256 is updated in `app/build.gradle.kts`: download the AAR from the release, run `sha256sum` on it and commit the hash to this branch (see AGENTS.md)."
+        "CI fails at `fetchSherpaOnnx` until the release AAR's SHA-256 is updated in `app/build.gradle.kts`: download the AAR from the release, run `sha256sum` on it and commit the hash to this branch (see AGENTS.md).",
+        "Then set `onnxruntime` in `gradle/libs.versions.toml` to the ONNX Runtime this release bundles (`onnxruntime_version` in its `build-android-arm64-v8a.sh`). It must be published as `com.microsoft.onnxruntime:onnxruntime-android`; if it isn't, close this PR. `checkOnnxRuntimeMatch` fails the build while the two differ."
       ]
+    },
+    {
+      "description": "onnxruntime-android shares one libonnxruntime.so with sherpa-onnx and must be the exact version sherpa-onnx bundles, so it only moves in sherpa-onnx's PR, by hand.",
+      "matchPackageNames": ["com.microsoft.onnxruntime:**"],
+      "enabled": false
     }
   ]
 }

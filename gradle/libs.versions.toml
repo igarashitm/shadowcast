@@ -22,7 +22,9 @@ okhttp = "5.5.1"
 kxml2 = "2.2.2"
 work = "2.12.0"
 coil = "3.6.3"
-sherpaOnnx = "2.0.3"
+sherpaOnnx = "1.13.4"
+# Must be the ONNX Runtime sherpa-onnx's release bundles (checkOnnxRuntimeMatch); Renovate leaves it alone.
+onnxruntime = "1.27.0"
 robolectric = "4.18.1"
 androidxTestCore = "1.7.0"
 androidxTestJunit = "1.3.0"
@@ -47,6 +49,7 @@ mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref 
 mlkit-language-id = { group = "com.google.mlkit", name = "language-id", version.ref = "mlkitLanguageId" }
 litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "coroutines" }
+onnxruntime-android = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }

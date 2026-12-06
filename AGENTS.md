@@ -16,7 +16,12 @@ spoken, lets the user tap a word to jump there, and explains selected words/idio
   labels) has no Maven artifact; `app/build.gradle.kts` fetches its release AAR with a pinned SHA-256
   (`fetchSherpaOnnx`). Renovate opens a reviewed PR for new releases (custom regex manager), which
   fails CI until the hash matches: download `sherpa-onnx-<version>.aar` from the release, run
-  `sha256sum` on it, and commit that hash on the PR branch
+  `sha256sum` on it, and commit that hash on the PR branch. onnxruntime-android (the translation
+  benchmark, #88) shares sherpa-onnx's `libonnxruntime.so`, so the two move in lockstep: in the same PR,
+  set `onnxruntime` to the ONNX Runtime the release bundles (`onnxruntime_version` in its
+  `build-android-arm64-v8a.sh`), which must be published on Maven Central; otherwise stay on the
+  current pair. `checkOnnxRuntimeMatch` fails the build while they differ, and Renovate never
+  updates onnxruntime-android on its own
 
 ## Commands
 

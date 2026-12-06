@@ -1,6 +1,7 @@
 import com.android.build.api.variant.FilterConfiguration
 import java.net.URI
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 
 plugins {
@@ -107,6 +108,10 @@ android {
         resources.pickFirsts += listOf("META-INF/LICENSE.md", "META-INF/NOTICE.md", "META-INF/CONTRIBUTORS.md")
         // Splitting by ABI turns abiFilters off, so leave out the ABIs some libraries also ship.
         if (splitByAbi) jniLibs.excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**")
+        // sherpa-onnx and onnxruntime-android (the translation benchmark, #88) both ship ONNX Runtime's
+        // libonnxruntime.so. checkOnnxRuntimeMatch makes sure they're the same version, so either copy
+        // serves both, and the APK keeps one.
+        jniLibs.pickFirsts += "lib/*/libonnxruntime.so"
     }
 
     sourceSets {
@@ -200,9 +205,54 @@ abstract class FetchVerifiedFile : DefaultTask() {
 val fetchSherpaOnnx = tasks.register<FetchVerifiedFile>("fetchSherpaOnnx") {
     val version = libs.versions.sherpaOnnx.get()
     url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$version/sherpa-onnx-$version.aar"
-    sha256 = "4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50"
+    sha256 = "03f9c4df965f21c71269365a7951a7f23b5696fddd093fa318c80d65550ab780"
     output = File(gradle.gradleUserHomeDir, "caches/shadowcast/sherpa-onnx-$version.aar")
 }
+
+/**
+ * Fails the build when the ONNX Runtime bundled in sherpa-onnx's AAR isn't the catalog's
+ * onnxruntime-android version. The APK keeps one libonnxruntime.so for both, and each binds to
+ * versioned symbols (`OrtGetApiBase@VERS_1.27.0`), so a mismatch would only show on a device, as a
+ * library that fails to load.
+ */
+abstract class CheckOnnxRuntimeMatch : DefaultTask() {
+    @get:InputFile abstract val sherpaAar: RegularFileProperty
+
+    @get:Input abstract val onnxRuntimeVersion: Property<String>
+
+    @TaskAction
+    fun check() {
+        val version = onnxRuntimeVersion.get()
+        val symbol = "VERS_$version\u0000".toByteArray()
+        val bundled = ZipFile(sherpaAar.get().asFile).use { zip ->
+            val entry = zip.getEntry("jni/arm64-v8a/libonnxruntime.so")
+                ?: throw GradleException("sherpa-onnx's AAR has no jni/arm64-v8a/libonnxruntime.so")
+            zip.getInputStream(entry).use { it.readBytes() }
+        }
+        if (!contains(bundled, symbol)) {
+            throw GradleException(
+                "sherpa-onnx bundles a different ONNX Runtime than onnxruntime-android $version. Set onnxruntime " +
+                    "in gradle/libs.versions.toml to the version sherpa-onnx's release was built with " +
+                    "(onnxruntime_version in its build-android-arm64-v8a.sh); see AGENTS.md.",
+            )
+        }
+    }
+
+    private fun contains(bytes: ByteArray, part: ByteArray): Boolean {
+        outer@ for (i in 0..bytes.size - part.size) {
+            for (j in part.indices) if (bytes[i + j] != part[j]) continue@outer
+            return true
+        }
+        return false
+    }
+}
+
+val checkOnnxRuntimeMatch = tasks.register<CheckOnnxRuntimeMatch>("checkOnnxRuntimeMatch") {
+    sherpaAar = fetchSherpaOnnx.flatMap { it.output }
+    onnxRuntimeVersion = libs.versions.onnxruntime
+}
+
+tasks.named("preBuild") { dependsOn(checkOnnxRuntimeMatch) }
 
 dependencies {
     val composeBom = platform(libs.androidx.compose.bom)
@@ -243,6 +293,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(files(fetchSherpaOnnx.flatMap { it.output }))
+    implementation(libs.onnxruntime.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
