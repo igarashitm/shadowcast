@@ -50,6 +50,7 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | `com.google.mlkit:translate` | app | ML Kit Terms of Service | [Google ML Kit (GenAI Speech Recognition, GenAI Prompt, Translation, Language ID)](https://developers.google.com/ml-kit/terms) |
 | `com.squareup.okhttp3:okhttp` | app | Apache-2.0 | [OkHttp (and MockWebServer for tests)](https://square.github.io/okhttp/) |
 | `com.squareup.okhttp3:mockwebserver3` | tests | Apache-2.0 | [OkHttp (and MockWebServer for tests)](https://square.github.io/okhttp/) |
+| `com.microsoft.onnxruntime:onnxruntime-android` | app | MIT | [ONNX Runtime for Android (Java API; shares sherpa-onnx's libonnxruntime.so)](https://github.com/microsoft/onnxruntime) |
 | `org.json:json` | tests | Public domain | [JSON-java](https://github.com/stleary/JSON-java) |
 | `org.robolectric:robolectric` | tests | MIT | [Robolectric](https://github.com/robolectric/robolectric) |
 | `org.xerial:sqlite-jdbc` | tests | Apache-2.0 | [SQLite JDBC](https://github.com/xerial/sqlite-jdbc) |

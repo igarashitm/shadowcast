@@ -12,6 +12,7 @@
     "org.jetbrains.kotlinx": {"name": "kotlinx.coroutines", "licence": "Apache-2.0", "url": "https://github.com/Kotlin/kotlinx.coroutines"},
     "com.google.mlkit": {"name": "Google ML Kit (GenAI Speech Recognition, GenAI Prompt, Translation, Language ID)", "licence": "ML Kit Terms of Service", "url": "https://developers.google.com/ml-kit/terms"},
     "com.google.ai.edge.litertlm": {"name": "LiteRT-LM (with LiteRT, Gson, kotlin-reflect)", "licence": "Apache-2.0", "url": "https://github.com/google-ai-edge/LiteRT-LM"},
+    "com.microsoft.onnxruntime": {"name": "ONNX Runtime for Android (Java API; shares sherpa-onnx's libonnxruntime.so)", "licence": "MIT", "url": "https://github.com/microsoft/onnxruntime"},
     "org.json": {"name": "JSON-java", "licence": "Public domain", "url": "https://github.com/stleary/JSON-java"},
     "junit": {"name": "JUnit 4", "licence": "EPL-1.0", "url": "https://junit.org/junit4/"},
     "org.robolectric": {"name": "Robolectric", "licence": "MIT", "url": "https://github.com/robolectric/robolectric"},
