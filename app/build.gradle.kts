@@ -50,6 +50,13 @@ android {
     // Release APKs come one per ABI (plus a universal one), since the native libraries are most of
     // the size. Debug builds, including CI's latest-debug, stay a single universal APK: AGP would
     // apply the split to every variant, so it is only turned on when a release is being built.
+    // Per-app language (#64): Android 13+ offers English and Japanese under Settings › Apps ›
+    // Shadowcast › Language. AGP writes the locale config from the values-* folders, with
+    // res/resources.properties naming the default folder's language.
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     splits {
         abi {
             isEnable = splitByAbi
