@@ -20,16 +20,22 @@ data class AskGeminiSetup(val style: GeminiStyle, val pause: Boolean)
 
 /**
  * What the lookup sheet's "Ask Gemini (test)" button does with [setup], or null when the Gemini
- * app can't be opened in its style, which hides the button.
+ * app can't be opened in its style, which hides the button. [handOff] frees memory first and then
+ * runs what it's given, which opens Gemini (ShadowcastViewModel.handOffLookup).
  */
 @Composable
-internal fun rememberAskGemini(setup: AskGeminiSetup, pause: () -> Unit): ((LookupRequest) -> Unit)? {
+internal fun rememberAskGemini(
+    setup: AskGeminiSetup,
+    pause: () -> Unit,
+    handOff: (then: () -> Unit) -> Unit = { it() },
+): ((LookupRequest) -> Unit)? {
     val context = LocalContext.current
     val available = remember(setup.style) { GeminiHandoff.resolve(context, setup.style) != null }
     if (!available) return null
     return { request ->
         if (setup.pause) pause()
-        GeminiHandoff.launch(context, setup.style, GeminiQuestion.of(request))
+        val question = GeminiQuestion.of(request)
+        handOff { GeminiHandoff.launch(context, setup.style, question) }
     }
 }
 

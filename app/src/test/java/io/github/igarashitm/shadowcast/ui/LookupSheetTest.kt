@@ -374,4 +374,12 @@ class LookupSheetTest {
         )
         compose.onNodeWithText("Ask Gemini (test)").assertDoesNotExist()
     }
+
+    @Test
+    fun aCardHandedToGeminiSaysSoWithoutAskingAgain() {
+        show(LookupStack.of(card(LookupStatus.Loading)).handOff())
+        compose.onNodeWithText("Asked Gemini instead.").assertExists()
+        compose.onNodeWithText("Looking up…", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("In this context").assertExists()
+    }
 }

@@ -42,9 +42,15 @@ class AskGeminiSetupTest {
         )
     }
 
-    private fun show(setup: AskGeminiSetup) {
+    private var handOff: (() -> Unit)? = null
+
+    private fun show(setup: AskGeminiSetup, freeFirst: Boolean = false) {
         compose.setContent {
-            val ask = rememberAskGemini(setup) { pauses++ }
+            val ask = if (freeFirst) {
+                rememberAskGemini(setup, { pauses++ }) { then -> handOff = then }
+            } else {
+                rememberAskGemini(setup, { pauses++ })
+            }
             if (ask != null) TextButton(onClick = { ask(request) }) { Text("Ask") } else Text("Hidden")
         }
     }
@@ -70,5 +76,15 @@ class AskGeminiSetupTest {
     fun withoutGeminiThereIsNothingToTap() {
         show(AskGeminiSetup(GeminiStyle.PLAIN, pause = true))
         compose.onNodeWithText("Hidden").assertExists()
+    }
+
+    @Test
+    fun geminiOpensOnlyOnceTheLookupHasFreedItsMemory() {
+        installGemini()
+        show(AskGeminiSetup(GeminiStyle.PLAIN, pause = false), freeFirst = true)
+        compose.onNodeWithText("Ask").performClick()
+        assertEquals(null, shadowOf(compose.activity).nextStartedActivity)
+        checkNotNull(handOff).invoke()
+        assertEquals(GeminiHandoff.PACKAGE, shadowOf(compose.activity).nextStartedActivity.`package`)
     }
 }

@@ -150,6 +150,19 @@ class OnDeviceLookupModelTest {
         assertEquals("loaded again after the release", 2, loads)
     }
 
+    @Test
+    fun askingGeminiReleasesTheModelOnlyAfterTheStoppedAnswerHasEnded() = runBlocking {
+        val model = model()
+        val answering = launch(Dispatchers.Default) { model.generate("slow").toList() }
+        withTimeout(TIMEOUT_MS) { while ("start slow" !in events) delay(10) }
+        answering.cancel()
+        answering.join()
+        val released = lookups.release("asked Gemini")
+        assertEquals(LlmModels.OFFERED.first { it.role == LlmModel.Role.DEFAULT }.name, released)
+        assertEquals(listOf("start slow", "end slow", "closed"), events.toList())
+        assertEquals("nothing left to release", null, lookups.release("asked Gemini"))
+    }
+
     private companion object {
         const val STOP_MS = 200L
         const val TIMEOUT_MS = 10_000L

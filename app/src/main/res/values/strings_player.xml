@@ -166,6 +166,7 @@
     <string name="player_lookup_back">Back</string>
     <!-- The argument is a language name, e.g. "Japanese". -->
     <string name="player_no_voice">No %1$s text-to-speech voice is installed.</string>
+    <string name="player_lookup_asked_gemini">Asked Gemini instead.</string>
     <string name="player_install_voice">Install voice</string>
     <string name="player_no_tts_engine">No text-to-speech engine is installed. Install one (e.g. Speech Services by Google) from the Play Store to hear a standard pronunciation.</string>
     <string name="player_as_said_here">As said here</string>

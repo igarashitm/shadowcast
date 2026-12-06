@@ -78,6 +78,13 @@ class OnDeviceLookupModel(
         scope.launch { close("the app went to the background") }
     }
 
+    /**
+     * Unloads the model now, for a lookup handed to Gemini (#89), and returns its name, or null when
+     * none was loaded. The caller stops the running answer first and waits for it, so its native
+     * generation has ended ([LoadedLlm]'s cancel) before the model is closed.
+     */
+    suspend fun release(why: String): String? = close(why)
+
     private fun answer(model: LlmModel, prompt: String): Flow<String> = flow {
         parakeet.withoutModel("an on-device lookup with ${model.name}") {
             val llm = lock.withLock {
@@ -112,15 +119,14 @@ class OnDeviceLookupModel(
         return llm
     }
 
-    private suspend fun close(why: String) {
-        lock.withLock {
-            if (answering > 0) return@withLock
-            idle?.cancel()
-            val (model, llm) = loaded ?: return@withLock
-            llm.close()
-            loaded = null
-            DebugLog.i(TAG, "Released ${model.name} ($why)")
-        }
+    private suspend fun close(why: String): String? = lock.withLock {
+        if (answering > 0) return@withLock null
+        idle?.cancel()
+        val (model, llm) = loaded ?: return@withLock null
+        llm.close()
+        loaded = null
+        DebugLog.i(TAG, "Released ${model.name} ($why)")
+        model.name
     }
 
     private companion object {

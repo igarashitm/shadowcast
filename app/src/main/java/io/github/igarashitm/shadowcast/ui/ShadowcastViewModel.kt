@@ -50,6 +50,7 @@ import io.github.igarashitm.shadowcast.lookup.AnswerPath
 import io.github.igarashitm.shadowcast.lookup.AnswerSection
 import io.github.igarashitm.shadowcast.lookup.DictionaryOffer
 import io.github.igarashitm.shadowcast.lookup.Explainer
+import io.github.igarashitm.shadowcast.lookup.GeminiHandoffPlan
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
 import io.github.igarashitm.shadowcast.lookup.IcuWordBreaker
 import io.github.igarashitm.shadowcast.lookup.LanguageModel
@@ -1769,6 +1770,27 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 s.declinedLlmOffers,
             )
             _state.update { it.copy(llmOffer = offer) }
+        }
+    }
+
+    /**
+     * Frees memory before the top lookup goes to Gemini (#89), then runs [then], which opens it:
+     * an unfinished answer is stopped and waited for (so the on-device model's native generation
+     * has ended), its card says "Asked Gemini", and the on-device model and an idle Parakeet are
+     * released ([GeminiHandoffPlan]). A new lookup loads the model again as usual.
+     */
+    fun handOffLookup(then: () -> Unit) {
+        val plan = GeminiHandoffPlan.of(_state.value.lookup?.top?.status)
+        viewModelScope.launch {
+            if (plan.stopAnswer) {
+                lookupJob?.cancelAndJoin()
+                updateLookup { it.handOff() }
+            }
+            val container = getApplication<Application>().container
+            val released = if (plan.releaseOnDeviceModel) container.onDeviceLookup.release("asked Gemini") else null
+            if (plan.releaseIdleParakeet) container.parakeet.engine.onBackground()
+            DebugLog.i("AskGemini", plan.describe(released))
+            then()
         }
     }
 

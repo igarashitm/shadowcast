@@ -35,6 +35,9 @@ sealed interface AnswerNote {
 
     /** A dictionary entry's pronunciations, joined into one line. */
     data class Pronunciations(val items: List<PronunciationItem>) : AnswerNote
+
+    /** The model's answer was stopped because the lookup went to Gemini (#89), in place of a half answer. */
+    data object AskedGemini : AnswerNote
 }
 
 /**

@@ -67,6 +67,7 @@ import io.github.igarashitm.shadowcast.ai.LlmChoice
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.language.JapaneseReading
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
+import io.github.igarashitm.shadowcast.lookup.AnswerNote
 import io.github.igarashitm.shadowcast.lookup.AnswerSection
 import io.github.igarashitm.shadowcast.lookup.DictionaryAnswer
 import io.github.igarashitm.shadowcast.lookup.LookupAudio
@@ -313,9 +314,10 @@ private val LookupCard.hasSections: Boolean
 private fun limitedSection(sections: List<AnswerSection>): Int =
     sections.indexOfLast { it !is AnswerSection.Dictionary }.takeIf { it >= 0 } ?: sections.lastIndex
 
-/** An explanation still being asked for: nothing but notes in it yet. */
-private fun isAsking(section: AnswerSection): Boolean =
-    section is AnswerSection.Explanation && section.lines.all { it.note != null }
+/** An explanation still being asked for: nothing but notes in it yet, and not one handed to Gemini (#89). */
+private fun isAsking(section: AnswerSection): Boolean = section is AnswerSection.Explanation &&
+    section.lines.all { it.note != null } &&
+    section.lines.none { it.note == AnswerNote.AskedGemini }
 
 /**
  * One section of the answer as its own card, under a header naming its source: the dictionary

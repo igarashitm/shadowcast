@@ -149,6 +149,8 @@ fun AnswerNote.asString(): String = when (this) {
         PlayerText.languageName(language),
     )
 
+    AnswerNote.AskedGemini -> stringResource(R.string.player_lookup_asked_gemini)
+
     is AnswerNote.Pronunciations -> {
         LocalConfiguration.current
         val context = LocalContext.current

@@ -458,7 +458,7 @@ internal fun PlayerScreen(
             llmOffer = state.llmOffer,
             llmState = state.llmOffer?.let { llmStates[it.model.id] },
             packStates = packStates,
-            askGemini = askGemini?.let { rememberAskGemini(it, vm::pause) },
+            askGemini = askGemini?.let { rememberAskGemini(it, vm::pause, vm::handOffLookup) },
         )
     }
 }

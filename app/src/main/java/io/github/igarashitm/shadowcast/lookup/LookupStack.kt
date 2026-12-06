@@ -22,13 +22,15 @@ sealed interface LookupStatus {
 /**
  * One lookup in the sheet: what was asked and how far the answer has come. [limited] is why Gemini
  * Nano isn't the one answering, if it isn't (the sheet's "Limited" indicator), and [missingPack]
- * the dictionary pack that would explain it, when it isn't installed.
+ * the dictionary pack that would explain it, when it isn't installed. [handedOff] once its answer
+ * was stopped for Gemini (#89): nothing the stopped lookup sends later changes it.
  */
 data class LookupCard(
     val request: LookupRequest,
     val status: LookupStatus,
     val limited: LookupMessage? = null,
     val missingPack: DictionaryPackInfo? = null,
+    val handedOff: Boolean = false,
 ) {
     /** The answer's lines, once complete; only those can be selected from. */
     val doneLines: List<AnswerLine>?
@@ -71,9 +73,57 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
     fun withRequest(old: LookupRequest, new: LookupRequest): LookupStack =
         if (top.request == old) copy(cards = cards.dropLast(1) + top.copy(request = new)) else this
 
+    /** Whether the top card still takes updates for [request]: not one left behind, nor one handed to Gemini. */
+    private fun answering(request: LookupRequest) = top.request == request && !top.handedOff
+
     /** Replaces the top card's status when it still answers [request]; a late update for a card left behind is dropped. */
     fun withStatus(request: LookupRequest, status: LookupStatus): LookupStack =
-        if (top.request == request) copy(cards = cards.dropLast(1) + top.copy(status = keepSwitched(status))) else this
+        if (answering(request)) copy(cards = cards.dropLast(1) + top.copy(status = keepSwitched(status))) else this
+
+    /**
+     * The top card once its unfinished answer was stopped for Gemini (#89): the 📖 dictionary stays,
+     * and each other section (or, with none yet, an explanation section) says "Asked Gemini" instead
+     * of a half answer. A finished card stays as it is. Either way it takes no more updates.
+     */
+    fun handOff(): LookupStack {
+        val status = when (val status = top.status) {
+            LookupStatus.Loading, is LookupStatus.DownloadingTranslation -> LookupStatus.Answer(
+                listOf(asked()),
+                done = true,
+            )
+
+            is LookupStatus.Answer -> if (status.done) {
+                status
+            } else {
+                val kept = status.sections.map { section ->
+                    when (section) {
+                        is AnswerSection.Dictionary -> section
+
+                        is AnswerSection.Explanation -> section.copy(
+                            lines = listOf(AnswerLine.note(AnswerNote.AskedGemini)),
+                        )
+
+                        is AnswerSection.InContext -> section.copy(
+                            lines = listOf(AnswerLine.note(AnswerNote.AskedGemini)),
+                        )
+
+                        is AnswerSection.Translation -> section.copy(
+                            lines = listOf(AnswerLine.note(AnswerNote.AskedGemini)),
+                        )
+                    }
+                }
+                LookupStatus.Answer(
+                    if (kept.all { it is AnswerSection.Dictionary }) kept + asked() else kept,
+                    done = true,
+                )
+            }
+
+            else -> status
+        }
+        return copy(cards = cards.dropLast(1) + top.copy(status = status, handedOff = true), selection = null)
+    }
+
+    private fun asked() = AnswerSection.Explanation(LookupSource.Other, listOf(AnswerLine.note(AnswerNote.AskedGemini)))
 
     /**
      * The top card for [request] with its 📖 section replaced by [dictionary], another word or phrase
@@ -100,7 +150,7 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
      * [AnswerSection.Explanation] goes under what it shows so far, whose header says who is asked.
      */
     fun asking(request: LookupRequest, source: LookupSource): LookupStack {
-        if (top.request != request) return this
+        if (!answering(request)) return this
         val sections = when (val status = top.status) {
             LookupStatus.Loading -> emptyList()
 
@@ -116,7 +166,7 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
 
     /** Marks the top card as answered without Gemini Nano, for [reason], when it still answers [request]. */
     fun withLimited(request: LookupRequest, reason: LookupMessage): LookupStack =
-        if (top.request == request) copy(cards = cards.dropLast(1) + top.copy(limited = reason)) else this
+        if (answering(request)) copy(cards = cards.dropLast(1) + top.copy(limited = reason)) else this
 
     /** Starts a selection at word [word] of line [line], if that line can be looked up from. */
     fun select(line: Int, word: Int): LookupStack =
