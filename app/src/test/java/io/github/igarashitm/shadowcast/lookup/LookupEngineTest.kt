@@ -525,6 +525,92 @@ class LookupEngineTest {
         result: DictionaryResult?,
     ) = LookupEngine(Explainer(model, ModelGate(), log, clock = { 0L }), translator, log) { result }
 
+    /** A synthetic en-ja entry with two senses, the second with an example. */
+    private val bilingual = DictionaryResult(
+        DictionaryHit(
+            "piece of cake",
+            "piece of cake",
+            listOf(
+                DictionaryEntry(
+                    "piece of cake",
+                    null,
+                    "noun",
+                    listOf(
+                        Sense("〔a slice of cake〕ケーキ一切れ"),
+                        Sense("〔simple or easy job〕お茶の子", listOf("The test was a piece of cake.")),
+                    ),
+                ),
+            ),
+        ),
+        LookupLanguage.JAPANESE,
+        "From Wiktionary, by its contributors, CC BY-SA 4.0 and GFDL.",
+        "English → 日本語",
+    )
+
+    private fun cakeRequest(answer: LookupLanguage = LookupLanguage.JAPANESE) =
+        LookupRequest("piece of cake", "The exam was a piece of cake.", null, LookupLanguage.ENGLISH, answer)
+
+    @Test
+    fun theModelPicksTheBilingualSenseInContextInsteadOfExplaining() = runTest {
+        val model = FakeModel(chunks = listOf("Sense: 2\nReason: The exam was easy."))
+        val engine = dictionaryEngine(model, result = bilingual)
+        val updates = engine.lookUp(cakeRequest()).toList()
+
+        assertTrue(model.prompts.single().contains("Which dictionary sense"))
+        val last = updates.last() as LookupUpdate.Answer
+        assertTrue(last.done)
+        val inContext = last.sections.first() as AnswerSection.InContext
+        assertEquals(LookupSource.GeminiNano, inContext.source)
+        assertEquals(
+            listOf("piece of cake · noun", "〔simple or easy job〕お茶の子", "“The test was a piece of cake.”"),
+            inContext.lines.filter { it.note == null }.map { it.text },
+        )
+        assertEquals(AnswerNote.SenseReason("[ja] The exam was easy."), inContext.lines.last().note)
+        assertTrue("the whole entry stays below", last.sections[1] is AnswerSection.Dictionary)
+        assertTrue("no explanation", last.sections.none { it is AnswerSection.Explanation })
+        assertTrue(log.lines.toString(), "I The model picked sense 2 of 2" in log.lines)
+    }
+
+    @Test
+    fun noSenseFittingFallsBackToTheExplanation() = runTest {
+        val model = FakeModel(chunks = listOf("Sense: none\nReason: A bakery."), then = englishAnswerChunks)
+        val updates = dictionaryEngine(model, result = bilingual).lookUp(cakeRequest()).toList()
+
+        assertEquals(2, model.prompts.size)
+        assertTrue(model.prompts[1].contains("Answer in exactly this format, briefly"))
+        assertTrue((updates.last() as LookupUpdate.Answer).sections.any { it is AnswerSection.Explanation })
+        assertTrue(log.lines.toString(), log.lines.any { it.startsWith("I The model picked no sense (none)") })
+    }
+
+    @Test
+    fun anUnreadablePickFallsBackToo() = runTest {
+        val model = FakeModel(chunks = listOf("Sense: 9"), then = englishAnswerChunks)
+        dictionaryEngine(model, result = bilingual).lookUp(cakeRequest()).toList()
+        assertEquals(2, model.prompts.size)
+    }
+
+    @Test
+    fun sameLanguageLookupsAndTranslatedEntriesStillExplain() = runTest {
+        val english = FakeModel()
+        dictionaryEngine(
+            english,
+            result = entry(LookupLanguage.ENGLISH),
+        ).lookUp(request(LookupLanguage.ENGLISH)).toList()
+        assertFalse(english.prompts.single().contains("Which dictionary sense"))
+
+        val translated = FakeModel()
+        dictionaryEngine(
+            translated,
+            result = entry(LookupLanguage.ENGLISH),
+        ).lookUp(request(LookupLanguage.JAPANESE)).toList()
+        assertFalse(
+            "an English pack translated into Japanese",
+            translated.prompts.single().contains("Which dictionary sense"),
+        )
+    }
+
+    private val englishAnswerChunks = listOf("Meaning: something very easy.\nNuance: casual.\nExample: It was easy.")
+
     @Test
     fun withoutGeminiNanoTheDictionaryAnswersInsteadOfUnavailable() = runTest {
         val engine =

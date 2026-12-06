@@ -53,6 +53,9 @@ sealed interface LookupSource {
  * For the last two the lookup checks the answer's language and translates it only when the model
  * didn't follow ([AnswerLanguage]). The debug switch `geminiAnswersDirectly` asks Gemini Nano
  * directly too.
+ *
+ * With `pickFrom`, the model doesn't explain: it picks which of the bilingual dictionary's senses
+ * fits the passage ([SensePick], #85), in English, whatever the lookup language.
  */
 class Explainer(
     private val model: LanguageModel,
@@ -70,6 +73,7 @@ class Explainer(
         answerIn: LookupLanguage? = null,
         senses: List<String> = emptyList(),
         geminiAnswersDirectly: Boolean = false,
+        pickFrom: List<SensePick.Numbered>? = null,
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
         val availability = if (enabled()) model.availability() else null
@@ -123,14 +127,20 @@ class Explainer(
         val onDevice = chosen !== model
         val target = answerIn?.takeIf { it != LANGUAGE }
         val path = when {
-            target == null -> AnswerPath.ENGLISH_ML_KIT
+            target == null || pickFrom != null -> AnswerPath.ENGLISH_ML_KIT
             onDevice -> chosen.answerPath
             geminiAnswersDirectly -> AnswerPath.DIRECT
             else -> AnswerPath.ENGLISH_ML_KIT
         }
         val asked = if (path == AnswerPath.ENGLISH_ML_KIT) LANGUAGE else target ?: LANGUAGE
-        if (onDevice && target != null) log.i("Answer path for ${chosen.modelName}: $path")
-        val prompt =
+        if (pickFrom != null) {
+            log.i("Asking ${chosen.modelName ?: "Gemini Nano"} to pick among ${pickFrom.size} dictionary senses")
+        } else if (onDevice && target != null) {
+            log.i("Answer path for ${chosen.modelName}: $path")
+        }
+        val prompt = if (pickFrom != null) {
+            SensePick.prompt(expression, context, source, pickFrom)
+        } else {
             LookupPrompt.build(
                 expression,
                 context,
@@ -139,6 +149,7 @@ class Explainer(
                 source,
                 senses,
             )
+        }
         emit(
             ExplainUpdate.Asking(
                 chosen.modelName?.let { LookupSource.OnDevice(it) } ?: LookupSource.GeminiNano,

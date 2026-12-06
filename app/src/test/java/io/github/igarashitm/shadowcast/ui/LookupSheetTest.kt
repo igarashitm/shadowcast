@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
+import io.github.igarashitm.shadowcast.lookup.AnswerNote
 import io.github.igarashitm.shadowcast.lookup.AnswerSection
 import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
@@ -208,5 +209,31 @@ class LookupSheetTest {
         )
         compose.onNodeWithText("simple to do").performTouchInput { longClick(centerLeft + Offset(4f, 0f)) }
         assertTrue(calls.toString(), calls.none { it.startsWith("press") })
+    }
+
+    @Test
+    fun aSensePickedInContextLeadsWithItsReason() {
+        val japanese = LookupLanguage.JAPANESE
+        show(
+            LookupStack.of(
+                card(
+                    answer(
+                        AnswerSection.InContext(
+                            LookupSource.OnDevice("Gemma 4 E2B"),
+                            listOf(
+                                AnswerLine(null, "piece of cake · noun", english),
+                                AnswerLine(null, "〔simple or easy job〕お茶の子", japanese),
+                                AnswerLine.note(AnswerNote.SenseReason("試験は簡単だった。")),
+                            ),
+                        ),
+                        AnswerSection.Dictionary("English → 日本語", listOf(meaning), "CC BY-SA"),
+                    ),
+                ),
+            ),
+        )
+        compose.onNodeWithText("Meaning in this context · Gemma 4 E2B").assertExists()
+        compose.onNodeWithText("〔simple or easy job〕お茶の子").assertExists()
+        compose.onNodeWithText("Why this sense: 試験は簡単だった。").assertExists()
+        compose.onNodeWithText("Dictionary · English → 日本語").assertExists()
     }
 }

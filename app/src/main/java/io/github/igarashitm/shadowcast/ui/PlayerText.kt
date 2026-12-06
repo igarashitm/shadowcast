@@ -149,6 +149,8 @@ fun AnswerNote.asString(): String = when (this) {
         PlayerText.languageName(language),
     )
 
+    is AnswerNote.SenseReason -> stringResource(R.string.player_sense_reason, text)
+
     is AnswerNote.Pronunciations -> {
         LocalConfiguration.current
         val context = LocalContext.current

@@ -75,6 +75,12 @@ sealed interface AnswerSection {
 
     /** A translation of the expression and its sentence, when no model answers. */
     data class Translation(override val lines: List<AnswerLine>) : AnswerSection
+
+    /**
+     * The dictionary sense [source] picked as the one that fits the passage (#85): its headword,
+     * gloss and examples as the dictionary has them, then the model's reason, translated.
+     */
+    data class InContext(val source: LookupSource, override val lines: List<AnswerLine>) : AnswerSection
 }
 
 /** The lines of all [sections] in order, as they are numbered for selection. */
@@ -138,6 +144,9 @@ class LookupEngine(
             listOf(AnswerSection.Dictionary(it.pack, dictionaryLines(request, it), it.attribution))
         }
         if (entry != null) emit(LookupUpdate.Answer(entry, done = false))
+        if (found != null && entry != null && picksSense(request, found)) {
+            if (pickSense(request, found, entry)) return@flow
+        }
         val senses = found?.hit?.entries.orEmpty().flatMap { it.senses }.map { it.gloss }
         val explained = Explainer.LANGUAGE
         val direct = answerDirectly && request.answer != explained
@@ -203,6 +212,77 @@ class LookupEngine(
         val answer = shownLines.finished(explanation)
         val section = AnswerSection.Explanation(source, noted(request, answer))
         emit(LookupUpdate.Answer(entry.orEmpty() + section, done = true))
+    }
+
+    /**
+     * Whether the model picks the dictionary sense (#85) rather than explaining: a lookup in
+     * another language than the expression's, whose entry is bilingual, already in the lookup
+     * language.
+     */
+    private fun picksSense(request: LookupRequest, found: DictionaryResult): Boolean =
+        request.answer != request.source && found.glosses == request.answer && found.hit.entries.isNotEmpty()
+
+    /**
+     * Asks the explaining model which sense of [found] fits the passage ([SensePick]), and shows it
+     * on top of the [entry], with its reason translated. True when it picked one; false, after
+     * logging why, when it answered "none", couldn't be read, or no model answered, so the lookup
+     * explains as usual.
+     */
+    private suspend fun FlowCollector<LookupUpdate>.pickSense(
+        request: LookupRequest,
+        found: DictionaryResult,
+        entry: List<AnswerSection>,
+    ): Boolean {
+        val senses = SensePick.number(found.hit.entries)
+        var text = ""
+        var source: LookupSource = LookupSource.Other
+        var answered = true
+        explainer.explain(
+            request.expression,
+            request.context,
+            request.about,
+            request.source,
+            request.answer,
+            pickFrom = senses,
+        ).collect {
+            when (it) {
+                ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)
+
+                is ExplainUpdate.Limited -> emit(LookupUpdate.Limited(it.reason))
+
+                is ExplainUpdate.Asking -> {
+                    source = it.source
+                    emit(LookupUpdate.Asking(it.source))
+                }
+
+                is ExplainUpdate.Text -> text = it.text
+
+                is ExplainUpdate.Unavailable -> answered = false
+            }
+        }
+        if (!answered) return false
+        val choice = SensePick.parse(text, senses.size)
+        if (choice !is SensePick.Choice.Sense) {
+            log.i(
+                "The model picked no sense (${if (choice == SensePick.Choice.None) "none" else "no readable answer"}); explaining instead",
+            )
+            return false
+        }
+        val picked = senses[choice.number - 1]
+        log.i("The model picked sense ${choice.number} of ${senses.size}")
+        val reason = choice.reason?.let { english ->
+            val ready = translator.isReady(Explainer.LANGUAGE.code, request.answer.code) ||
+                prepareQuietly(Explainer.LANGUAGE, request.answer)
+            if (ready && request.answer != Explainer.LANGUAGE) {
+                translate(english, Explainer.LANGUAGE, request.answer)
+            } else {
+                english
+            }
+        }
+        val lines = DictionaryAnswer.chosen(found, picked.entry, picked.sense, request.source) +
+            listOfNotNull(reason?.let { AnswerLine.note(AnswerNote.SenseReason(it)) })
+        emit(LookupUpdate.Answer(listOf(AnswerSection.InContext(source, lines)) + entry, done = true))
+        return true
     }
 
     /**

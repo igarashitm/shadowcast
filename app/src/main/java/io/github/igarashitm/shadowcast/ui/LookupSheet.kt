@@ -319,7 +319,7 @@ private fun SectionCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val container = when (section) {
-        is AnswerSection.Explanation -> colors.secondaryContainer.copy(alpha = 0.45f)
+        is AnswerSection.Explanation, is AnswerSection.InContext -> colors.secondaryContainer.copy(alpha = 0.45f)
         else -> colors.surfaceContainerLow
     }
     val asking = isAsking(section)
@@ -344,6 +344,8 @@ private fun SectionCard(
                 )
 
                 is AnswerSection.Translation -> SectionHeader("⇄", stringResource(R.string.player_section_translation))
+
+                is AnswerSection.InContext -> SectionHeader("✦", senseInContextTitle(section.source))
             }
         },
     ) {
@@ -369,6 +371,13 @@ private fun askingText(source: LookupSource): String = when (source) {
     LookupSource.GeminiNano -> stringResource(R.string.player_asking_gemini)
     is LookupSource.OnDevice -> stringResource(R.string.player_asking_model, source.name)
     LookupSource.Other -> stringResource(R.string.player_looking_up)
+}
+
+@Composable
+private fun senseInContextTitle(source: LookupSource): String = when (source) {
+    LookupSource.GeminiNano -> stringResource(R.string.player_section_sense_in_context, GEMINI_NANO)
+    is LookupSource.OnDevice -> stringResource(R.string.player_section_sense_in_context, source.name)
+    LookupSource.Other -> stringResource(R.string.player_section_sense_in_context_plain)
 }
 
 @Composable

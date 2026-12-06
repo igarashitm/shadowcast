@@ -73,6 +73,26 @@ object DictionaryAnswer {
         return if (end > 0) 0..end else null
     }
 
+    /**
+     * Sense [sense] of entry [entry] of [result] as the card's "in this context" lines (#85): the
+     * headword, the gloss as the dictionary has it and its examples, laid out like [lines].
+     */
+    fun chosen(result: DictionaryResult, entry: Int, sense: Int, source: LookupLanguage): List<AnswerLine> {
+        val e = result.hit.entries[entry]
+        val s = e.senses[sense]
+        val reading = e.reading?.let(JapaneseReading::hiragana)?.takeIf { it != e.headword }
+        val tags = s.tags.takeIf { it.isNotEmpty() }?.joinToString(", ", "(", ") ").orEmpty()
+        return listOf(
+            AnswerLine(
+                null,
+                JapaneseReading.withReading(e.headword, reading) + (e.partOfSpeech?.let { " · $it" } ?: ""),
+                source,
+                common = e.common,
+            ),
+            AnswerLine(null, tags + s.gloss, result.glosses),
+        ) + s.examples.map { AnswerLine(null, "“$it”", source) }
+    }
+
     /** Senses shown per entry, and entries per lookup; the rest are rarely what a learner needs. */
     const val MAX_SENSES = 5
     const val MAX_ENTRIES = 2

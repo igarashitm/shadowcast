@@ -155,6 +155,7 @@ fun List<AnswerSection>.sectionsWithWords(breaker: WordBreaker): List<AnswerSect
         is AnswerSection.Dictionary -> section.copy(lines = section.lines.withWords(breaker))
         is AnswerSection.Explanation -> section.copy(lines = section.lines.withWords(breaker))
         is AnswerSection.Translation -> section.copy(lines = section.lines.withWords(breaker))
+        is AnswerSection.InContext -> section.copy(lines = section.lines.withWords(breaker))
     }
 }
 
