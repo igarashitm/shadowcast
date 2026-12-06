@@ -38,4 +38,33 @@ class TranslationPlanTest {
     fun joinsWordsForTranslation() {
         assertEquals("Good morning", TranslationPlan.text(segments[2]))
     }
+
+    @Test
+    fun theTranslatorGetsTheCleanedTextButThePhraseStaysAsSpoken() {
+        val words = "It was, like, huge.".split(" ").mapIndexed { i, w -> TranscriptWord(i, w, i * 300L, 0) }
+        val segment = TranscriptSegment(0, 0, 2_000, words)
+        assertEquals("It was huge.", TranslationPlan.input(segment, "en"))
+        assertEquals("It was, like, huge.", TranslationPlan.text(segment))
+        assertEquals("It was, like, huge.", segment.words.joinToString(" ") { it.text })
+    }
+
+    @Test
+    fun theInputReportCountsAndShowsTheCleanedPhrases() {
+        fun phrase(i: Int, text: String) = TranscriptSegment(
+            i,
+            i * 1_000L,
+            i * 1_000L + 900,
+            text.split(" ").mapIndexed { w, t ->
+                TranscriptWord(i * 10 + w, t, i * 1_000L, i)
+            },
+        )
+        val report = TranslationPlan.inputReport(
+            listOf(phrase(0, "I like it."), phrase(1, "Um, it was, like, huge.")),
+            "en",
+        )
+        assertEquals(
+            "Translation input: 1 of 2 phrases cleaned before translating\n  before: Um, it was, like, huge.\n  after:  It was huge.",
+            report,
+        )
+    }
 }

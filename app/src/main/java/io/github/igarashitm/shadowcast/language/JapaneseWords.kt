@@ -48,6 +48,16 @@ object JapaneseWords {
         tokenizer.tokenize("準備")
     }
 
+    /** A morpheme as Kuromoji tags it: its [surface] and first-level part of speech ([pos], e.g. フィラー, 名詞). */
+    data class Morpheme(val surface: String, val pos: String)
+
+    /** [text]'s morphemes in order, for rules that need the part of speech (#86's filler cleanup). */
+    fun morphemes(text: String): List<Morpheme> = if (text.isBlank()) {
+        emptyList()
+    } else {
+        tokenizer.tokenize(text).map { Morpheme(it.surface, it.partOfSpeechLevel1) }
+    }
+
     fun words(text: String): List<JapaneseWord> {
         if (text.isBlank()) return emptyList()
         val out = mutableListOf<MutableWord>()

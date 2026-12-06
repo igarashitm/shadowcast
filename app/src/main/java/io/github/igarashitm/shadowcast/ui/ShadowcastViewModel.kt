@@ -792,11 +792,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     continue
                 }
-                val text = translator.translate(
-                    TranslationPlan.text(segment, Words.separator(sourceLanguage)),
-                    sourceLanguage,
-                    language.code,
-                )
+                val input = withContext(Dispatchers.Default) { TranslationPlan.input(segment, sourceLanguage) }
+                val text = translator.translate(input, sourceLanguage, language.code)
                 store.appendTranslation(id, language.code, segment.index, text, source)
                 setTranslation(language) {
                     it?.copy(texts = it.texts + (segment.index to text), status = TranslationStatus.Translating)
@@ -2110,6 +2107,19 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
+        }
+    }
+
+    /** Logs how the open episode's phrases go to the translator ([TranslationPlan.inputReport]); local only. */
+    fun translationInputReport() {
+        val s = _state.value
+        if (s.segments.isEmpty()) {
+            DebugLog.w("Translation", "No transcript open")
+            return
+        }
+        viewModelScope.launch {
+            val report = withContext(Dispatchers.Default) { TranslationPlan.inputReport(s.segments, s.language) }
+            DebugLog.i("Translation", report)
         }
     }
 

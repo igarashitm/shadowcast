@@ -169,6 +169,7 @@ fun ShadowcastApp(
                         },
                         onTimingReport = vm::timingReport,
                         onSpeakerReport = vm::speakerReport,
+                        onTranslationInputReport = vm::translationInputReport,
                         lookupAnswerDirectly = settings.lookupAnswerDirectly,
                         onLookupAnswerDirectly = { on -> settingsVm.update { it.copy(lookupAnswerDirectly = on) } },
                         answerPath = settings.debugAnswerPath,

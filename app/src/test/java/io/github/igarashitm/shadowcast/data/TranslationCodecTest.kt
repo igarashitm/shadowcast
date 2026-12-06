@@ -20,4 +20,14 @@ class TranslationCodecTest {
         val lines = sequenceOf(TranslationCodec.encode(1, "a"), "{\"i\":2,\"t\":\"b", TranslationCodec.encode(3, "c"))
         assertEquals(mapOf(1 to "a"), TranslationCodec.decode(lines))
     }
+
+    @Test
+    fun translationsMadeBeforeTheCleanupAreRedone() {
+        val lines = sequenceOf(
+            "{\"i\":1,\"t\":\"好き\"}",
+            TranslationCodec.encode(1, "old", version = 1),
+            TranslationCodec.encode(2, "新しい"),
+        )
+        assertEquals("only the current version", mapOf(2 to "新しい"), TranslationCodec.decode(lines))
+    }
 }

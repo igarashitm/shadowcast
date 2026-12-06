@@ -55,6 +55,8 @@ fun DebugScreen(
     onOpenTestPodcast: () -> Unit,
     onTimingReport: () -> Unit,
     onSpeakerReport: () -> Unit,
+    /** Logs how the open episode's phrases are cleaned for the translator (#86), on the device only. */
+    onTranslationInputReport: () -> Unit = {},
     lookupAnswerDirectly: Boolean,
     onLookupAnswerDirectly: (Boolean) -> Unit,
     /** The answer path every downloadable model uses ([AnswerPath] name), or empty for the catalogue's. */
@@ -128,6 +130,7 @@ fun DebugScreen(
                 OutlinedButton(onClick = { share(context, fullReport(context)) }) { Text("Share") }
                 TextButton(onClick = DebugLog::clear) { Text("Clear") }
             }
+            OutlinedButton(onClick = onTranslationInputReport) { Text("Translation input report (open episode)") }
             if (onLoadDictionary != null) {
                 OutlinedButton(onClick = { dictionaryPicker.launch(arrayOf("*/*")) }) {
                     Text("Load dictionary pack from file…")
