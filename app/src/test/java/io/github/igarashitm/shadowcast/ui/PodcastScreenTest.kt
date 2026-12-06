@@ -11,6 +11,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.EpisodeFilter
 import io.github.igarashitm.shadowcast.data.db.DownloadState
+import io.github.igarashitm.shadowcast.data.db.PodcastEntity
+import io.github.igarashitm.shadowcast.feed.FeedError
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -133,5 +135,40 @@ class PodcastScreenTest {
         compose.onNodeWithText("Unsubscribe?").assertExists()
         compose.onNodeWithText("Unsubscribe").performClick()
         assertEquals(listOf("unsubscribe"), calls)
+    }
+
+    private val podcast = PodcastEntity(
+        feedUrl = "https://example.com/feed",
+        title = "Small Talk",
+        author = null,
+        description = null,
+        link = null,
+        artworkUrl = null,
+        etag = null,
+        lastModified = null,
+        subscribedAt = 1L,
+        lastRefreshedAt = null,
+    )
+
+    @Test
+    fun aFailedRefreshSaysWhatHappenedAndWhatToDo() {
+        val failed = podcast.copy(lastRefreshError = FeedError.HttpStatus(404).encode())
+        show(PodcastDetail(failed, emptyList(), false, null))
+        compose.onNodeWithText(
+            "Last refresh failed: The server answered 404. The feed doesn't exist at this address. Check the URL.",
+        ).assertExists()
+    }
+
+    @Test
+    fun theStatusSaysHowManyDownloadsAreKeptOrThatTheyreOff() {
+        show(PodcastDetail(podcast.copy(keepLatest = 5), emptyList(), false, null))
+        compose.onNodeWithText("keeps the newest 5 downloaded", substring = true).assertExists()
+    }
+
+    @Test
+    fun automaticDownloadsOffIsSaid() {
+        show(PodcastDetail(podcast.copy(autoDownload = false), emptyList(), false, null))
+        compose.onNodeWithText("automatic downloads off", substring = true).assertExists()
+        compose.onNodeWithText("Last refresh failed", substring = true).assertDoesNotExist()
     }
 }
