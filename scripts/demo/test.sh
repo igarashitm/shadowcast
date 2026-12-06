@@ -26,7 +26,9 @@ while (($#)); do
   shift
 done
 ((${#variants[@]})) || variants=(publisher ondevice)
-((${#flows[@]})) || flows=(library player lookup)
+((${#flows[@]})) || flows=(library player lookup up-next dictionary-offer)
+# Flows that don't depend on where the transcript comes from run on the publisher variant only.
+publisher_only=" up-next dictionary-offer "
 
 server=
 trap '[[ -n $server ]] && kill "$server" 2>/dev/null || true' EXIT
@@ -52,6 +54,7 @@ for variant in "${variants[@]}"; do
     *) echo "Unknown variant $variant" >&2; exit 2 ;;
   esac
   for flow in "${flows[@]}"; do
+    if [[ $variant == ondevice && $publisher_only == *" $flow "* ]]; then continue; fi
     echo "Running $variant $flow"
     timeout 300 "$here/provision.sh" "${provision[@]}" >/dev/null
     start=$SECONDS

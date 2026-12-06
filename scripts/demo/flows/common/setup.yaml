@@ -18,6 +18,15 @@ appId: io.github.igarashitm.shadowcast
 # A feed address isn't searched in the directories (#81): no results, so the OPML import stays.
 - assertVisible: "Import OPML file from another app…"
 - tapOn: "Subscribe"
+# A feed with more than one episode (feed-two.xml) first asks whether to start from the newest.
+- extendedWaitUntil:
+    visible: "Start from the newest episode\\?|.*Downloaded"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Start from the newest episode\\?"
+    commands:
+      - tapOn: "Keep all unplayed"
 - extendedWaitUntil:
     visible: ".*Downloaded"
     timeout: 60000

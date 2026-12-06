@@ -1,0 +1,25 @@
+# Choosing Japanese as the lookup language in Settings with an English podcast subscribed offers the
+# English → Japanese dictionary once (#82), with its size; Download installs it.
+appId: io.github.igarashitm.shadowcast
+---
+- runFlow: common/setup.yaml
+- tapOn: "‹ Podcasts"
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Lookup language"
+- tapOn: "Lookup language"
+- tapOn: "日本語 \\(Japanese\\)"
+- extendedWaitUntil:
+    visible: "Download the English → Japanese dictionary\\? \\(16 MB\\)"
+    timeout: 10000
+- tapOn: "Download"
+- scrollUntilVisible:
+    element: "English → 日本語.*"
+- extendedWaitUntil:
+    visible: "(?s).*Used for: English episodes, lookups in Japanese.*"
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      text: "Delete"
+      below: "English → 日本語.*"
+    timeout: 120000

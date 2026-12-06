@@ -77,9 +77,19 @@ def artwork(size: int = 600) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"".join(rows), 9)) + chunk(b"IEND", b"")
 
 
-def feed(base: str, truth: dict, audio_bytes: int, transcript: bool = True) -> str:
+def feed(base: str, truth: dict, audio_bytes: int, transcript: bool = True, second: bool = False) -> str:
+    """The test podcast's feed; [second] adds another episode (the same audio) for the Up Next flow."""
     seconds = truth["durationMs"] // 1000
     link = f'\n      <podcast:transcript url="{base}/transcript.vtt" type="text/vtt" language="en"/>' if transcript else ""
+    more = f"""
+    <item>
+      <title>More idioms to try</title>
+      <guid isPermaLink="false">shadowcast-demo-episode-2</guid>
+      <pubDate>{PUBLISHED}</pubDate>
+      <description>The same conversation again, as a second episode for Up Next.</description>
+      <itunes:duration>{seconds}</itunes:duration>
+      <enclosure url="{base}/episode.mp3?2" length="{audio_bytes}" type="audio/mpeg"/>{link}
+    </item>""" if second else ""
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0">
   <channel>
@@ -97,7 +107,7 @@ def feed(base: str, truth: dict, audio_bytes: int, transcript: bool = True) -> s
       <description>Linda and Sam walk through a handful of common English idioms.</description>
       <itunes:duration>{seconds}</itunes:duration>
       <enclosure url="{base}/episode.mp3" length="{audio_bytes}" type="audio/mpeg"/>{link}
-    </item>
+    </item>{more}
   </channel>
 </rss>
 """
@@ -122,6 +132,7 @@ def build(base: str) -> dict[str, tuple[bytes, str]]:
     return {
         "/feed.xml": (feed(base, truth, len(audio)).encode(), "application/rss+xml"),
         "/feed-ondevice.xml": (feed(base, truth, len(audio), transcript=False).encode(), "application/rss+xml"),
+        "/feed-two.xml": (feed(base, truth, len(audio), second=True).encode(), "application/rss+xml"),
         "/episode.mp3": (audio, "audio/mpeg"),
         "/transcript.vtt": (transcript(truth).encode(), "text/vtt"),
         "/artwork.png": (artwork(), "image/png"),

@@ -1,0 +1,43 @@
+# Up Next end to end (#78): playing an episode from Up Next's end moves it to the top, and when it
+# ends the next one in Up Next continues. Uses feed-two.xml, the test podcast with a second episode;
+# both download and join Up Next in whichever order their downloads finish, so the flow first moves
+# "More idioms to try" to the end.
+appId: io.github.igarashitm.shadowcast
+---
+- runFlow:
+    file: common/setup.yaml
+    env:
+      FEED_URL: ${FEED_URL.replace("feed.xml", "feed-two.xml")}
+- extendedWaitUntil:
+    visible: "More idioms to try"
+    timeout: 60000
+- tapOn: "‹ Podcasts"
+- tapOn: "Up Next"
+- extendedWaitUntil:
+    visible: "More idioms to try"
+    timeout: 60000
+- tapOn:
+    text: "⋮"
+    rightOf: "More idioms to try"
+- tapOn: "Move to the end"
+- assertVisible:
+    text: "More idioms to try"
+    below: "Idioms you can use today"
+# Play it from its last phrase: when it ends, the episode now after it in Up Next continues. If
+# playing hadn't moved it to the top, nothing would come after it.
+- tapOn: "More idioms to try"
+- runFlow:
+    when:
+      visible: "Better transcripts on this device"
+    commands:
+      - tapOn: "Not now"
+- scrollUntilVisible:
+    element: "week."
+- tapOn:
+    text: "week."
+    waitToSettleTimeoutMs: 500
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Idioms you can use today"
+    timeout: 30000
+- assertNotVisible: "More idioms to try"
