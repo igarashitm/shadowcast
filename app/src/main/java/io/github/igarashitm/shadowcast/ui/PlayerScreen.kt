@@ -170,6 +170,8 @@ internal fun PlayerScreen(
     pages: PlayerPages,
     onShowDebug: (() -> Unit)?,
     onShowSettings: () -> Unit = {},
+    /** The Debug-only "Ask Gemini" test (#89), or null where it isn't offered (release builds). */
+    askGemini: AskGeminiSetup? = null,
 ) {
     val packStates by vm.dictionaryStates.collectAsStateWithLifecycle()
     val debugMode by DebugLog.enabled.collectAsStateWithLifecycle()
@@ -456,6 +458,7 @@ internal fun PlayerScreen(
             llmOffer = state.llmOffer,
             llmState = state.llmOffer?.let { llmStates[it.model.id] },
             packStates = packStates,
+            askGemini = askGemini?.let { rememberAskGemini(it, vm::pause) },
         )
     }
 }

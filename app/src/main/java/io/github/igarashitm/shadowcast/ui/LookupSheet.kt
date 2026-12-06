@@ -120,6 +120,11 @@ fun LookupSheet(
     llmOffer: LlmChoice.Offer? = null,
     llmState: ModelState? = null,
     packStates: Map<String, ModelState> = emptyMap(),
+    /**
+     * Debug test (#89): hands the top card's question to the Gemini app, or null where that isn't
+     * offered (release builds, or Gemini can't be opened in the chosen style).
+     */
+    askGemini: ((LookupRequest) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var choosing by remember { mutableStateOf(false) }
@@ -225,6 +230,9 @@ fun LookupSheet(
 
                 is LookupStatus.Answer -> {
                     val chipOn = limitedSection(status.sections).takeIf { limited != null }
+                    val inContext = status.sections.indexOfFirst {
+                        it is AnswerSection.Explanation || it is AnswerSection.InContext
+                    }
                     var first = 0
                     status.sections.forEachIndexed { i, section ->
                         SectionCard(
@@ -234,11 +242,13 @@ fun LookupSheet(
                             enabled = status.done,
                             onLimited = { explainingLimited = true }.takeIf { i == chipOn },
                             actions = actions,
+                            onAskGemini = askGemini?.takeIf { i == inContext }?.let { ask -> { ask(card.request) } },
                         )
                         first += section.lines.size
                     }
                     val asking = status.sections.lastOrNull()?.let(::isAsking) == true
                     if (!status.done && !asking) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                    if (inContext < 0 && status.done) askGemini?.let { AskGeminiButton { it(card.request) } }
                 }
 
                 is LookupStatus.NoEntry -> {
@@ -270,6 +280,7 @@ fun LookupSheet(
                             actions = actions,
                         )
                     }
+                    askGemini?.let { AskGeminiButton { it(card.request) } }
                 }
 
                 is LookupStatus.Unavailable -> {
@@ -280,6 +291,7 @@ fun LookupSheet(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+                    askGemini?.let { AskGeminiButton { it(card.request) } }
                 }
             }
         }
@@ -319,6 +331,7 @@ private fun SectionCard(
     enabled: Boolean,
     onLimited: (() -> Unit)?,
     actions: LookupSheetActions,
+    onAskGemini: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val container = when (section) {
@@ -369,6 +382,15 @@ private fun SectionCard(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         }
+        onAskGemini?.let { AskGeminiButton(it) }
+    }
+}
+
+/** The Debug-only "Ask Gemini (test)" button (#89); its label stays English like the Debug screen. */
+@Composable
+private fun AskGeminiButton(onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        TextButton(onClick = onClick) { Text("Ask Gemini (test)") }
     }
 }
 

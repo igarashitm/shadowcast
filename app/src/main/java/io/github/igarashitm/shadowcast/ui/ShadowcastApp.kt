@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.ui
 
 import android.Manifest
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -29,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.lookup.GeminiStyle
 import io.github.igarashitm.shadowcast.sync.SyncError
 import kotlinx.coroutines.flow.flowOf
 
@@ -70,6 +72,7 @@ fun ShadowcastApp(
     val benchmarkState by benchmarkVm.state.collectAsStateWithLifecycle()
     val llmBenchmarkState by llmBenchmarkVm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         DebugLog.i("Downloads", "Notification permission ${if (it) "granted" else "denied"}")
     }
@@ -177,6 +180,12 @@ fun ShadowcastApp(
                         onAnswerPath = { path -> settingsVm.update { it.copy(debugAnswerPath = path) } },
                         sensePick = settings.debugSensePick,
                         onSensePick = { on -> settingsVm.update { it.copy(debugSensePick = on) } },
+                        askGemini = AskGeminiDebug(
+                            style = GeminiStyle.fromSetting(settings.debugGeminiStyle),
+                            onStyle = { style -> settingsVm.update { it.copy(debugGeminiStyle = style.name) } },
+                            pause = settings.debugPauseForGemini,
+                            onPause = { on -> settingsVm.update { it.copy(debugPauseForGemini = on) } },
+                        ).takeIf { debuggable },
                         slowParakeet = settings.debugSlowParakeet,
                         onSlowParakeet = { on -> settingsVm.update { it.copy(debugSlowParakeet = on) } },
                         centerSpeakers = settings.debugCenterSpeakers,
@@ -316,6 +325,10 @@ fun ShadowcastApp(
                         ),
                         onShowDebug = onShowDebug,
                         onShowSettings = { showSettings = true },
+                        askGemini = AskGeminiSetup(
+                            GeminiStyle.fromSetting(settings.debugGeminiStyle),
+                            settings.debugPauseForGemini,
+                        ).takeIf { debuggable },
                     )
                 }
 

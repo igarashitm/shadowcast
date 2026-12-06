@@ -118,4 +118,14 @@ class AppSettingsTest {
         AppSettings(prefs).update { it.copy(debugSensePick = false) }
         assertFalse(AppSettings(prefs).current.debugSensePick)
     }
+
+    @Test
+    fun theAskGeminiTestSettingsAreKept() {
+        val prefs = MemoryPreferences()
+        assertEquals("", AppSettings(prefs).current.debugGeminiStyle)
+        assertFalse("not paused by default", AppSettings(prefs).current.debugPauseForGemini)
+        AppSettings(prefs).update { it.copy(debugGeminiStyle = "SIDE_BY_SIDE", debugPauseForGemini = true) }
+        assertEquals("SIDE_BY_SIDE", AppSettings(prefs).current.debugGeminiStyle)
+        assertTrue(AppSettings(prefs).current.debugPauseForGemini)
+    }
 }

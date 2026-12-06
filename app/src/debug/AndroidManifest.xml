@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- The Gemini app, for the Debug-only "Ask Gemini (test)" (#89); release builds don't see it. -->
+    <queries>
+        <package android:name="com.google.android.apps.bard" />
+    </queries>
+
     <!--
         Debug builds only: cleartext to the emulator's host (10.0.2.2), where scripts/demo serves the
         test podcast as a feed for the README recording (#75). Release builds keep Android's default

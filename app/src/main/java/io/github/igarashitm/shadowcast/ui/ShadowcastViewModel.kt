@@ -1772,6 +1772,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Pauses playback, e.g. before handing a lookup to Gemini (#89). */
+    fun pause() {
+        player?.pause()
+    }
+
     fun togglePlay() {
         val player = player ?: return
         if (player.isPlaying) player.pause() else player.play()

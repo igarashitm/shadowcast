@@ -89,6 +89,10 @@ data class Settings(
     val debugAnswerPath: String = "",
     /** Debug: let the model pick the dictionary sense in context (#85); off explains every lookup as before. */
     val debugSensePick: Boolean = true,
+    /** Debug test (#89): how "Ask Gemini (test)" opens the Gemini app (a `GeminiStyle` name), or empty for Plain. */
+    val debugGeminiStyle: String = "",
+    /** Debug test (#89): pause playback when asking Gemini. */
+    val debugPauseForGemini: Boolean = false,
     /** Language the player translates transcripts into, or empty for none. */
     val transcriptTranslation: String = "",
     /** Label speakers in on-device transcripts (#36); needs a speaker model on the device. */
@@ -182,6 +186,8 @@ class AppSettings(private val prefs: SharedPreferences) {
             putBoolean(KEY_LOOKUP_DIRECT, next.lookupAnswerDirectly)
             putString(KEY_DEBUG_ANSWER_PATH, next.debugAnswerPath)
             putBoolean(KEY_DEBUG_SENSE_PICK, next.debugSensePick)
+            putString(KEY_DEBUG_GEMINI_STYLE, next.debugGeminiStyle)
+            putBoolean(KEY_DEBUG_PAUSE_FOR_GEMINI, next.debugPauseForGemini)
             putString(KEY_TRANSCRIPT_TRANSLATION, next.transcriptTranslation)
             putBoolean(KEY_SPEAKER_LABELS, next.speakerLabels)
             putString(KEY_SPEAKER_MODEL, next.speakerModel.name)
@@ -239,6 +245,8 @@ class AppSettings(private val prefs: SharedPreferences) {
             lookupAnswerDirectly = prefs.getBoolean(KEY_LOOKUP_DIRECT, defaults.lookupAnswerDirectly),
             debugAnswerPath = prefs.getString(KEY_DEBUG_ANSWER_PATH, null) ?: defaults.debugAnswerPath,
             debugSensePick = prefs.getBoolean(KEY_DEBUG_SENSE_PICK, defaults.debugSensePick),
+            debugGeminiStyle = prefs.getString(KEY_DEBUG_GEMINI_STYLE, null) ?: defaults.debugGeminiStyle,
+            debugPauseForGemini = prefs.getBoolean(KEY_DEBUG_PAUSE_FOR_GEMINI, defaults.debugPauseForGemini),
             transcriptTranslation = prefs.getString(KEY_TRANSCRIPT_TRANSLATION, null) ?: defaults.transcriptTranslation,
             speakerLabels = prefs.getBoolean(KEY_SPEAKER_LABELS, defaults.speakerLabels),
             speakerModel = prefs.getString(KEY_SPEAKER_MODEL, null)
@@ -292,6 +300,8 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_LOOKUP_DIRECT = "lookupAnswerDirectly"
         const val KEY_DEBUG_ANSWER_PATH = "debugAnswerPath"
         const val KEY_DEBUG_SENSE_PICK = "debugSensePick"
+        const val KEY_DEBUG_GEMINI_STYLE = "debugGeminiStyle"
+        const val KEY_DEBUG_PAUSE_FOR_GEMINI = "debugPauseForGemini"
         const val KEY_TRANSCRIPT_TRANSLATION = "transcriptTranslation"
         const val KEY_SPEAKER_LABELS = "speakerLabels"
         const val KEY_SPEAKER_MODEL = "speakerModel"

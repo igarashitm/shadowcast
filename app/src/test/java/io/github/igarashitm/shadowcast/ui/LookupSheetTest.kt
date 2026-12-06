@@ -81,8 +81,8 @@ class LookupSheetTest {
     private fun answer(vararg sections: AnswerSection, done: Boolean = true) =
         LookupStatus.Answer(sections.toList(), done)
 
-    private fun show(stack: LookupStack) {
-        compose.setContent { MaterialTheme { LookupSheet(stack, actions) } }
+    private fun show(stack: LookupStack, askGemini: ((LookupRequest) -> Unit)? = null) {
+        compose.setContent { MaterialTheme { LookupSheet(stack, actions, askGemini = askGemini) } }
     }
 
     @Test
@@ -298,5 +298,50 @@ class LookupSheetTest {
         compose.onNodeWithText("objective · noun").assertDoesNotExist()
         compose.onNode(hasText("channeling") and isSelectable()).assertIsSelected()
         compose.onNodeWithText("simple to do").assertExists()
+    }
+
+    @Test
+    fun askGeminiIsOnTheInContextCardAndHandsOverTheCardsRequest() {
+        val asked = mutableListOf<LookupRequest>()
+        show(
+            LookupStack.of(
+                card(
+                    answer(
+                        AnswerSection.Dictionary("English Wiktionary", listOf(meaning), "CC BY-SA"),
+                        AnswerSection.Explanation(LookupSource.OnDevice("Qwen"), listOf(inContext)),
+                    ),
+                ),
+            ),
+            askGemini = { asked += it },
+        )
+        val explanationCard =
+            hasAnyDescendant(hasText("In this context · Qwen")) and
+                !hasAnyDescendant(hasText("Dictionary · English Wiktionary"))
+        compose.onNode(hasText("Ask Gemini (test)") and hasAnyAncestor(explanationCard)).performClick()
+        assertEquals(listOf("piece of cake"), asked.map { it.expression })
+    }
+
+    @Test
+    fun withoutAnInContextCardAskGeminiFollowsTheFinishedAnswer() {
+        val asked = mutableListOf<LookupRequest>()
+        show(
+            LookupStack.of(card(answer(AnswerSection.Dictionary("English Wiktionary", listOf(meaning), "CC BY-SA")))),
+            askGemini = { asked += it },
+        )
+        compose.onNodeWithText("Ask Gemini (test)").performClick()
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun askGeminiWaitsForTheAnswer() {
+        show(LookupStack.of(card(LookupStatus.Loading)), askGemini = {})
+        compose.onNodeWithText("Ask Gemini (test)").assertDoesNotExist()
+    }
+
+    @Test
+    fun askGeminiIsHiddenWhereNotOffered() {
+        show(LookupStack.of(card(answer(AnswerSection.Explanation(LookupSource.OnDevice("Qwen"), listOf(inContext))))))
+        compose.onNodeWithText("In this context · Qwen").assertExists()
+        compose.onNodeWithText("Ask Gemini (test)").assertDoesNotExist()
     }
 }

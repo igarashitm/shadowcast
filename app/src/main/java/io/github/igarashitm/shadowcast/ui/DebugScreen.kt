@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.AnswerPath
+import io.github.igarashitm.shadowcast.lookup.GeminiStyle
 import io.github.igarashitm.shadowcast.sync.SyncStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +66,8 @@ fun DebugScreen(
     /** Whether the model picks the dictionary sense in context (#85); off explains as before. */
     sensePick: Boolean = true,
     onSensePick: (Boolean) -> Unit = {},
+    /** The "Ask Gemini" test's settings (#89), in debuggable builds only. */
+    askGemini: AskGeminiDebug? = null,
     slowParakeet: Boolean,
     onSlowParakeet: (Boolean) -> Unit,
     centerSpeakers: Boolean,
@@ -121,6 +124,7 @@ fun DebugScreen(
                 Text("Lookups: pick a dictionary sense in context (#85)", Modifier.weight(1f))
                 Switch(checked = sensePick, onCheckedChange = onSensePick)
             }
+            askGemini?.let { AskGeminiRows(it) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Parakeet: count recognition as 10× slower (tries the speed note)", Modifier.weight(1f))
                 Switch(checked = slowParakeet, onCheckedChange = onSlowParakeet)
@@ -258,5 +262,37 @@ private fun AnswerPathRow(value: String, onChoose: (String) -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** The Debug screen's "Ask Gemini" test settings (#89) and what changing them does. */
+class AskGeminiDebug(
+    val style: GeminiStyle,
+    val onStyle: (GeminiStyle) -> Unit,
+    val pause: Boolean,
+    val onPause: (Boolean) -> Unit,
+)
+
+/** How the lookup card's "Ask Gemini (test)" opens Gemini, and whether playback pauses first (#89). */
+@Composable
+private fun AskGeminiRows(debug: AskGeminiDebug) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Lookups: open Ask Gemini (test) as", Modifier.weight(1f))
+        Box {
+            TextButton(onClick = { open = true }) { Text(debug.style.label) }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                for (style in GeminiStyle.entries) {
+                    DropdownMenuItem(text = { Text(style.label) }, onClick = {
+                        open = false
+                        debug.onStyle(style)
+                    })
+                }
+            }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Pause when asking Gemini", Modifier.weight(1f))
+        Switch(checked = debug.pause, onCheckedChange = debug.onPause)
     }
 }
