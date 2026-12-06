@@ -17,6 +17,11 @@ object Fleurs {
     const val TSV_BYTES = 361_174L
     const val TSV_SHA256 = "5dd9643511437414681ad3f23508596c621cdf78978724a09f1f06fefe9d300b"
 
+    /** The English test transcripts, for the translation benchmark's FLEURS pairs (#88). */
+    const val EN_TSV_URL = "https://huggingface.co/datasets/google/fleurs/resolve/$REVISION/data/en_us/test.tsv"
+    const val EN_TSV_BYTES = 367_864L
+    const val EN_TSV_SHA256 = "74c046239374deeb60fa63f258f907388093a32bcaa3140965f70ef05c79f7ca"
+
     const val AUDIO_URL = "$BASE/audio/test.tar.gz"
     const val AUDIO_BYTES = 448_762_391L
     const val AUDIO_SHA256 = "5de465fa7aaafc4e2c13aba44771550b8cd2dd29bb9b265daeb6d92ca8e0c136"

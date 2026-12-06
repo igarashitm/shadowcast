@@ -92,6 +92,8 @@ component_management:
         - app/src/main/java/io/github/igarashitm/shadowcast/asr/EngineTranscriber.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/AsrBenchmarkRunner.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/LlmLookupBenchmarkRunner.kt
+        - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/OnnxSeq2Seq.kt
+        - app/src/main/java/io/github/igarashitm/shadowcast/benchmark/TranslationBenchmarkRunner.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/ai/LlmModelStore.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/ai/OnDeviceLookupModel.kt
         - app/src/main/java/io/github/igarashitm/shadowcast/ai/LiteRtLmRuntime.kt

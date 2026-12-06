@@ -117,6 +117,9 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | What | Licence |
 |---|---|
 | [FLEURS ja test set (ASR benchmark)](https://huggingface.co/datasets/google/fleurs) | CC BY 4.0 |
+| [FLEURS en and ja test transcripts (translation benchmark)](https://huggingface.co/datasets/google/fleurs) | CC BY 4.0 |
+| [M2M100 418M (translation benchmark), the Xenova/m2m100_418M community ONNX export of Meta's weights](https://huggingface.co/facebook/m2m100_418M) | MIT |
+| [ElanMT-BT en-ja and ja-en by Mitsua (translation benchmark), converted to ONNX by scripts/translation-models](https://huggingface.co/Mitsua/elan-mt-bt-en-ja) | CC BY-SA 4.0 |
 
 ## Test data in this repository
 

@@ -78,6 +78,10 @@ fun DebugScreen(
     llmBenchmark: LlmBenchmarkState? = null,
     llmBenchmarkActions: LlmBenchmarkActions? = null,
     onOpenLlmBenchmark: () -> Unit = {},
+    /** The translation benchmark (#88), in debuggable builds only. */
+    translationBenchmark: TranslationBenchmarkState? = null,
+    translationBenchmarkActions: TranslationBenchmarkActions? = null,
+    onOpenTranslationBenchmark: () -> Unit = {},
     sync: SyncStatus? = null,
     /** Loads a dictionary pack from a file (a locally built test pack), like a downloaded one. */
     onLoadDictionary: ((Uri) -> Unit)? = null,
@@ -90,6 +94,14 @@ fun DebugScreen(
         AsrBenchmarkDialog(benchmark, benchmarkActions, onDismiss = { showBenchmark = false })
     }
     var showLlmBenchmark by remember { mutableStateOf(false) }
+    var showTranslationBenchmark by remember { mutableStateOf(false) }
+    if (showTranslationBenchmark && translationBenchmark != null && translationBenchmarkActions != null) {
+        TranslationBenchmarkDialog(
+            translationBenchmark,
+            translationBenchmarkActions,
+            onDismiss = { showTranslationBenchmark = false },
+        )
+    }
     if (showLlmBenchmark && llmBenchmark != null && llmBenchmarkActions != null) {
         LlmBenchmarkDialog(llmBenchmark, llmBenchmarkActions, onDismiss = { showLlmBenchmark = false })
     }
@@ -184,6 +196,15 @@ fun DebugScreen(
                     },
                     modifier = Modifier.padding(bottom = 4.dp),
                 ) { Text("LLM lookup benchmark…") }
+            }
+            if (translationBenchmark != null) {
+                OutlinedButton(
+                    onClick = {
+                        onOpenTranslationBenchmark()
+                        showTranslationBenchmark = true
+                    },
+                    modifier = Modifier.padding(bottom = 4.dp),
+                ) { Text("Translation benchmark…") }
             }
             sync?.lastReadAt?.let { readAt ->
                 Text(

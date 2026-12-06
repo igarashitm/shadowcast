@@ -50,6 +50,7 @@ fun ShadowcastApp(
     settingsVm: SettingsViewModel = viewModel(),
     benchmarkVm: BenchmarkViewModel = viewModel(),
     llmBenchmarkVm: LlmBenchmarkViewModel = viewModel(),
+    translationBenchmarkVm: TranslationBenchmarkViewModel = viewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val miniPlayer by vm.miniPlayer.collectAsStateWithLifecycle()
@@ -71,6 +72,7 @@ fun ShadowcastApp(
     val retranscriptionStatus by vm.retranscription.collectAsStateWithLifecycle()
     val benchmarkState by benchmarkVm.state.collectAsStateWithLifecycle()
     val llmBenchmarkState by llmBenchmarkVm.state.collectAsStateWithLifecycle()
+    val translationBenchmarkState by translationBenchmarkVm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val debuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -221,6 +223,18 @@ fun ShadowcastApp(
                             onCancel = llmBenchmarkVm::cancel,
                         ),
                         onOpenLlmBenchmark = llmBenchmarkVm::refresh,
+                        translationBenchmark = translationBenchmarkState.takeIf { translationBenchmarkVm.available },
+                        translationBenchmarkActions = TranslationBenchmarkActions(
+                            onVariant = translationBenchmarkVm::toggleVariant,
+                            onDirection = translationBenchmarkVm::toggleDirection,
+                            onFleursCount = translationBenchmarkVm::setFleursCount,
+                            onDownload = translationBenchmarkVm::download,
+                            onLoad = translationBenchmarkVm::load,
+                            onDelete = translationBenchmarkVm::delete,
+                            onRun = translationBenchmarkVm::run,
+                            onCancel = translationBenchmarkVm::cancel,
+                        ),
+                        onOpenTranslationBenchmark = translationBenchmarkVm::refresh,
                         sync = syncStatus.takeIf { settings.syncFile.isNotEmpty() },
                     )
                 }

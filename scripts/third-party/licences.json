@@ -49,7 +49,10 @@
     {"name": "Gemini Nano, managed by Android AICore", "licence": "Google terms for AICore and Gemini Nano", "url": "https://developer.android.com/ai/gemini-nano"}
   ],
   "debug": [
-    {"name": "FLEURS ja test set (ASR benchmark)", "licence": "CC BY 4.0", "url": "https://huggingface.co/datasets/google/fleurs"}
+    {"name": "FLEURS ja test set (ASR benchmark)", "licence": "CC BY 4.0", "url": "https://huggingface.co/datasets/google/fleurs"},
+    {"name": "FLEURS en and ja test transcripts (translation benchmark)", "licence": "CC BY 4.0", "url": "https://huggingface.co/datasets/google/fleurs"},
+    {"name": "M2M100 418M (translation benchmark), the Xenova/m2m100_418M community ONNX export of Meta's weights", "licence": "MIT", "url": "https://huggingface.co/facebook/m2m100_418M"},
+    {"name": "ElanMT-BT en-ja and ja-en by Mitsua (translation benchmark), converted to ONNX by scripts/translation-models", "licence": "CC BY-SA 4.0", "url": "https://huggingface.co/Mitsua/elan-mt-bt-en-ja"}
   ],
   "test_data": [
     {"name": "Test podcast host voice: Piper en_US-ljspeech-high, trained from scratch on LJ Speech (LibriVox)", "licence": "Public domain", "url": "https://huggingface.co/rhasspy/piper-voices/blob/7d1912925c997866f80a3948d2122926c87a6058/en/en_US/ljspeech/high/MODEL_CARD"},
