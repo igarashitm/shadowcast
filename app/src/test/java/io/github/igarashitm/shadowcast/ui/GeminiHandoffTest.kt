@@ -1,8 +1,6 @@
 package io.github.igarashitm.shadowcast.ui
 
 import android.app.Activity
-import android.content.ClipDescription
-import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.IntentFilter
@@ -20,7 +18,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowToast
 
 /** How "Ask Gemini" (#89) opens the Gemini app in each style, and what it logs. */
 @RunWith(AndroidJUnit4::class)
@@ -47,7 +44,7 @@ class GeminiHandoffTest {
 
     @Test
     fun eachStyleSendsTheQuestionToGeminiWithItsFlags() {
-        for (style in GeminiStyle.entries.filter { !it.copies }) {
+        for (style in GeminiStyle.entries) {
             val intent = GeminiHandoff.intent(style, question)
             assertEquals(GeminiHandoff.PACKAGE, intent.`package`)
             assertEquals("text/plain", intent.type)
@@ -109,73 +106,6 @@ class GeminiHandoffTest {
         assertTrue(log, log.contains("$PACKAGE_PREFIX.ShareActivity"))
         assertEquals(log, 1, Regex("Back after Separate window in").findAll(log).count())
         assertFalse(log, log.contains("piece of cake"))
-    }
-
-    private fun installActivity(component: ComponentName, action: String, category: String) {
-        val pm = shadowOf(ApplicationProvider.getApplicationContext<android.app.Application>().packageManager)
-        pm.addActivityIfNotPresent(component)
-        pm.addIntentFilterForActivity(component, IntentFilter(action).apply { addCategory(category) })
-    }
-
-    private fun clipboard() = ApplicationProvider.getApplicationContext<android.app.Application>().getSystemService(
-        ClipboardManager::class.java,
-    )
-
-    @Test
-    fun theAssistantOverlayCopiesTheQuestionThenAsksTheAssistant() {
-        installActivity(ComponentName("com.example.assistant", "Assist"), Intent.ACTION_ASSIST, Intent.CATEGORY_DEFAULT)
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        assertNotNull(GeminiHandoff.resolve(activity, GeminiStyle.ASSISTANT_OVERLAY))
-        GeminiHandoff.launch(activity, GeminiStyle.ASSISTANT_OVERLAY, question)
-
-        assertEquals(Intent.ACTION_ASSIST, shadowOf(activity).nextStartedActivity.action)
-        val clip = clipboard().primaryClip!!
-        assertEquals(question, clip.getItemAt(0).text)
-        assertEquals(GeminiHandoff.CLIP_LABEL, clip.description.label)
-        assertTrue(clip.description.extras!!.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
-        assertEquals("Question copied — paste it into Gemini", ShadowToast.getTextOfLatestToast())
-        val log = DebugLog.text()
-        assertTrue(log, log.contains("Asking in style Assistant overlay (android.intent.action.ASSIST)"))
-        assertTrue(log, log.contains("question copied"))
-        assertFalse(log, log.contains("piece of cake"))
-    }
-
-    @Test
-    fun withoutAnAssistantVoiceCommandIsAskedInstead() {
-        installActivity(
-            ComponentName("com.example.voice", "Voice"),
-            Intent.ACTION_VOICE_COMMAND,
-            Intent.CATEGORY_DEFAULT,
-        )
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        GeminiHandoff.launch(activity, GeminiStyle.ASSISTANT_OVERLAY, question)
-        assertEquals(Intent.ACTION_VOICE_COMMAND, shadowOf(activity).nextStartedActivity.action)
-    }
-
-    @Test
-    fun copyThenOpenStartsGeminisMainScreenWithoutTheQuestion() {
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        assertNull(GeminiHandoff.resolve(activity, GeminiStyle.COPY_AND_OPEN))
-        installActivity(
-            ComponentName(GeminiHandoff.PACKAGE, "$PACKAGE_PREFIX.Main"),
-            Intent.ACTION_MAIN,
-            Intent.CATEGORY_LAUNCHER,
-        )
-        assertNotNull(GeminiHandoff.resolve(activity, GeminiStyle.COPY_AND_OPEN))
-        GeminiHandoff.launch(activity, GeminiStyle.COPY_AND_OPEN, question)
-
-        val started = shadowOf(activity).nextStartedActivity
-        assertEquals(GeminiHandoff.PACKAGE, started.component?.packageName)
-        assertNull(started.getStringExtra(Intent.EXTRA_TEXT))
-        assertEquals(question, clipboard().primaryClip!!.getItemAt(0).text)
-    }
-
-    @Test
-    fun aShareStyleLeavesTheClipboardAlone() {
-        installGemini(Intent.ACTION_SEND)
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        GeminiHandoff.launch(activity, GeminiStyle.PLAIN, question)
-        assertFalse(clipboard().hasPrimaryClip())
     }
 
     private companion object {

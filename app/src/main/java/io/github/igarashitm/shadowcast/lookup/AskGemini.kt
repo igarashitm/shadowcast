@@ -5,7 +5,7 @@ package io.github.igarashitm.shadowcast.lookup
  * out which style lets one Back or one swipe return to the lookup card; step 2 keeps the one that
  * passes on devices and removes the others.
  */
-enum class GeminiStyle(val label: String, val copies: Boolean = false) {
+enum class GeminiStyle(val label: String) {
     /** `ACTION_SEND` started from the activity, with no extra flags. */
     PLAIN("Plain"),
 
@@ -17,15 +17,6 @@ enum class GeminiStyle(val label: String, val copies: Boolean = false) {
 
     /** `ACTION_PROCESS_TEXT`, offered only if the Gemini app handles it. */
     PROCESS_TEXT("Process text"),
-
-    /**
-     * The question copied, then the default assistant (`ACTION_ASSIST`): to see whether Gemini's
-     * floating overlay opens over Shadowcast, where the user pastes or asks about the screen.
-     */
-    ASSISTANT_OVERLAY("Assistant overlay", copies = true),
-
-    /** The question copied, then the Gemini app's main screen, where the user can start a temporary chat and paste. */
-    COPY_AND_OPEN("Copy, then open Gemini", copies = true),
     ;
 
     companion object {

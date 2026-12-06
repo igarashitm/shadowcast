@@ -117,7 +117,6 @@
 
     <string name="player_lookup_back">戻る</string>
     <string name="player_no_voice">%1$sの音声読み上げ用の音声がインストールされていません。</string>
-    <string name="player_gemini_question_copied">質問をコピーしました。Gemini に貼り付けてください</string>
     <string name="player_install_voice">音声をインストール</string>
     <string name="player_no_tts_engine">音声読み上げエンジンがインストールされていません。標準の発音を聞くには、Play ストアからエンジン（例: Google の音声サービス）をインストールしてください。</string>
     <string name="player_as_said_here">この場面の発音</string>
