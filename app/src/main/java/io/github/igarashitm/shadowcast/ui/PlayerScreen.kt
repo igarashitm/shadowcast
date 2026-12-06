@@ -266,7 +266,8 @@ internal fun PlayerScreen(
                                 choosingTranslation = true
                             },
                         )
-                        if (state.isFile) {
+                        val menu = PlayerMenu.of(state)
+                        if (menu.language) {
                             DropdownMenuItem(
                                 text = {
                                     Text(
@@ -282,37 +283,30 @@ internal fun PlayerScreen(
                                 },
                             )
                         }
-                        val nothingOnDevice = state.noRecognizer && (state.episode?.transcribedMs ?: 0) == 0L
-                        if (TranscriptSource.PUBLISHER in state.sources && !nothingOnDevice) {
-                            val showing = state.source
-                            val other = if (showing == TranscriptSource.PUBLISHER) {
-                                TranscriptSource.DEVICE
-                            } else {
-                                TranscriptSource.PUBLISHER
-                            }
+                        menu.sourceSwitch?.let { switch ->
                             DropdownMenuItem(
                                 text = {
                                     Text(
                                         stringResource(
-                                            when {
-                                                other == TranscriptSource.PUBLISHER ->
+                                            when (switch.label) {
+                                                PlayerMenu.Label.ShowPublisher ->
                                                     R.string.player_show_publisher_transcript
 
-                                                (state.episode?.transcribedMs ?: 0) > 0 ->
-                                                    R.string.player_show_device_transcript
+                                                PlayerMenu.Label.ShowDevice -> R.string.player_show_device_transcript
 
-                                                else -> R.string.player_transcribe_on_device_instead
+                                                PlayerMenu.Label.TranscribeOnDevice ->
+                                                    R.string.player_transcribe_on_device_instead
                                             },
                                         ),
                                     )
                                 },
                                 onClick = {
                                     menuOpen = false
-                                    vm.setTranscriptSource(other)
+                                    vm.setTranscriptSource(switch.to)
                                 },
                             )
                         }
-                        if (state.source == TranscriptSource.DEVICE) {
+                        if (menu.retranscribe) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.player_retranscribe_on_device)) },
                                 onClick = {
@@ -505,7 +499,7 @@ private fun DebugPanel() {
 
 /** How the publisher transcript lines up with this download's audio (#56). */
 @Composable
-private fun SyncNote(sync: SyncState?, onRequestPermission: () -> Unit) {
+internal fun SyncNote(sync: SyncState?, onRequestPermission: () -> Unit) {
     val style = MaterialTheme.typography.labelSmall
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     when (sync) {
@@ -544,7 +538,7 @@ private fun SyncNote(sync: SyncState?, onRequestPermission: () -> Unit) {
 }
 
 @Composable
-private fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRetry: () -> Unit) {
+internal fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onRetry: () -> Unit) {
     val style = MaterialTheme.typography.bodySmall
     Column(Modifier.padding(vertical = 6.dp)) {
         state.playbackError?.let {
