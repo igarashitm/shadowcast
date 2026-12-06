@@ -1,9 +1,11 @@
 package io.github.igarashitm.shadowcast.dictionary
 
 import io.github.igarashitm.shadowcast.language.JapaneseWords
+import io.github.igarashitm.shadowcast.language.WordForm
 import java.io.File
 import java.sql.DriverManager
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -292,5 +294,29 @@ class DictionaryTest {
         assertEquals("To move fast.", entry.senses.single().gloss)
         assertTrue(entry.pronunciations.isEmpty())
         assertTrue(!entry.common)
+    }
+
+    @Test
+    fun aHitCoversASingleWordOrTheWholeIdiom() {
+        assertTrue("a single word", DictionaryLookup.covers("run", "runs", "en"))
+        assertTrue("an idiom as written", DictionaryLookup.covers("piece of cake", "a piece of cake", "en"))
+        assertTrue("an idiom through its forms", DictionaryLookup.covers("got the hang of", "got the hang of it", "en"))
+    }
+
+    @Test
+    fun aFirstWordFallbackDoesntCoverTheSelection() {
+        assertFalse(DictionaryLookup.covers("critical", "critical condition", "en"))
+        assertFalse(DictionaryLookup.covers("pick up", "pick up the phone", "en"))
+    }
+
+    @Test
+    fun aJapaneseHitCoversTheWholeCompoundNotItsFirstMorpheme() {
+        val forms = listOf(WordForm("日本語", "日本語", "ニホンゴ"), WordForm("教室", "教室", "キョウシツ"))
+        assertTrue(DictionaryLookup.covers("日本語教室", "日本語教室", "ja", forms))
+        assertFalse(DictionaryLookup.covers("日本語", "日本語教室", "ja", forms))
+        val verb = listOf(WordForm("勉強", "勉強", "ベンキョウ"), WordForm("し", "する", "シ"))
+        assertTrue("in dictionary form", DictionaryLookup.covers("勉強する", "勉強し", "ja", verb))
+        assertFalse(DictionaryLookup.covers("勉強", "勉強し", "ja", verb))
+        assertTrue("a single morpheme", DictionaryLookup.covers("前", "前", "ja", listOf(WordForm("前", "前", "マエ"))))
     }
 }

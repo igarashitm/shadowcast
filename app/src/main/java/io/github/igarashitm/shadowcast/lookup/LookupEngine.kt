@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.lookup
 
 import io.github.igarashitm.shadowcast.debug.Logger
+import io.github.igarashitm.shadowcast.dictionary.DictionaryLookup
 import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.language.WordForm
 import kotlinx.coroutines.CancellationException
@@ -145,7 +146,11 @@ class LookupEngine(
         }
         if (entry != null) emit(LookupUpdate.Answer(entry, done = false))
         if (found != null && entry != null && picksSense(request, found)) {
-            if (pickSense(request, found, entry)) return@flow
+            if (!DictionaryLookup.covers(found.hit.matched, request.expression, request.source.code, request.forms)) {
+                log.i("Dictionary entry covers only \"${found.hit.matched}\"; explaining the whole selection instead")
+            } else if (pickSense(request, found, entry)) {
+                return@flow
+            }
         }
         val senses = found?.hit?.entries.orEmpty().flatMap { it.senses }.map { it.gloss }
         val explained = Explainer.LANGUAGE

@@ -34,6 +34,33 @@ object DictionaryLookup {
         return null
     }
 
+    /**
+     * Whether a hit found through [matched] (the candidate that led to it) covers the whole
+     * selection [expression], or only part of it, as when a multi-word selection without an entry
+     * falls back to its first word (#85). An idiom found as written or in its dictionary form covers
+     * it, as does one that leaves out a single word around it ("got the hang of" in "got the hang of
+     * it"). Japanese is covered by the selection itself or the selection with its last morpheme in
+     * dictionary form, not by one morpheme of a compound.
+     */
+    fun covers(matched: String, expression: String, language: String, forms: List<WordForm> = emptyList()): Boolean {
+        if (language == Languages.JAPANESE) {
+            if (forms.size <= 1) return true
+            val whole = setOf(
+                expression.trim { !it.isLetterOrDigit() },
+                forms.dropLast(1).joinToString("") { it.surface } + (forms.last().base ?: forms.last().surface),
+            )
+            return matched in whole
+        }
+        val selected = words(expression).size
+        if (selected <= 1) return true
+        val found = words(matched).size
+        return found >= 2 && found >= selected - 1
+    }
+
+    private fun words(text: String): List<String> = text.split(Regex("\\s+"))
+        .map { w -> w.trim { !it.isLetterOrDigit() && it != '\'' && it != '-' } }
+        .filter { it.isNotEmpty() }
+
     /** What to look up, most specific first. */
     fun candidates(expression: String, language: String, forms: List<WordForm> = emptyList()): List<String> {
         val out = linkedSetOf<String>()

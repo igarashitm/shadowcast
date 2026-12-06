@@ -641,6 +641,29 @@ class LookupEngineTest {
     }
 
     @Test
+    fun aHitForOnlyTheFirstWordExplainsTheWholeSelection() = runTest {
+        val model = FakeModel(chunks = englishAnswerChunks)
+        val request = LookupRequest(
+            "critical condition",
+            "The patient is in critical condition.",
+            null,
+            LookupLanguage.ENGLISH,
+            LookupLanguage.JAPANESE,
+        )
+        val updates = dictionaryEngine(model, result = twoEntries).lookUp(request).toList()
+
+        assertFalse(model.prompts.single().contains("Which dictionary sense"))
+        assertTrue(model.prompts.single().contains("\"critical condition\""))
+        val last = updates.last() as LookupUpdate.Answer
+        assertTrue("the first word's entry stays", last.sections.first() is AnswerSection.Dictionary)
+        assertTrue(last.sections.any { it is AnswerSection.Explanation })
+        assertTrue(
+            log.lines.toString(),
+            "I Dictionary entry covers only \"critical\"; explaining the whole selection instead" in log.lines,
+        )
+    }
+
+    @Test
     fun noSenseFittingFallsBackToTheExplanation() = runTest {
         val model = FakeModel(chunks = listOf("Sense: none\nReason: A bakery."), then = englishAnswerChunks)
         val updates = dictionaryEngine(model, result = bilingual).lookUp(cakeRequest()).toList()
