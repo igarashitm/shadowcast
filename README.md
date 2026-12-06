@@ -178,7 +178,8 @@ You need JDK 17 and the Android SDK (Android Studio installs both).
 ```
 
 [AGENTS.md](AGENTS.md) has the development rules (architecture, code style, tests, commits) and
-[CONTRIBUTING.md](CONTRIBUTING.md) how to get involved.
+[CONTRIBUTING.md](CONTRIBUTING.md) how to get involved; pull requests need the
+[Contributor License Agreement](CLA.md), signed once with a comment on the first one.
 
 The build downloads the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) Android library
 (Apache-2.0) from its GitHub release once and checks its SHA-256, since it isn't published to a

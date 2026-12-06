@@ -8,8 +8,18 @@ it before a larger change.
 
 ## Pull requests
 
-**Pull requests aren't accepted yet.** To report a problem or suggest a change, please open an
-issue first.
+1. **Open an issue first** for anything bigger than a small fix (a typo, an obvious bug), so the
+   change can be agreed before you write it.
+2. **Sign the [Contributor License Agreement](CLA.md)** on your first pull request. It's required
+   for every contribution. A bot comments on the pull request; sign by posting this comment there:
+
+   > I have read the CLA Document and I hereby sign the CLA
+
+   You sign once; your later pull requests pass the check without it.
+3. **Follow the rules below:** build and tests, commits, dependencies and licences. CI runs the same
+   checks on your pull request.
+4. **Fill in the pull request template:** the issue it addresses, what changed and why, the tests,
+   and what you checked on a device. Device checks go in the pull request description.
 
 ## Build and test
 
@@ -63,7 +73,7 @@ in English.
 
 Changes that need a device get a checklist item in issue
 [#74](https://github.com/igarashitm/shadowcast/issues/74), which the maintainer works through on real
-hardware.
+hardware. In a pull request, say in its description what you checked on a device.
 
 ## Code of conduct
 
