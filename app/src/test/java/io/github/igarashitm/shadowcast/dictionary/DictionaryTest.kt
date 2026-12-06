@@ -310,6 +310,15 @@ class DictionaryTest {
     }
 
     @Test
+    fun onlyAFunctionWordMayBeLeftOut() {
+        assertFalse("a content word left out", DictionaryLookup.covers("the hang of it", "get the hang of it", "en"))
+        assertTrue(DictionaryLookup.covers("get the hang of", "get the hang of it", "en"))
+        assertTrue(DictionaryLookup.covers("a piece of cake", "piece of cake", "en"))
+        assertTrue(DictionaryLookup.covers("piece of cake", "a piece of cake", "en"))
+        assertFalse(DictionaryLookup.covers("pick up the", "pick up the phone", "en"))
+    }
+
+    @Test
     fun aJapaneseHitCoversTheWholeCompoundNotItsFirstMorpheme() {
         val forms = listOf(WordForm("日本語", "日本語", "ニホンゴ"), WordForm("教室", "教室", "キョウシツ"))
         assertTrue(DictionaryLookup.covers("日本語教室", "日本語教室", "ja", forms))

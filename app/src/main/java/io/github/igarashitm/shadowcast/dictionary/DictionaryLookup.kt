@@ -39,7 +39,7 @@ object DictionaryLookup {
      * selection [expression], or only part of it, as when a multi-word selection without an entry
      * falls back to its first word (#85). An idiom found as written or in its dictionary form covers
      * it, as does one that leaves out a single word around it ("got the hang of" in "got the hang of
-     * it"). Japanese is covered by the selection itself or the selection with its last morpheme in
+     * it"); the one word left out has to be a function word ([FUNCTION_WORDS]). Japanese is covered by the selection itself or the selection with its last morpheme in
      * dictionary form, not by one morpheme of a compound.
      */
     fun covers(matched: String, expression: String, language: String, forms: List<WordForm> = emptyList()): Boolean {
@@ -51,11 +51,36 @@ object DictionaryLookup {
             )
             return matched in whole
         }
-        val selected = words(expression).size
-        if (selected <= 1) return true
-        val found = words(matched).size
-        return found >= 2 && found >= selected - 1
+        val selected = words(expression).map { it.lowercase() }
+        if (selected.size <= 1) return true
+        val found = words(matched).map { it.lowercase() }
+        if (found.size < 2) return false
+        val (longer, shorter) = if (found.size >= selected.size) found to selected else selected to found
+        return when (longer.size - shorter.size) {
+            0 -> sameWords(longer, shorter)
+
+            1 -> longer.indices.any { i ->
+                longer[i] in FUNCTION_WORDS && sameWords(longer.filterIndexed { j, _ -> j != i }, shorter)
+            }
+
+            else -> false
+        }
     }
+
+    /**
+     * Words an idiom's entry may leave out of a selection, or add to it, and still be the same
+     * idiom: articles, object and possessive pronouns, and "to" ("got the hang of" in "got the hang
+     * of it", "a piece of cake" for "piece of cake"). A content word left out ("phone" in "pick up
+     * the phone") means the entry is for something else.
+     */
+    private val FUNCTION_WORDS = setOf(
+        "a", "an", "the", "it", "them", "him", "her", "me", "us", "you", "one's", "someone's", "my", "your",
+        "his", "its", "our", "their", "to",
+    )
+
+    /** Word by word the same, allowing the forms the lemmatizer relates ("got" and "get"). */
+    private fun sameWords(a: List<String>, b: List<String>): Boolean = a.size == b.size &&
+        a.indices.all { i -> a[i] == b[i] || b[i] in Lemmatizer.english(a[i]) || a[i] in Lemmatizer.english(b[i]) }
 
     private fun words(text: String): List<String> = text.split(Regex("\\s+"))
         .map { w -> w.trim { !it.isLetterOrDigit() && it != '\'' && it != '-' } }
