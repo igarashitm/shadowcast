@@ -17,4 +17,5 @@
     <string name="common_megabytes">%1$s MB</string>
     <!-- Joins parts of a status line, e.g. "Downloaded · 12:03 left". -->
     <string name="common_separator">" · "</string>
+    <string name="common_list_separator">", "</string>
 </resources>

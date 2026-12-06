@@ -30,14 +30,16 @@
     <string name="settings_lookup_language_summary">Gemini Nano は英語で説明し、ほかの言語へは端末内で翻訳します。各言語の翻訳モデル（約30 MB）は、初回に Google からダウンロードされます。</string>
 
     <string name="settings_section_dictionaries">辞書</string>
-    <string name="settings_dictionaries_summary">オフライン辞書は、Gemini Nano の有無にかかわらず単語検索にすぐ答えます。ダウンロードは一度だけで、検索は端末内で行われます。</string>
+    <string name="settings_dictionaries_summary">単語検索に使う辞書は、エピソードの言語と説明の言語からアプリが自動で選びます。ここでは、オフラインで使うために前もってダウンロードしたり、容量を空けるために削除したりできます。検索は端末内で行われます。</string>
     <string name="settings_dictionary_size">ダウンロード %1$s</string>
     <string name="settings_dictionary_installed">インストール済み: %1$s、%2$s</string>
     <string name="settings_dictionary_from_file">ファイルから</string>
     <string name="settings_dictionary_auto_update_title">辞書を自動で更新</string>
     <string name="settings_dictionary_auto_update_summary">月に 1回ほど Wi-Fi 接続時に、インストール済みの辞書データを元データ（Wiktionary、JMdict）に合わせて更新します。</string>
     <string name="settings_dictionary_check_now">今すぐ確認</string>
-    <string name="settings_dictionary_load_file">ファイルから辞書データを読み込む…</string>
+    <string name="settings_dictionary_used_for">用途：%1$sのエピソード、%2$sでの単語検索</string>
+    <string name="settings_dictionary_used_for_fallback">用途：%1$sのエピソード、%2$sでの単語検索、ほかの言語への翻訳の元</string>
+    <string name="settings_dictionary_not_used">今の言語の組み合わせでは使われません</string>
 
     <string name="settings_section_speakers">話者ラベル</string>
     <string name="settings_speaker_labels_title">端末内の文字起こしに話者ラベルを付ける</string>

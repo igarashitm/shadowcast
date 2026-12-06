@@ -4,7 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,7 +64,12 @@ fun DebugScreen(
     llmBenchmarkActions: LlmBenchmarkActions? = null,
     onOpenLlmBenchmark: () -> Unit = {},
     sync: SyncStatus? = null,
+    /** Loads a dictionary pack from a file (a locally built test pack), like a downloaded one. */
+    onLoadDictionary: ((Uri) -> Unit)? = null,
 ) {
+    val dictionaryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { onLoadDictionary?.invoke(it) }
+    }
     var showBenchmark by remember { mutableStateOf(false) }
     if (showBenchmark && benchmark != null) {
         AsrBenchmarkDialog(benchmark, benchmarkActions, onDismiss = { showBenchmark = false })
@@ -111,6 +119,11 @@ fun DebugScreen(
                 Button(onClick = { copyToClipboard(context, fullReport(context)) }) { Text("Copy all") }
                 OutlinedButton(onClick = { share(context, fullReport(context)) }) { Text("Share") }
                 TextButton(onClick = DebugLog::clear) { Text("Clear") }
+            }
+            if (onLoadDictionary != null) {
+                OutlinedButton(onClick = { dictionaryPicker.launch(arrayOf("*/*")) }) {
+                    Text("Load dictionary pack from file…")
+                }
             }
             if (hasTestPodcast) {
                 Row(

@@ -33,7 +33,7 @@
     <string name="settings_lookup_language_summary">Gemini Nano explains in English; other languages are translated on your device. Each language\'s translation model (about 30 MB) is downloaded from Google the first time.</string>
 
     <string name="settings_section_dictionaries">Dictionaries</string>
-    <string name="settings_dictionaries_summary">Offline dictionaries answer lookups at once, with or without Gemini Nano. Each is downloaded once; lookups stay on your device.</string>
+    <string name="settings_dictionaries_summary">The app picks the dictionary for each lookup from the episode\'s language and your lookup language. Download packs here ahead of time to use them offline, or delete them to free space. Lookups stay on your device.</string>
     <!-- The argument is a size such as "12 MB". -->
     <string name="settings_dictionary_size">%1$s download</string>
     <!-- Which dictionary release is installed (%1$s, or "from a file") and on which date (%2$s). -->
@@ -42,7 +42,9 @@
     <string name="settings_dictionary_auto_update_title">Update dictionaries automatically</string>
     <string name="settings_dictionary_auto_update_summary">About once a month, on Wi-Fi: installed packs follow their sources (Wiktionary, JMdict).</string>
     <string name="settings_dictionary_check_now">Check now</string>
-    <string name="settings_dictionary_load_file">Load dictionary pack from file…</string>
+    <string name="settings_dictionary_used_for">Used for: %1$s episodes, lookups in %2$s</string>
+    <string name="settings_dictionary_used_for_fallback">Used for: %1$s episodes, lookups in %2$s, and as a translated fallback</string>
+    <string name="settings_dictionary_not_used">Not used with your current languages</string>
 
     <string name="settings_section_speakers">Speaker labels</string>
     <string name="settings_speaker_labels_title">Label speakers in on-device transcripts</string>

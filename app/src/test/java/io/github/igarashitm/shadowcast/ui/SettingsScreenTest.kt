@@ -34,7 +34,11 @@ class SettingsScreenTest {
     private var settings by mutableStateOf(Settings())
     private val enJa: DictionaryPackInfo = requireNotNull(DictionaryPacks.of("en-ja"))
 
-    private fun show(offers: List<DictionaryPackInfo> = emptyList(), chooseLanguage: ((String) -> Unit)? = null) {
+    private fun show(
+        offers: List<DictionaryPackInfo> = emptyList(),
+        chooseLanguage: ((String) -> Unit)? = null,
+        contentLanguages: Set<String> = setOf("en"),
+    ) {
         compose.setContent {
             MaterialTheme {
                 SettingsScreen(
@@ -56,7 +60,7 @@ class SettingsScreenTest {
                         onCheckNow = {},
                         onDownload = {},
                         onDelete = {},
-                        onLoad = {},
+                        contentLanguages = contentLanguages,
                         offers = offers,
                         onChooseLookupLanguage = chooseLanguage,
                         onAcceptOffer = { calls += "accept" },
@@ -105,5 +109,22 @@ class SettingsScreenTest {
         compose.onNodeWithText("Pause to repeat").performScrollTo().performClick()
         assertTrue(settings.shadowing != before.shadowing)
         assertEquals(before.copy(shadowing = settings.shadowing), settings)
+    }
+
+    @Test
+    fun eachDictionarySaysWhatItIsUsedForWithTheCurrentLanguages() {
+        settings = Settings(lookupLanguage = "ja")
+        show(contentLanguages = setOf("en"))
+        compose.onNodeWithText("Used for: English episodes, lookups in Japanese", substring = true)
+            .performScrollTo().assertExists()
+        compose.onNodeWithText(
+            "Used for: English episodes, lookups in English, and as a translated fallback",
+            substring = true,
+        ).assertExists()
+        compose.onNodeWithText(
+            "Used for: Japanese episodes, lookups in English\nNot used with your current languages",
+            substring = true,
+        ).assertExists()
+        compose.onNodeWithText("Load dictionary pack from file", substring = true).assertDoesNotExist()
     }
 }

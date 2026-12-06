@@ -8,9 +8,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -49,6 +51,8 @@ import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
 import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
+import io.github.igarashitm.shadowcast.dictionary.PackUse
+import io.github.igarashitm.shadowcast.dictionary.PackUses
 import io.github.igarashitm.shadowcast.feed.AppleCharts
 import io.github.igarashitm.shadowcast.feed.Directory
 import io.github.igarashitm.shadowcast.language.Languages
@@ -89,9 +93,6 @@ fun SettingsScreen(
     }
     var confirmEngine by remember { mutableStateOf<Pair<String?, Int>?>(null) }
     var applyQueueMode by remember { mutableStateOf<QueueMode?>(null) }
-    val dictionaryPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(dictionaries.onLoad)
-    }
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(speakerModels.onImport)
     }
@@ -216,6 +217,12 @@ fun SettingsScreen(
             )
             for (pack in DictionaryPacks.ALL) {
                 val state = dictionaries.states[pack.id] ?: ModelState.Missing
+                val use = PackUses.of(
+                    pack,
+                    LookupLanguage.ALL.map { it.code },
+                    dictionaries.contentLanguages,
+                    settings.lookupLanguage,
+                )
                 ModelRow(
                     title = pack.name,
                     detail = dictionaryDetail(
@@ -223,10 +230,11 @@ fun SettingsScreen(
                         dictionaries.releases[pack.id]?.takeIf {
                             state is ModelState.Ready
                         },
-                    ),
+                    ) + "\n" + packUse(use),
                     selected = state is ModelState.Ready,
                     state = state,
                     onSelect = {},
+                    choosable = false,
                     action = if (state is ModelState.Ready) {
                         ModelAction(stringResource(R.string.common_delete), whenReady = true) {
                             dictionaries.onDelete(pack.id)
@@ -246,9 +254,6 @@ fun SettingsScreen(
                 TextButton(onClick = dictionaries.onCheckNow) {
                     Text(stringResource(R.string.settings_dictionary_check_now))
                 }
-                TextButton(onClick = {
-                    dictionaryPicker.launch(arrayOf("*/*"))
-                }) { Text(stringResource(R.string.settings_dictionary_load_file)) }
             }
             HorizontalDivider()
             SectionTitle(stringResource(R.string.settings_section_speakers))
@@ -518,6 +523,22 @@ private fun dictionaryDetail(bytes: Long, installed: DictionaryStore.InstalledPa
         stringResource(R.string.settings_dictionary_installed, release, Formats.date(installed.installedAt))
 }
 
+/** What [use] says a dictionary pack is for, and whether the current languages use it, as one or two lines. */
+@Composable
+private fun packUse(use: PackUse): String {
+    val episodes = PlayerText.languageName(use.episodes)
+    val lookups = use.lookups.joinToString(stringResource(R.string.common_list_separator)) {
+        PlayerText.languageName(it)
+    }
+    val phrase = if (use.translatedFallback) {
+        R.string.settings_dictionary_used_for_fallback
+    } else {
+        R.string.settings_dictionary_used_for
+    }
+    val usedFor = stringResource(phrase, episodes, lookups)
+    return if (use.usedNow) usedFor else usedFor + "\n" + stringResource(R.string.settings_dictionary_not_used)
+}
+
 /** A model row's button; [whenReady] keeps it shown once the model is on the device (Delete, Remove). */
 private class ModelAction(val label: String, val whenReady: Boolean = false, val run: () -> Unit)
 
@@ -538,7 +559,8 @@ class DictionariesState(
     val onCheckNow: () -> Unit,
     val onDownload: (String) -> Unit,
     val onDelete: (String) -> Unit,
-    val onLoad: (Uri) -> Unit,
+    /** The languages the library is in, for saying which packs are used ([PackUses]). */
+    val contentLanguages: Set<String> = emptySet(),
     /** Missing bilingual packs to ask about after choosing a lookup language (#82); the first is shown. */
     val offers: List<DictionaryPackInfo> = emptyList(),
     val onChooseLookupLanguage: ((String) -> Unit)? = null,
@@ -674,12 +696,18 @@ private fun ModelRow(
     state: ModelState,
     onSelect: () -> Unit,
     action: ModelAction,
+    choosable: Boolean = true,
 ) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onSelect).padding(horizontal = 8.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clickable(enabled = choosable, onClick = onSelect)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected = selected, onClick = onSelect)
+        if (choosable) {
+            RadioButton(selected = selected, onClick = onSelect)
+        } else {
+            Spacer(Modifier.width(8.dp))
+        }
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

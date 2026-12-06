@@ -137,6 +137,31 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun deleteDictionary(id: String) = dictionaries.delete(id)
 
+    private val _contentLanguages = MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * The languages the library is in: subscriptions and opened files ([Languages.resolve], as
+     * transcription does). Settings says which dictionary packs they use (PackUses).
+     */
+    val contentLanguages: StateFlow<Set<String>> = _contentLanguages.asStateFlow()
+
+    private suspend fun refreshContentLanguages(): Set<String> {
+        val study = store.current.studyLanguage
+        val languages = withContext(Dispatchers.IO) {
+            val database = app.container.database
+            database.podcasts().listAll().map { Languages.resolve(it.languageOverride, null, it.language, study) } +
+                database.episodes().listOpened().filter { it.podcastId == null }
+                    .map { Languages.resolve(null, it.languageOverride, null, study) }
+        }.toSet()
+        _contentLanguages.value = languages
+        return languages
+    }
+
+    /** Reads the library's languages again, as Settings opens. */
+    fun refreshLanguages() {
+        viewModelScope.launch { refreshContentLanguages() }
+    }
+
     private val _packOffers = MutableStateFlow<List<DictionaryPackInfo>>(emptyList())
 
     /** Bilingual packs to ask about after choosing a lookup language here (#82), one dialog each in turn. */
@@ -144,18 +169,12 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /**
      * Sets the lookup language and asks about each missing bilingual pack into it for the languages
-     * the library is in: subscriptions and opened files ([Languages.resolve], as transcription does).
+     * the library is in ([contentLanguages]).
      */
     fun chooseLookupLanguage(code: String) {
         update { it.copy(lookupLanguage = code) }
         viewModelScope.launch {
-            val study = store.current.studyLanguage
-            val languages = withContext(Dispatchers.IO) {
-                val database = app.container.database
-                database.podcasts().listAll().map { Languages.resolve(it.languageOverride, null, it.language, study) } +
-                    database.episodes().listOpened().filter { it.podcastId == null }
-                        .map { Languages.resolve(null, it.languageOverride, null, study) }
-            }
+            val languages = refreshContentLanguages()
             _packOffers.value = DictionaryOffer.packsForChoice(
                 code,
                 languages,

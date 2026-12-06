@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -174,6 +175,7 @@ fun ShadowcastApp(
                         onSlowParakeet = { on -> settingsVm.update { it.copy(debugSlowParakeet = on) } },
                         centerSpeakers = settings.debugCenterSpeakers,
                         onCenterSpeakers = { on -> settingsVm.update { it.copy(debugCenterSpeakers = on) } },
+                        onLoadDictionary = settingsVm::loadDictionary,
                         benchmark = benchmarkState.takeIf { benchmarkVm.available },
                         benchmarkActions = BenchmarkActions(
                             onModel = benchmarkVm::selectModel,
@@ -219,6 +221,8 @@ fun ShadowcastApp(
                     val llmStates by settingsVm.llmStates.collectAsStateWithLifecycle()
                     val dictionaryReleases by settingsVm.dictionaryReleases.collectAsStateWithLifecycle()
                     val dictionaryPackOffers by settingsVm.packOffers.collectAsStateWithLifecycle()
+                    val contentLanguages by settingsVm.contentLanguages.collectAsStateWithLifecycle()
+                    LaunchedEffect(Unit) { settingsVm.refreshLanguages() }
                     SettingsScreen(
                         settings = settings,
                         onChange = settingsVm::update,
@@ -245,7 +249,7 @@ fun ShadowcastApp(
                             onCheckNow = settingsVm::checkDictionaryUpdates,
                             onDownload = settingsVm::downloadDictionary,
                             onDelete = settingsVm::deleteDictionary,
-                            onLoad = settingsVm::loadDictionary,
+                            contentLanguages = contentLanguages,
                             offers = dictionaryPackOffers,
                             onChooseLookupLanguage = settingsVm::chooseLookupLanguage,
                             onAcceptOffer = settingsVm::acceptPackOffer,

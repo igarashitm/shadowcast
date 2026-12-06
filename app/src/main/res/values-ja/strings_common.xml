@@ -16,4 +16,5 @@
     <string name="common_off">オフ</string>
     <string name="common_megabytes">%1$s MB</string>
     <string name="common_separator">" · "</string>
+    <string name="common_list_separator">、</string>
 </resources>
