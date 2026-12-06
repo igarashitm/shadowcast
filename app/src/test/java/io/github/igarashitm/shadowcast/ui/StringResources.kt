@@ -38,6 +38,18 @@ object StringResources {
         }
     }
 
+    /** Every string's text in [folder] ("values" or "values-ja"), by name. */
+    fun texts(folder: String): Map<String, String> =
+        File(resDir(), folder).listFiles { file -> file.name.startsWith("strings") }.orEmpty().flatMap { file ->
+            val strings = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(
+                file,
+            ).getElementsByTagName("string")
+            (0 until strings.length).map { i ->
+                val element = strings.item(i) as Element
+                element.getAttribute("name") to element.textContent
+            }
+        }.toMap()
+
     private val POSITIONAL = Regex("%(\\d+)\\$")
     private val PLAIN = Regex("%[sdf]")
 
