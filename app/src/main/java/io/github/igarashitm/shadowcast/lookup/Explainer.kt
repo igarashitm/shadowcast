@@ -48,8 +48,8 @@ sealed interface LookupSource {
  *
  * Gemini Nano explains in [LANGUAGE], the only language its Prompt API is validated for, and the
  * lookup translates that. How an on-device model's answer reaches `answerIn`, the lookup language,
- * is the model's own [AnswerPath], from the #73 benchmark: in English with ML Kit translating (the
- * default), in English translated by the model itself, or in the lookup language directly (#83).
+ * is the model's own [AnswerPath], from device tests (#73): in English translated by the model
+ * itself (the default), in English with ML Kit translating, or in the lookup language directly (#83).
  * For the last two the lookup checks the answer's language and translates it only when the model
  * didn't follow ([AnswerLanguage]). The debug switch `geminiAnswersDirectly` asks Gemini Nano
  * directly too.

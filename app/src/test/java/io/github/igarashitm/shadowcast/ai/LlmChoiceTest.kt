@@ -99,4 +99,11 @@ class LlmChoiceTest {
             LlmChoice.offer("ja", "gemma-4-e2b", light, setOf("gemma-4-e2b"), emptySet()),
         )
     }
+
+    @Test
+    fun everyModelTranslatesItsOwnAnswerByDefault() {
+        for (model in LlmModels.ALL) {
+            assertEquals(model.id, io.github.igarashitm.shadowcast.lookup.AnswerPath.ENGLISH_SELF, model.answerPath)
+        }
+    }
 }

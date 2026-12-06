@@ -237,7 +237,7 @@ class LookupEngineTest {
     )
 
     @Test
-    fun anOnDeviceModelExplainsInEnglishForMlKitByDefault() = runTest {
+    fun anOnDeviceModelOnTheMlKitPathExplainsInEnglish() = runTest {
         val translator = FakeTranslator()
         val (engine, model) = onDeviceEngine(englishAnswer, translator, path = AnswerPath.ENGLISH_ML_KIT)
         val updates = engine.lookUp(request(LookupLanguage.JAPANESE)).toList()

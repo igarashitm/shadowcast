@@ -7,12 +7,13 @@ package io.github.igarashitm.shadowcast.lookup
  * the debug switch that asks it directly.
  */
 enum class AnswerPath {
-    /** Explains in English; ML Kit translates the answer field by field (the default, as before #83). */
+    /** Explains in English; ML Kit translates the answer field by field (Gemini Nano's way, as before #83). */
     ENGLISH_ML_KIT,
 
     /**
      * Explains in English, then the same model translates its own answer, the example staying in
-     * the expression's language. The translation is checked like [DIRECT]'s answer.
+     * the expression's language. The translation is checked like [DIRECT]'s answer. The default for
+     * downloadable models.
      */
     ENGLISH_SELF,
 

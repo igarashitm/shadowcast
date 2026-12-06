@@ -135,9 +135,9 @@ sealed interface LookupUpdate {
  * translated on-device field by field into any other answer language. Without Gemini Nano, a
  * translation of the expression and its sentence is shown instead, when the two languages differ.
  *
- * On-device models explain the same way unless their [AnswerPath] says otherwise: answering in the
- * lookup language directly (#83), or translating their own English answer. Such an answer is
- * checked and translated only when it isn't in the lookup language ([AnswerLanguage]). With
+ * On-device models explain in English too, but translate their own answer by default ([AnswerPath];
+ * some may answer in the lookup language directly, #83). Such an answer is checked and translated
+ * with ML Kit only when it isn't in the lookup language ([AnswerLanguage]). With
  * [lookUp]'s `answerDirectly` (a debug experiment), Gemini Nano is asked directly too.
  */
 class LookupEngine(
