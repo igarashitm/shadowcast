@@ -35,9 +35,6 @@ sealed interface AnswerNote {
 
     /** A dictionary entry's pronunciations, joined into one line. */
     data class Pronunciations(val items: List<PronunciationItem>) : AnswerNote
-
-    /** Why the model picked the sense in context (#85), translated into the lookup language. */
-    data class SenseReason(val text: String) : AnswerNote
 }
 
 /**

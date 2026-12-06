@@ -16,7 +16,6 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.lookup.AnswerLine
-import io.github.igarashitm.shadowcast.lookup.AnswerNote
 import io.github.igarashitm.shadowcast.lookup.AnswerSection
 import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupLanguage
@@ -212,7 +211,7 @@ class LookupSheetTest {
     }
 
     @Test
-    fun aSensePickedInContextComesBelowTheDictionaryWithItsReason() {
+    fun aSensePickedInContextComesBelowTheDictionary() {
         val japanese = LookupLanguage.JAPANESE
         show(
             LookupStack.of(
@@ -224,7 +223,6 @@ class LookupSheetTest {
                             listOf(
                                 AnswerLine(null, "piece of cake · noun", english),
                                 AnswerLine("2", "〔simple or easy job〕お茶の子", japanese),
-                                AnswerLine.note(AnswerNote.SenseReason("試験は簡単だった。")),
                             ),
                         ),
                     ),
@@ -233,7 +231,6 @@ class LookupSheetTest {
         )
         compose.onNodeWithText("Meaning in this context · Gemma 4 E2B").assertExists()
         compose.onNodeWithText("2: 〔simple or easy job〕お茶の子").assertExists()
-        compose.onNodeWithText("Why this sense: 試験は簡単だった。").assertExists()
         val dictionary = compose.onNodeWithText("Dictionary · English → 日本語").fetchSemanticsNode().positionInRoot.y
         val pick = compose.onNodeWithText("Meaning in this context · Gemma 4 E2B").fetchSemanticsNode().positionInRoot.y
         assertTrue("the pick below the dictionary", pick > dictionary)

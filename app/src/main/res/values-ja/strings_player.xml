@@ -163,7 +163,6 @@
     <string name="player_section_explanation_plain">この文脈では</string>
     <string name="player_section_sense_in_context">この文脈での意味 · %1$s</string>
     <string name="player_section_sense_in_context_plain">この文脈での意味</string>
-    <string name="player_sense_reason">この意味の理由：%1$s</string>
     <string name="player_section_translation">翻訳 · 端末内</string>
     <string name="player_no_entry">「%1$s」の辞書の項目はありません。</string>
     <string name="player_no_entry_fewer_words">単語を減らしてみてください。</string>

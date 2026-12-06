@@ -78,8 +78,7 @@ sealed interface AnswerSection {
 
     /**
      * The dictionary sense [source] picked as the one that fits the passage (#85), shown below the
-     * dictionary entry: its headword, gloss and examples as the dictionary has them, then the
-     * model's reason, translated.
+     * dictionary entry: its headword, gloss and examples as the dictionary has them.
      */
     data class InContext(val source: LookupSource, override val lines: List<AnswerLine>) : AnswerSection
 }
@@ -225,8 +224,9 @@ class LookupEngine(
 
     /**
      * Asks the explaining model which sense of [found] fits the passage ([SensePick]), and shows it
-     * below the [entry], where the explanation goes, with its reason translated: the dictionary is
-     * the answer, the model's pick supporting information. True when it picked one; false, after
+     * below the [entry], where the explanation goes: the dictionary is the answer, the model's pick
+     * supporting information. Its one-line reason goes only to the local debug log: translated, it
+     * didn't make sense on the card. True when it picked one; false, after
      * logging why, when it answered "none", couldn't be read, or no model answered, so the lookup
      * explains as usual.
      */
@@ -271,25 +271,11 @@ class LookupEngine(
             return false
         }
         val picked = senses[choice.number - 1]
-        log.i("The model picked sense ${choice.number} of ${senses.size}")
-        val reason = choice.reason?.let { english ->
-            try {
-                val ready = translator.isReady(Explainer.LANGUAGE.code, request.answer.code) ||
-                    prepareQuietly(Explainer.LANGUAGE, request.answer)
-                if (ready && request.answer != Explainer.LANGUAGE) {
-                    translate(english, Explainer.LANGUAGE, request.answer)
-                } else {
-                    english
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                log.w("Translating the sense's reason failed; showing it in English", e)
-                english
-            }
-        }
-        val lines = DictionaryAnswer.chosen(found, picked.entry, picked.sense, request.source) +
-            listOfNotNull(reason?.let { AnswerLine.note(AnswerNote.SenseReason(it)) })
+        log.i(
+            "The model picked sense ${choice.number} of ${senses.size}" +
+                (choice.reason?.let { "; reason: \"$it\"" } ?: ""),
+        )
+        val lines = DictionaryAnswer.chosen(found, picked.entry, picked.sense, request.source)
         emit(LookupUpdate.Answer(entry + AnswerSection.InContext(source, lines), done = true))
         return true
     }

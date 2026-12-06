@@ -221,7 +221,6 @@
     <string name="player_section_explanation_plain">In this context</string>
     <string name="player_section_sense_in_context">Meaning in this context · %1$s</string>
     <string name="player_section_sense_in_context_plain">Meaning in this context</string>
-    <string name="player_sense_reason">Why this sense: %1$s</string>
     <string name="player_section_translation">Translation · on-device</string>
     <string name="player_no_entry">No dictionary entry for “%1$s”.</string>
     <string name="player_no_entry_fewer_words">Try fewer words.</string>
