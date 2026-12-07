@@ -17,16 +17,23 @@ import androidx.media3.session.SessionCommand
 import io.github.igarashitm.shadowcast.MainActivity
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.container
+import io.github.igarashitm.shadowcast.data.MiniPlayerPick
 import io.github.igarashitm.shadowcast.data.PlayedRules
+import io.github.igarashitm.shadowcast.data.SessionFollowsPick
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.sync.PlaybackChange
 import io.github.igarashitm.shadowcast.sync.SyncTriggers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -39,7 +46,7 @@ import kotlinx.coroutines.launch
  * episode is replaced) and marks episodes played near the end, so this works even when the player
  * screen is gone. Each media item's id is the episode id.
  */
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, ExperimentalCoroutinesApi::class)
 class PlaybackService : MediaLibraryService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var session: MediaLibrarySession? = null
@@ -84,6 +91,8 @@ class PlaybackService : MediaLibraryService() {
             }
         }
 
+        followPick(player)
+
         scope.launch {
             while (true) {
                 delay(SAVE_INTERVAL_MS)
@@ -93,6 +102,54 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+
+    /**
+     * Puts the episode the mini player offers from another device into the session while the loaded
+     * one is paused ([SessionFollowsPick]), computed here from the store with the bar's own rule
+     * ([MiniPlayerPick]), so it works with no screen: the notification and car show it, and play
+     * starts it at its synced position. Its audio isn't loaded until then.
+     */
+    private fun followPick(player: Player) {
+        val container = application.container
+        val nowPlaying = container.nowPlaying
+        val store = container.episodes
+        val playerState = MutableStateFlow(player.isPlaying to (player.playbackState == Player.STATE_ENDED))
+        player.addListener(
+            object : Player.Listener {
+                override fun onEvents(player: Player, events: Player.Events) {
+                    playerState.value = player.isPlaying to (player.playbackState == Player.STATE_ENDED)
+                }
+            },
+        )
+        val loaded = nowPlaying.loadedId.flatMapLatest { id -> id?.let(store::observe) ?: flowOf(null) }
+        val picks =
+            combine(loaded, store.observeLastOpened(), store.observeQueue(), nowPlaying.playingChangedAt, playerState) {
+                    episode,
+                    last,
+                    queue,
+                    activeAt,
+                    (isPlaying, ended),
+                ->
+                val pick = MiniPlayerPick.of(episode, ended, player.currentPosition, isPlaying, last, queue, activeAt) {
+                    it.uri != null
+                }
+                SessionFollowsPick.of(pick, episode?.id, isPlaying, playerOnScreen = false)
+            }
+        scope.launch {
+            combine(picks, nowPlaying.playerOnScreen) { follow, onScreen -> follow.takeIf { !onScreen } }
+                .distinctUntilChanged()
+                .collect { follow ->
+                    follow ?: return@collect
+                    if (player.isPlaying || player.currentMediaItem?.mediaId == follow.episode.id) return@collect
+                    val item = PlaybackItems.of(follow.episode) ?: return@collect
+                    DebugLog.i(
+                        "Playback",
+                        "Following another device: \"${follow.episode.title}\" at ${follow.positionMs} ms, paused",
+                    )
+                    player.setMediaItem(item, follow.positionMs)
+                }
+        }
+    }
 
     /** Swiping the app away keeps playback going, but a paused or empty player shouldn't linger. */
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -212,6 +269,7 @@ class PlaybackService : MediaLibraryService() {
          * of Up Next (#78); for the episode already on top that changes nothing.
          */
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            application.container.nowPlaying.playingChangedAt.value = System.currentTimeMillis()
             if (!isPlaying) {
                 save(player)
                 requestSync(PlaybackChange.Paused)

@@ -199,8 +199,6 @@ data class PlayerState(
     val durationMs: Long = 0L,
     /** The episode played to the end and nothing came after it, so the mini player offers the next pick. */
     val ended: Boolean = false,
-    /** When playback here last started or stopped, which a newer open on another device must beat ([MiniPlayerPick]). */
-    val playingChangedAt: Long = 0L,
     val translation: TranscriptTranslation? = null,
     /** Syncing a publisher transcript with this download's audio (#56); null for other transcripts. */
     val sync: SyncState? = null,
@@ -375,11 +373,15 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     /** What the mini player shows ([MiniPlayerPick]); null hides it. */
     val miniPlayer: StateFlow<MiniPlayerPick?> =
-        combine(_state, loadedStored, store.observeLastOpened(), store.observeQueue()) { s, stored, last, queue ->
+        combine(
+            _state,
+            loadedStored,
+            store.observeLastOpened(),
+            store.observeQueue(),
+            nowPlaying.playingChangedAt,
+        ) { s, stored, last, queue, activeAt ->
             val loaded = s.episode?.let { episode -> stored?.takeIf { it.id == episode.id } ?: episode }
-            MiniPlayerPick.of(loaded, s.ended, s.positionMs, s.isPlaying, last, queue, s.playingChangedAt) {
-                it.uri != null
-            }
+            MiniPlayerPick.of(loaded, s.ended, s.positionMs, s.isPlaying, last, queue, activeAt) { it.uri != null }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private var transcription: Job? = null
@@ -452,6 +454,16 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _state.map { it.loopSegment != null }.distinctUntilChanged().collect { nowPlaying.looping.value = it }
         }
+        viewModelScope.launch {
+            combine(
+                foreground,
+                _state.map {
+                    it.expanded && it.episode != null
+                },
+            ) { shown, expanded -> shown && expanded }
+                .distinctUntilChanged()
+                .collect { nowPlaying.playerOnScreen.value = it }
+        }
     }
 
     private val listener = object : Player.Listener {
@@ -460,7 +472,6 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 it.copy(
                     isPlaying = isPlaying,
                     positionMs = player?.currentPosition ?: it.positionMs,
-                    playingChangedAt = System.currentTimeMillis(),
                 )
             }
         }
@@ -2266,6 +2277,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Playback keeps going in the service; only this screen's connection to it ends. */
     override fun onCleared() {
+        nowPlaying.playerOnScreen.value = false
         voice.shutdown()
         transcription?.cancel()
         player?.removeListener(listener)

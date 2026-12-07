@@ -11,6 +11,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
  * Turns "previous" and "next" into phrase navigation, so the notification's buttons, Bluetooth
  * headsets and car controls repeat or skip a phrase, which is what shadowing needs, instead of
  * restarting the episode. Without a transcript, previous rewinds by the seek-back increment.
+ * Play also starts an episode that is in the session but not prepared yet.
  */
 @OptIn(UnstableApi::class)
 class PhrasePlayer(player: Player, private val segments: () -> List<TranscriptSegment>) : ForwardingPlayer(player) {
@@ -21,6 +22,15 @@ class PhrasePlayer(player: Player, private val segments: () -> List<TranscriptSe
 
     override fun seekToNext() {
         PhraseNavigation.next(segments(), currentPosition)?.let { seekTo(segments()[it].startMs) }
+    }
+
+    /**
+     * Plays, preparing first when the episode was put into the session without loading its audio
+     * (following another device, #70), so a play from anywhere starts it.
+     */
+    override fun play() {
+        if (playbackState == STATE_IDLE && mediaItemCount > 0) prepare()
+        super.play()
     }
 
     override fun seekToPreviousMediaItem() = seekToPrevious()
