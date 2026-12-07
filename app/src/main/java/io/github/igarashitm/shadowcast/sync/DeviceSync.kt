@@ -20,9 +20,7 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -75,13 +73,16 @@ class DeviceSync(
     private val settings: AppSettings,
     private val nowPlaying: NowPlaying,
     private val scope: CoroutineScope,
+    private val schedule: (SyncRequest) -> Unit = { SyncWorker.soon(context, it) },
 ) {
     private val prefs = context.getSharedPreferences("sync", Context.MODE_PRIVATE)
     private val dir = File(context.filesDir, "sync")
     private val mergedFile = File(dir, "merged.json")
     private val lastFile = File(dir, "last.json")
     private val mutex = Mutex()
-    private var pending: Job? = null
+
+    @Volatile
+    private var runningSince: Pair<String, Long>? = null
 
     private val _status = MutableStateFlow(
         SyncStatus(
@@ -109,24 +110,20 @@ class DeviceSync(
     }
 
     /**
-     * Syncs after [delayMs], replacing a sync requested earlier that hasn't started; does nothing
-     * without a sync file. Several requests in a row (pauses, foreground) make one sync.
+     * Syncs after [delayMs] through WorkManager ([SyncWorker.soon]), replacing a sync requested
+     * earlier that hasn't started, so it runs even if the process is frozen or ended meanwhile;
+     * does nothing without a sync file. Several requests in a row (pauses, foreground) make one sync.
      */
-    fun request(reason: String, delayMs: Long = 0) {
+    fun request(reason: String, delayMs: Long = 0) = request(SyncRequest(reason, delayMs))
+
+    fun request(request: SyncRequest) {
         if (settings.current.syncFile.isEmpty()) return
-        pending?.cancel()
-        pending = scope.launch {
-            delay(delayMs)
-            scope.launch { syncNow(reason) }
-        }
+        schedule(request)
     }
 
     /** Uses the document at [uri] (read and write permission already taken) and syncs with it. */
     fun useFile(uri: String) {
-        if (settings.current.syncFile != uri) {
-            mergedFile.delete()
-            lastFile.delete()
-        }
+        if (settings.current.syncFile != uri) forget()
         settings.update { it.copy(syncFile = uri) }
         SyncWorker.schedule(context, enabled = true)
         prefs.edit { remove(KEY_LAST_ERROR) }
@@ -139,7 +136,6 @@ class DeviceSync(
     /** Stops syncing; the file stays where it is, and the app gives up its access to it. */
     fun stop() {
         val uri = settings.current.syncFile.ifEmpty { null } ?: return
-        pending?.cancel()
         settings.update { it.copy(syncFile = "") }
         SyncWorker.schedule(context, enabled = false)
         runCatching {
@@ -148,8 +144,7 @@ class DeviceSync(
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
             )
         }
-        mergedFile.delete()
-        lastFile.delete()
+        forget()
         prefs.edit {
             remove(KEY_LAST_SYNC)
             remove(KEY_LAST_ERROR)
@@ -164,9 +159,26 @@ class DeviceSync(
      * it doesn't try again, and logs it once, until the file is chosen again ([useFile]): Settings
      * and the library say so, with Choose again.
      */
-    suspend fun syncNow(reason: String): Boolean = mutex.withLock {
-        val uri = settings.current.syncFile.ifEmpty { null } ?: return@withLock false
-        if (_status.value.lastError == SyncError.LostAccess) return@withLock false
+    suspend fun syncNow(reason: String): Boolean {
+        runningSince?.let { (running, since) ->
+            DebugLog.i(
+                TAG,
+                "Sync ($reason) waits for the one started ${(System.currentTimeMillis() - since) / 1000} s ago ($running)",
+            )
+        }
+        return mutex.withLock {
+            runningSince = reason to System.currentTimeMillis()
+            try {
+                syncLocked(reason)
+            } finally {
+                runningSince = null
+            }
+        }
+    }
+
+    private suspend fun syncLocked(reason: String): Boolean {
+        val uri = settings.current.syncFile.ifEmpty { null } ?: return false
+        if (_status.value.lastError == SyncError.LostAccess) return false
         val granted = hasPersistedAccess(uri)
         _status.update { it.copy(running = true) }
         val error = try {
@@ -197,7 +209,13 @@ class DeviceSync(
         _status.update {
             it.copy(running = false, lastError = error, lastSyncAt = if (error == null) now else it.lastSyncAt)
         }
-        error == null
+        return error == null
+    }
+
+    /** Forgets what this device knows of the sync file, for a new file or none. */
+    private fun forget() {
+        mergedFile.delete()
+        lastFile.delete()
     }
 
     private suspend fun sync(uri: String, reason: String) {

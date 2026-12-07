@@ -37,10 +37,12 @@ class DeviceSyncTest {
     private val settings = AppSettings(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val scheduled = mutableListOf<SyncRequest>()
+
     private fun sync(): DeviceSync {
         val episodes = EpisodeStore(context, db)
         val podcasts = PodcastRepository(db, FeedFetcher(), episodes, EpisodeDownloads(context, db))
-        return DeviceSync(context, db, podcasts, episodes, settings, NowPlaying(), scope)
+        return DeviceSync(context, db, podcasts, episodes, settings, NowPlaying(), scope) { scheduled += it }
     }
 
     @Before
@@ -74,5 +76,16 @@ class DeviceSyncTest {
         assertEquals("remembered across a restart", SyncError.LostAccess, restarted.status.value.lastError)
         assertFalse(restarted.syncNow("after restart"))
         assertEquals(1, lostAccessLines())
+    }
+
+    @Test
+    fun aRequestGoesToWorkManagerOnlyWithASyncFile() {
+        val sync = sync()
+        sync.request(SyncRequest("paused", 5_000))
+        assertEquals(emptyList<SyncRequest>(), scheduled)
+        settings.update { it.copy(syncFile = "content://com.example.storage/document/sync.json") }
+        sync.request(SyncRequest("paused", 5_000))
+        sync.request("app in the foreground")
+        assertEquals(listOf(SyncRequest("paused", 5_000), SyncRequest("app in the foreground", 0)), scheduled)
     }
 }

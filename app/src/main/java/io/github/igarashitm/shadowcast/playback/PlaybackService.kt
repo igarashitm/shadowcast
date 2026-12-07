@@ -19,6 +19,8 @@ import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.sync.PlaybackChange
+import io.github.igarashitm.shadowcast.sync.SyncTriggers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -212,7 +214,7 @@ class PlaybackService : MediaLibraryService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) {
                 save(player)
-                application.container.deviceSync.request("paused", delayMs = SYNC_AFTER_PAUSE_MS)
+                requestSync(PlaybackChange.Paused)
                 return
             }
             val id = current?.mediaId?.ifEmpty { null } ?: return
@@ -231,8 +233,18 @@ class PlaybackService : MediaLibraryService() {
             DebugLog.i("Playback", "Finished episode $id")
             val container = application.container
             container.appScope.launch { container.episodes.markPlayedIfNot(id) }
+            requestSync(PlaybackChange.Ended)
             if (container.settings.current.continueWithQueue) scope.launch { playNext(player, id) }
         }
+    }
+
+    /**
+     * Asks for the sync [change] calls for ([SyncTriggers]). It's requested here, where every pause
+     * and end arrives (the app, the notification, a car, a headset or a watch), not by the screen,
+     * which may not exist then.
+     */
+    private fun requestSync(change: PlaybackChange) {
+        SyncTriggers.of(change)?.let(application.container.deviceSync::request)
     }
 
     /** Continues with the first downloaded episode in Up Next, if any. */
@@ -248,9 +260,6 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
-        /** A pause is synced after this long (#70), so a few pauses in a row make one write. */
-        const val SYNC_AFTER_PAUSE_MS = 5_000L
-
         /** Toggles Pause to repeat (#66); controllers send it, the service flips the setting. */
         val TOGGLE_SHADOWING = SessionCommand("io.github.igarashitm.shadowcast.TOGGLE_SHADOWING", Bundle.EMPTY)
 
