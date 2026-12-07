@@ -143,6 +143,19 @@ class UpNextTest {
     }
 
     @Test
+    fun aRecentTimeFromAnotherDeviceOrdersRecentAndARemovalLeavesIt() = runTest {
+        for (id in listOf("a", "b")) episode(id, positionMs = 5_000)
+
+        store.applySyncedOpened("a", 2_000)
+        store.applySyncedOpened("b", 3_000)
+        assertEquals(listOf("b", "a"), store.list().map { it.id })
+
+        store.applySyncedOpened("b", null)
+        assertEquals(listOf("a"), store.list().map { it.id })
+        assertEquals("only Recent changes", 5_000L, store.get("b")?.positionMs)
+    }
+
+    @Test
     fun aNewDownloadJoinsUpNextAsItsPodcastSays() = runTest {
         for (id in listOf("top", "later", "front", "end", "off")) episode(id)
         for (id in listOf("top", "later")) store.enqueue(id)

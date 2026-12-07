@@ -26,7 +26,10 @@ class SyncFormatTest {
                     movedTo = "https://example.com/feed.xml",
                 ),
             ),
-            episodes = mapOf(key to EpisodeRecord(Stamped(true, 6, "d1"), Stamped(42_000L, 7, "d2"))),
+            episodes = mapOf(
+                key to EpisodeRecord(Stamped(true, 6, "d1"), Stamped(42_000L, 7, "d2"), Stamped(5L, 5, "d2")),
+                EpisodeKey("https://example.com/feed.xml", "guid-2") to EpisodeRecord(opened = Stamped(null, 9, "d1")),
+            ),
             upNext = Stamped(listOf(key), 8, "d1"),
         )
         assertEquals(file, SyncFormat.decode(SyncFormat.encode(file)))
@@ -38,15 +41,20 @@ class SyncFormatTest {
     @Test
     fun theLocalStateReadsBackWithoutDefaultEpisodes() {
         val other = EpisodeKey("https://example.com/feed.xml", "guid-2")
+        val opened = EpisodeKey("https://example.com/feed.xml", "guid-3")
         val state = LocalState(
             podcasts = mapOf(
                 "https://example.com/feed.xml" to LocalPodcast("NewestFirst", AutoDownload(true, 3), "ja", 9),
             ),
-            episodes = mapOf(key to LocalEpisode(true, 5), other to LocalEpisode(false, 0)),
+            episodes = mapOf(
+                key to LocalEpisode(true, 5),
+                other to LocalEpisode(false, 0),
+                opened to LocalEpisode(false, 0, openedAt = 77),
+            ),
             upNext = listOf(other, key),
         )
         assertEquals(
-            state.copy(episodes = mapOf(key to LocalEpisode(true, 5))),
+            state.copy(episodes = mapOf(key to LocalEpisode(true, 5), opened to LocalEpisode(false, 0, openedAt = 77))),
             SyncFormat.decodeLocal(SyncFormat.encodeLocal(state)),
         )
     }
@@ -58,5 +66,17 @@ class SyncFormatTest {
             SyncFormat.decode("""{"format": 99, "device": "d", "writtenAt": 1}""")
         }
         assertThrows(SyncFormatException::class.java) { SyncFormat.decode("""{"format": 1}""") }
+    }
+
+    @Test
+    fun aFileFromBeforeRecentSyncedStillReads() {
+        val old = """{"format": 1, "device": "d", "writtenAt": 1, "episodes": [
+            {"feedUrl": "https://example.com/feed.xml", "item": "guid-1", "played": {"v": true, "at": 2, "d": "d"}}
+        ]}"""
+        assertEquals(EpisodeRecord(played = Stamped(true, 2, "d")), SyncFormat.decode(old).episodes.getValue(key))
+        val oldLocal = """{"format": 1, "episodes": [
+            {"feedUrl": "https://example.com/feed.xml", "item": "guid-1", "played": true, "positionMs": 3}
+        ]}"""
+        assertEquals(LocalEpisode(true, 3), SyncFormat.decodeLocal(oldLocal).episodes.getValue(key))
     }
 }

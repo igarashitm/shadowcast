@@ -42,7 +42,11 @@ class SyncMergeTest {
         for (change in plan.episodes) {
             val e = episodes.getValue(change.key)
             episodes[change.key] =
-                e.copy(played = change.played ?: e.played, positionMs = change.positionMs ?: e.positionMs)
+                e.copy(
+                    played = change.played ?: e.played,
+                    positionMs = change.positionMs ?: e.positionMs,
+                    openedAt = if (change.opened != null) change.opened.value else e.openedAt,
+                )
         }
         val podcasts = local.podcasts.toMutableMap()
         for (url in plan.unsubscribe) podcasts.remove(url)
@@ -135,7 +139,10 @@ class SyncMergeTest {
         )
         val plan = phone.sync(stale, listOf(tablet.file), now = 8_000)
         assertEquals(
-            listOf(EpisodeChange(e1, played = true), EpisodeChange(e2, positionMs = 50_000)),
+            listOf(
+                EpisodeChange(e1, played = true),
+                EpisodeChange(e2, positionMs = 50_000, opened = Change(6_000L)),
+            ),
             plan.episodes.sortedBy { it.key.item },
         )
     }
@@ -295,6 +302,70 @@ class SyncMergeTest {
         val own = SyncMerge.stamp(previous, library(), library(), "a", 200)
 
         assertEquals(played, own.episodes.getValue(e3))
+    }
+
+    @Test
+    fun anEpisodeOpenedElsewhereJoinsRecentAtThatTime() {
+        val tablet = Device("tablet")
+        val phone = Device("phone")
+        tablet.sync(library(), emptyList(), now = 1_000)
+        phone.sync(library(), listOf(tablet.file), now = 1_100)
+
+        val opened = library(
+            episodes = mapOf(
+                e1 to LocalEpisode(false, 0),
+                e2 to LocalEpisode(false, 9_000, openedAt = 1_500),
+            ),
+        )
+        phone.sync(opened, listOf(tablet.file), now = 2_000)
+        val plan = tablet.sync(library(), listOf(phone.file), now = 3_000)
+        assertEquals(listOf(EpisodeChange(e2, positionMs = 9_000, opened = Change(1_500L))), plan.episodes)
+    }
+
+    @Test
+    fun theLaterOpenWinsWhereverItHappened() {
+        val tablet = Device("tablet")
+        val phone = Device("phone")
+        val atTablet = library(episodes = mapOf(e1 to LocalEpisode(false, 0, openedAt = 4_000)))
+        val atPhone = library(episodes = mapOf(e1 to LocalEpisode(false, 0, openedAt = 2_000)))
+        tablet.sync(atTablet, emptyList(), now = 1_000)
+        phone.sync(atPhone, emptyList(), now = 1_000)
+        assertEquals(
+            "a stamp is the open's own time, not the sync's",
+            listOf(EpisodeChange(e1, opened = Change(4_000L))),
+            phone.sync(atPhone, listOf(tablet.file), now = 9_000).episodes,
+        )
+        assertTrue(tablet.sync(atTablet, listOf(phone.file), now = 9_500).isEmpty)
+    }
+
+    @Test
+    fun removingFromRecentSpreadsAndIsNotUndoneByAnOlderOpen() {
+        val tablet = Device("tablet")
+        val phone = Device("phone")
+        val inRecent = library(episodes = mapOf(e1 to LocalEpisode(false, 0, openedAt = 1_000)))
+        tablet.sync(inRecent, emptyList(), now = 2_000)
+        phone.sync(inRecent, listOf(tablet.file), now = 2_100)
+
+        val removed = library(episodes = mapOf(e1 to LocalEpisode(false, 0)))
+        assertTrue(phone.sync(removed, listOf(tablet.file), now = 3_000).isEmpty)
+        assertEquals(
+            "the removal reaches the tablet",
+            listOf(EpisodeChange(e1, opened = Change(null))),
+            tablet.sync(inRecent, listOf(phone.file), now = 3_100).episodes,
+        )
+        assertTrue(
+            "and the tablet's older open doesn't bring it back",
+            phone.sync(removed, listOf(tablet.file), now = 3_200).isEmpty,
+        )
+        assertNull(phone.file.episodes.getValue(e1).opened?.value)
+
+        val reopened = library(episodes = mapOf(e1 to LocalEpisode(false, 0, openedAt = 5_000)))
+        tablet.sync(reopened, listOf(phone.file), now = 5_100)
+        assertEquals(
+            "a later open brings it back",
+            listOf(EpisodeChange(e1, opened = Change(5_000L))),
+            phone.sync(removed, listOf(tablet.file), now = 5_200).episodes,
+        )
     }
 
     @Test

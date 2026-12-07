@@ -87,8 +87,8 @@ under CC BY 4.0.
 - Background playback with notification, lock screen and headset controls (previous/next move by
   phrase).
 - Android Auto and Wear OS media controls (listen only).
-- Sync between devices (experimental, off by default): subscriptions, played marks, positions and
-  Up Next through one file in a storage app you choose. See [Privacy](#privacy-and-network-access).
+- Sync between devices (experimental, off by default): subscriptions, played marks, positions,
+  Recent and Up Next through one file in a storage app you choose. See [Privacy](#privacy-and-network-access).
 
 Shadowcast needs Android 12 or newer. Gemini Nano features need a device whose AICore supports
 them; everything else works without it.
@@ -118,9 +118,9 @@ account, no analytics, no crash reporting, no ads and no Shadowcast server.
 **Sync between devices (experimental, off by default, [#70](https://github.com/igarashitm/shadowcast/issues/70)).**
 If you choose a sync file in *Settings › Sync*, Shadowcast copies part of your library into that
 one file: the feed addresses you subscribe to (and ones you unsubscribed from) with each podcast's
-episode order, automatic downloads and language; for every episode you played or started, the
-feed's episode identifier (GUID or audio address), whether it is played and its position; the Up
-Next order; and, per device, its model name, a random device id, a write counter and when it last
+episode order, automatic downloads and language; for every episode you played, started or opened, the
+feed's episode identifier (GUID or audio address), whether it is played, its position and when it
+was last opened (for Recent), or that it was removed from Recent; the Up Next order; and, per device, its model name, a random device id, a write counter and when it last
 wrote. Opened local files, downloads, transcripts, lookups and app settings stay on the device.
 The app reads and writes only that file, through Android's document picker, and makes no network
 request for sync: the storage app you picked it in (usually Google Drive) moves the file between

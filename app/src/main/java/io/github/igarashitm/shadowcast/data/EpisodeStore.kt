@@ -203,6 +203,12 @@ class EpisodeStore(private val context: Context, private val db: ShadowcastDatab
         if (played == true) dequeue(id)
     }
 
+    /**
+     * Takes another device's Recent time (#70): the episode shows in Recent as opened at
+     * [openedAt], or leaves Recent with null, keeping everything else.
+     */
+    suspend fun applySyncedOpened(id: String, openedAt: Long?) = update(id) { it.copy(lastOpenedAt = openedAt) }
+
     suspend fun nextInQueue(currentId: String): Episode? = withLock { dao.nextInQueue(currentId)?.toEpisode() }
 
     /** Marks the episode played if it isn't already, e.g. when playback reaches the end. */

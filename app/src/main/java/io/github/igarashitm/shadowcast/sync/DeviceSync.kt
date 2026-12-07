@@ -358,7 +358,10 @@ class DeviceSync(
         }
         for (change in plan.episodes) {
             val id = latest.ids[change.key] ?: continue
-            episodes.applySynced(id, change.played, change.positionMs)
+            if (change.played != null || change.positionMs != null) {
+                episodes.applySynced(id, change.played, change.positionMs)
+            }
+            change.opened?.let { episodes.applySyncedOpened(id, it.value) }
         }
         plan.upNext?.let { order -> episodes.replaceQueue(order.mapNotNull(latest.ids::get)) }
     }

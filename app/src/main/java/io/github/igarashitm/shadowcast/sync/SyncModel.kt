@@ -36,7 +36,16 @@ data class PodcastRecord(
     val movedTo: String? = null,
 )
 
-data class EpisodeRecord(val played: Stamped<Boolean>? = null, val position: Stamped<Long>? = null)
+/**
+ * An episode as synced. [opened] is when it was last opened, which orders Recent, or null once it
+ * was removed from Recent; it is stamped at that time itself, so the latest open or removal on any
+ * device wins.
+ */
+data class EpisodeRecord(
+    val played: Stamped<Boolean>? = null,
+    val position: Stamped<Long>? = null,
+    val opened: Stamped<Long?>? = null,
+)
 
 /**
  * One device's part of the sync data: everything it knows, with the stamps of the latest changes
@@ -69,7 +78,10 @@ data class LocalPodcast(
     val subscribedAt: Long,
 )
 
-/** [playedAt] and [openedAt] date the first sync's values, when no earlier sync saw them change. */
+/**
+ * [playedAt] and [openedAt] date the first sync's values, when no earlier sync saw them change;
+ * [openedAt] is also the Recent time that syncs, null when the episode isn't in Recent.
+ */
 data class LocalEpisode(
     val played: Boolean,
     val positionMs: Long,

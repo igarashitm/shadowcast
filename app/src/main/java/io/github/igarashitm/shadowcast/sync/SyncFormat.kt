@@ -11,7 +11,9 @@ class SyncFormatException(message: String, cause: Throwable? = null) : IOExcepti
 /**
  * The JSON of a [SyncFile] (#70), independent of where it is stored, and of the [LocalState] a
  * device keeps between syncs. A stamped value is `{"v": value, "at": millis, "d": device}`.
- * [VERSION] goes up only for changes older readers would misread; they then skip the file.
+ * [VERSION] goes up only for changes older readers would misread; they then skip the file. A new
+ * optional field doesn't count: older readers ignore it (an episode's `opened`, added for Recent),
+ * and this version reads files without it.
  */
 object SyncFormat {
     const val VERSION = 1
@@ -48,6 +50,7 @@ object SyncFormat {
                     key(key)
                         .putOpt("played", record.played?.let { s -> stamped(s) { it } })
                         .putOpt("position", record.position?.let { s -> stamped(s) { it } })
+                        .putOpt("opened", record.opened?.let { s -> stamped(s) { it ?: JSONObject.NULL } })
                 },
             ),
         )
@@ -93,6 +96,7 @@ object SyncFormat {
             key(e) to EpisodeRecord(
                 played = e.stamped("played") { v, k -> v.getBoolean(k) },
                 position = e.stamped("position") { v, k -> v.getLong(k) },
+                opened = e.stamped("opened") { v, k -> if (v.isNull(k)) null else v.getLong(k) },
             )
         },
         upNext = json.stamped("upNext") { v, k ->
@@ -119,9 +123,10 @@ object SyncFormat {
         .put(
             "episodes",
             JSONArray(
-                state.episodes.filter { it.value.played || it.value.positionMs > 0 }.map { (key, e) ->
-                    key(key).put("played", e.played).put("positionMs", e.positionMs)
-                },
+                state.episodes.filter { it.value.played || it.value.positionMs > 0 || it.value.openedAt != null }
+                    .map { (key, e) ->
+                        key(key).put("played", e.played).put("positionMs", e.positionMs).putOpt("openedAt", e.openedAt)
+                    },
             ),
         )
         .put("upNext", JSONArray(state.upNext.map(::key)))
@@ -142,7 +147,11 @@ object SyncFormat {
                 )
             },
             episodes = json.objects("episodes").associate { e ->
-                key(e) to LocalEpisode(e.getBoolean("played"), e.getLong("positionMs"))
+                key(e) to LocalEpisode(
+                    e.getBoolean("played"),
+                    e.getLong("positionMs"),
+                    openedAt = if (e.has("openedAt")) e.getLong("openedAt") else null,
+                )
             },
             upNext = json.objects("upNext").map(::key),
         )

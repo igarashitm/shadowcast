@@ -58,11 +58,12 @@ object SyncMerge {
                 record?.let { episodes[key] = it }
                 continue
             }
-            if (record == null && !here.played && here.positionMs <= 0) continue
+            if (record == null && !here.played && here.positionMs <= 0 && here.openedAt == null) continue
             val before = last?.episodes?.get(key) ?: DEFAULT_EPISODE
             episodes[key] = EpisodeRecord(
                 played = claim(record?.played, here.played, before.played, firstAt = here.playedAt ?: 0),
                 position = claim(record?.position, here.positionMs, before.positionMs, firstAt = here.openedAt ?: 0),
+                opened = opened(record?.opened, here.openedAt, before.openedAt, device, now),
             )
         }
         val upNext = if (previous?.upNext == null && local.upNext.isEmpty()) {
@@ -102,7 +103,11 @@ object SyncMerge {
                 episodes[key] = if (other == null) {
                     record
                 } else {
-                    EpisodeRecord(newest(other.played, record.played), newest(other.position, record.position))
+                    EpisodeRecord(
+                        newest(other.played, record.played),
+                        newest(other.position, record.position),
+                        newest(other.opened, record.opened),
+                    )
                 }
             }
             upNext = newest(upNext, file.upNext)
@@ -160,13 +165,31 @@ object SyncMerge {
             val here = local.episodes[key] ?: continue
             val played = record.played?.value?.takeIf { it != here.played }
             val position = record.position?.value?.takeIf { it != here.positionMs && key != loaded }
-            if (played != null || position != null) episodes += EpisodeChange(key, played, position)
+            val opened = record.opened?.takeIf { it.value != here.openedAt }?.let { Change(it.value) }
+            if (played != null || position != null || opened != null) {
+                episodes += EpisodeChange(key, played, position, opened)
+            }
         }
         val order = merged.upNext?.value?.filter { it in local.episodes }
         return SyncPlan(subscribe, unsubscribe, settings, episodes, order?.takeIf { it != local.upNext })
     }
 
     private val DEFAULT_EPISODE = LocalEpisode(played = false, positionMs = 0)
+
+    /**
+     * The Recent time: an open here is stamped at its own time ([value]), so of two opens the
+     * later one wins wherever it happened, and an episode opened on another device appears in this
+     * one's Recent at that time. Removing it from Recent ([value] gone since the last sync,
+     * [before]) is stamped now, so it spreads and beats every open before it, while a later open
+     * anywhere brings it back. A stamp newer than the local value (a removal or open received but
+     * not applied yet) stays.
+     */
+    private fun opened(previous: Stamped<Long?>?, value: Long?, before: Long?, device: String, now: Long) = when {
+        value != null -> previous?.takeIf { it.value == value || it.at > value } ?: Stamped(value, value, device)
+        before != null && previous?.value != null -> Stamped(null, maxOf(now, previous.at + 1), device)
+        before != null && previous == null -> Stamped(null, now, device)
+        else -> previous
+    }
 
     /** Stamps a field: the previous stamp while the value is unchanged, a new one when it changed here. */
     private class Claimer(private val device: String, private val now: Long, private val firstSync: Boolean) {
@@ -202,7 +225,13 @@ data class PodcastChange(
     val language: Change<String?>? = null,
 )
 
-data class EpisodeChange(val key: EpisodeKey, val played: Boolean? = null, val positionMs: Long? = null)
+/** [opened] sets the Recent time, or removes the episode from Recent with null. */
+data class EpisodeChange(
+    val key: EpisodeKey,
+    val played: Boolean? = null,
+    val positionMs: Long? = null,
+    val opened: Change<Long?>? = null,
+)
 
 /** What a sync changes in the local library; empty when it is in step. */
 data class SyncPlan(
