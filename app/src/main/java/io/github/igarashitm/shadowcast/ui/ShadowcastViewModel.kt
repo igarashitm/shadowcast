@@ -116,10 +116,12 @@ import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -128,6 +130,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -195,6 +199,8 @@ data class PlayerState(
     val durationMs: Long = 0L,
     /** The episode played to the end and nothing came after it, so the mini player offers the next pick. */
     val ended: Boolean = false,
+    /** When playback here last started or stopped, which a newer open on another device must beat ([MiniPlayerPick]). */
+    val playingChangedAt: Long = 0L,
     val translation: TranscriptTranslation? = null,
     /** Syncing a publisher transcript with this download's audio (#56); null for other transcripts. */
     val sync: SyncState? = null,
@@ -359,10 +365,21 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state.asStateFlow()
 
+    /** The loaded episode as stored now, with what sync applied since it was opened. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val loadedStored: Flow<Episode?> =
+        _state.map { it.episode?.id }.distinctUntilChanged().flatMapLatest { id ->
+            id?.let(store::observe)
+                ?: flowOf(null)
+        }
+
     /** What the mini player shows ([MiniPlayerPick]); null hides it. */
     val miniPlayer: StateFlow<MiniPlayerPick?> =
-        combine(_state, store.observeLastOpened(), store.observeQueue()) { s, last, queue ->
-            MiniPlayerPick.of(s.episode, s.ended, s.positionMs, s.isPlaying, last, queue) { it.uri != null }
+        combine(_state, loadedStored, store.observeLastOpened(), store.observeQueue()) { s, stored, last, queue ->
+            val loaded = s.episode?.let { episode -> stored?.takeIf { it.id == episode.id } ?: episode }
+            MiniPlayerPick.of(loaded, s.ended, s.positionMs, s.isPlaying, last, queue, s.playingChangedAt) {
+                it.uri != null
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private var transcription: Job? = null
@@ -439,7 +456,13 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            _state.update { it.copy(isPlaying = isPlaying, positionMs = player?.currentPosition ?: it.positionMs) }
+            _state.update {
+                it.copy(
+                    isPlaying = isPlaying,
+                    positionMs = player?.currentPosition ?: it.positionMs,
+                    playingChangedAt = System.currentTimeMillis(),
+                )
+            }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {

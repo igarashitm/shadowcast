@@ -60,4 +60,72 @@ class MiniPlayerPickTest {
         val finished = episode("done", hour, playedAt = 1L)
         assertNull(pick(loaded = finished, ended = true, last = finished))
     }
+
+    private fun opened(id: String, at: Long, positionMs: Long = 0, playedAt: Long? = null) =
+        episode(id, positionMs, playedAt).copy(lastOpenedAt = at)
+
+    /** The tablet has A loaded and paused; the phone opened B; what does the bar show? */
+    private fun handOff(
+        a: Episode = opened("a", at = 1_000),
+        b: Episode = opened("b", at = 5_000, positionMs = 1_111_000),
+        playing: Boolean = false,
+        playedHereAt: Long = 2_000,
+    ) = requireNotNull(
+        MiniPlayerPick.of(a, ended = false, 42_000, playing, last = b, upNext = emptyList(), activeAt = playedHereAt) {
+            true
+        },
+    )
+
+    @Test
+    fun whilePausedANewerOpenElsewhereIsOfferedAtItsSyncedPosition() {
+        val pick = handOff()
+        assertEquals("b", pick.episode.id)
+        assertEquals(1_111_000L, pick.positionMs)
+        assertFalse(pick.isPlaying)
+        assertFalse("nothing is loaded until the user plays or opens it", pick.loaded)
+    }
+
+    @Test
+    fun whilePlayingTheBarNeverSwitches() {
+        val pick = handOff(playing = true)
+        assertEquals("a", pick.episode.id)
+        assertTrue(pick.loaded)
+    }
+
+    @Test
+    fun anOpenElsewhereBeforeTheLastPlayHereKeepsTheLoadedEpisode() {
+        assertEquals("a", handOff(playedHereAt = 6_000).episode.id)
+    }
+
+    @Test
+    fun anOpenHereAfterTheOneElsewhereKeepsTheLoadedEpisode() {
+        assertEquals("a", handOff(a = opened("a", at = 6_000), playedHereAt = 0).episode.id)
+    }
+
+    @Test
+    fun theLoadedEpisodeIsKeptWhenItIsTheLastOpened() {
+        val a = opened("a", at = 1_000)
+        assertEquals("a", handOff(a = a, b = a.copy(lastOpenedAt = 9_000)).episode.id)
+    }
+
+    @Test
+    fun onceFinishedElsewhereOnlyItsOpenHereCounts() {
+        val playedElsewhere = opened("a", at = 1_000, positionMs = 600_000, playedAt = 4_000)
+        assertEquals(
+            "a later play here doesn't hold it",
+            "b",
+            handOff(a = playedElsewhere, playedHereAt = 6_000).episode.id,
+        )
+        assertEquals(
+            "unless it was opened here after",
+            "a",
+            handOff(a = playedElsewhere.copy(lastOpenedAt = 6_000)).episode.id,
+        )
+    }
+
+    @Test
+    fun aFinishedEpisodeOpenedElsewhereIsNotOffered() {
+        val finished = opened("b", at = 5_000, positionMs = hour, playedAt = 5_000)
+        assertEquals("a", handOff(b = finished).episode.id)
+    }
 }
