@@ -110,6 +110,24 @@ object SyncMerge {
         return SyncFile(device, now, podcasts = podcasts, episodes = episodes, upNext = upNext)
     }
 
+    /** A section unchanged this long is written again anyway, so its age shows the device still syncs. */
+    const val REWRITE_MS = 24L * 60 * 60 * 1000
+
+    /**
+     * Whether [own], this device's merged section, has to be written over [stored], its section as
+     * the file has it (null when missing). Only when something in it changed, or it is a day old:
+     * each write also puts back the other devices' sections as this device read them, and the
+     * storage app may have served an old copy, so a write with nothing new can only lose (#70).
+     * Comparing with what the file has, not with the last write, also restores a section another
+     * device overwrote with an old copy.
+     */
+    fun needsWrite(own: SyncFile, stored: SyncFile?, now: Long): Boolean = stored == null ||
+        stored.podcasts != own.podcasts ||
+        stored.episodes != own.episodes ||
+        stored.upNext != own.upNext ||
+        stored.label != own.label ||
+        now - stored.writtenAt >= REWRITE_MS
+
     /**
      * What to change in [local] to match [merged]. The episode [loaded] in the player keeps its
      * position, so a sync never makes playing audio jump. Up Next takes the merged order of the

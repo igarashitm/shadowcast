@@ -296,4 +296,22 @@ class SyncMergeTest {
 
         assertEquals(played, own.episodes.getValue(e3))
     }
+
+    @Test
+    fun aSectionIsWrittenOnlyWhenItChangedOrIsADayOld() {
+        val tablet = Device("tablet")
+        tablet.sync(library(episodes = mapOf(e1 to LocalEpisode(false, 9_000))), emptyList(), now = 1_000)
+        val stored = tablet.file
+        assertTrue("nothing stored yet", SyncMerge.needsWrite(stored, null, now = 1_000))
+        assertFalse(
+            "written at another time, same content",
+            SyncMerge.needsWrite(stored.copy(writtenAt = 2_000), stored, 2_000),
+        )
+        val moved = stored.copy(
+            episodes = mapOf(e1 to EpisodeRecord(position = Stamped(12_000L, 2_000, "tablet"))),
+        )
+        assertTrue("a change", SyncMerge.needsWrite(moved, stored, now = 2_000))
+        assertTrue("restores a section overwritten with an old copy", SyncMerge.needsWrite(stored, moved, now = 2_000))
+        assertTrue("a day later", SyncMerge.needsWrite(stored, stored, now = 1_000 + SyncMerge.REWRITE_MS))
+    }
 }

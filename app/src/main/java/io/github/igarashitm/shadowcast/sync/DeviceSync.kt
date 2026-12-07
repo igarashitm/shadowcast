@@ -3,6 +3,7 @@ package io.github.igarashitm.shadowcast.sync
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.core.content.edit
 import androidx.core.net.toUri
@@ -79,6 +80,7 @@ class DeviceSync(
     private val dir = File(context.filesDir, "sync")
     private val mergedFile = File(dir, "merged.json")
     private val lastFile = File(dir, "last.json")
+    private val seenFile = File(dir, "seen.json")
     private val mutex = Mutex()
 
     @Volatile
@@ -216,25 +218,39 @@ class DeviceSync(
     private fun forget() {
         mergedFile.delete()
         lastFile.delete()
+        seenFile.delete()
     }
 
     private suspend fun sync(uri: String, reason: String) {
-        val storage = SharedFileStorage(load = { read(uri) }, save = { write(uri, it) })
-        val started = System.currentTimeMillis()
         val device = deviceId
+        val seenBefore = seenFile.takeIf { it.exists() }?.readText()?.let(SyncFormat::decodeShared).orEmpty()
+        val storage = SharedFileStorage(device, load = { read(uri) }, save = { write(uri, it) }, seenBefore)
+        val started = System.currentTimeMillis()
+        val freshness = freshness(uri, started)
         val sections = storage.read()
         val seen = SectionSeen.of(sections, started)
         _status.update { it.copy(lastRead = seen, lastReadAt = started) }
         DebugLog.i(
             TAG,
-            "Read the sync file ($reason): " + seen.joinToString("; ") { it.describe() }.ifEmpty { "no devices yet" },
+            "Read the sync file ($reason; $freshness): " +
+                seen.joinToString("; ") { it.describe() }.ifEmpty { "no devices yet" },
         )
+        for ((old, kept) in storage.olderInFile) {
+            DebugLog.w(
+                TAG,
+                "The storage app served an old copy of ${old.label.ifEmpty { "?" }} (${old.device.take(4)}): " +
+                    "#${old.writes}, ${SectionSeen.age(
+                        started - old.writtenAt,
+                    )} old; keeping #${kept.writes} seen before",
+            )
+        }
+        val stored = sections.firstOrNull { it.device == device }
         val previous = mergedFile.takeIf { it.exists() }?.readText()?.let(SyncFormat::decode)
         val last = lastFile.takeIf { it.exists() }?.readText()?.let(SyncFormat::decodeLocal)
         val local = snapshot()
         val own = SyncMerge.stamp(previous, last, local, device, started)
         var merged = SyncMerge.merge(listOf(own) + sections.filter { it.device != device }, device, started)
-            .copy(label = label, writes = (previous?.writes ?: 0) + 1)
+            .copy(label = label)
 
         val subscriptions = SyncMerge.plan(merged, local, loadedKey(local))
         merged = applySubscriptions(subscriptions, merged)
@@ -242,17 +258,45 @@ class DeviceSync(
         val plan = SyncMerge.plan(merged, afterSubscribing, loadedKey(afterSubscribing))
         apply(plan)
 
+        val write = SyncMerge.needsWrite(merged, stored, started)
+        val writes = (previous?.writes ?: 0) + if (write) 1 else 0
+        merged = merged.copy(writes = writes)
         dir.mkdirs()
         mergedFile.writeText(SyncFormat.encode(merged))
         lastFile.writeText(SyncFormat.encodeLocal(snapshot()))
-        storage.write(merged)
+        if (write) storage.write(merged)
+        seenFile.writeText(SyncFormat.encodeShared(storage.seen))
+        val applied = "applied ${subscriptions.subscribe.size} subscribed, ${subscriptions.unsubscribe.size} " +
+            "unsubscribed, ${plan.podcasts.size} podcast settings, ${plan.episodes.size} episodes" +
+            if (plan.upNext != null) ", Up Next order" else ""
         DebugLog.i(
             TAG,
-            "Wrote section #${merged.writes} (${merged.podcasts.size} podcasts, ${merged.episodes.size} episodes); " +
-                "applied ${subscriptions.subscribe.size} subscribed, ${subscriptions.unsubscribe.size} unsubscribed, " +
-                "${plan.podcasts.size} podcast settings, ${plan.episodes.size} episodes" +
-                if (plan.upNext != null) ", Up Next order" else "",
+            if (write) {
+                "Wrote section #$writes (${merged.podcasts.size} podcasts, ${merged.episodes.size} episodes); $applied"
+            } else {
+                "Nothing new to write (section #$writes as stored); $applied"
+            },
         )
+    }
+
+    /**
+     * Asks the storage app to refresh the file ([android.content.ContentResolver.refresh], which a
+     * provider may ignore) and says what it reports as the file's last change, for the debug log:
+     * whether a read can be told to be fresh, and whether the content it gives is older than that.
+     */
+    private fun freshness(uri: String, now: Long): String {
+        val refreshed = runCatching { context.contentResolver.refresh(uri.toUri(), null, null) }.getOrDefault(false)
+        val modified = runCatching {
+            context.contentResolver.query(
+                uri.toUri(),
+                arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+                null,
+                null,
+                null,
+            )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+        }.getOrNull()
+        return "refresh ${if (refreshed) "done" else "not supported"}, last changed " +
+            (modified?.let { SectionSeen.age((now - it).coerceAtLeast(0)) + " ago" } ?: "unknown")
     }
 
     /** The library as sync sees it ([SyncSnapshot]); keeps the episode ids for applying the plan. */
