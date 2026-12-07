@@ -128,6 +128,11 @@ devices, and the file is visible there like any other. Stop syncing in Settings 
 file stays where it is until you delete it. Whether sync keeps this design or moves to Drive's hidden
 app data folder depends on a hand-off test that is still to be done.
 
+**Debug log.** The app's own diagnostic log (Settings › Debug), which can name episodes and podcasts,
+is saved in the app's private storage so a problem report survives the app being closed: at most
+512 KB, the oldest part replaced as it grows. It stays on the device, isn't included in backups,
+and leaves only if you copy or share it yourself. *Clear* in the Debug screen deletes it.
+
 Playing podcasts does need the network, though. These are the only connections the app makes;
 each is a direct request to the podcast publisher's or directory's own servers:
 

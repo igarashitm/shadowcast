@@ -20,6 +20,7 @@ import io.github.igarashitm.shadowcast.data.PodcastRepository
 import io.github.igarashitm.shadowcast.data.RefreshWorker
 import io.github.igarashitm.shadowcast.data.RetranscribeStore
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
+import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.dictionary.DictionaryStore
 import io.github.igarashitm.shadowcast.dictionary.DictionaryUpdateWorker
 import io.github.igarashitm.shadowcast.download.ActiveDownloads
@@ -147,6 +148,7 @@ class ShadowcastApplication :
 
     override fun onCreate() {
         super.onCreate()
+        DebugLog.init(this)
         Cleartext.permitted = NetworkSecurityPolicy.getInstance()::isCleartextTrafficPermitted
         val settings = container.settings.current
         RefreshWorker.schedule(this, settings)

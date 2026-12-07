@@ -2,13 +2,16 @@
 <!--
     The library refers to audio files through content:// permissions that don't survive a restore
     onto another device, and transcripts can be regenerated, so leave the library out of backups.
-    Small settings (shared preferences) are still backed up.
+    Small settings (shared preferences) are still backed up. The saved debug log stays on the
+    device only.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="library/" />
+        <exclude domain="file" path="debug-log/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="library/" />
+        <exclude domain="file" path="debug-log/" />
     </device-transfer>
 </data-extraction-rules>
