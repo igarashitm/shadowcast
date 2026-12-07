@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -220,6 +221,7 @@ class DeviceSync(
         mergedFile.delete()
         lastFile.delete()
         seenFile.delete()
+        readModified = null
     }
 
     private suspend fun sync(uri: String, reason: String) {
@@ -265,7 +267,10 @@ class DeviceSync(
         dir.mkdirs()
         mergedFile.writeText(SyncFormat.encode(merged))
         lastFile.writeText(SyncFormat.encodeLocal(snapshot()))
-        if (write) storage.write(merged)
+        if (write) {
+            storage.write(merged)
+            readModified = lastModified(uri)
+        }
         seenFile.writeText(SyncFormat.encodeShared(storage.seen))
         val applied = "applied ${subscriptions.subscribe.size} subscribed, ${subscriptions.unsubscribe.size} " +
             "unsubscribed, ${plan.podcasts.size} podcast settings, ${plan.episodes.size} episodes" +
@@ -284,10 +289,12 @@ class DeviceSync(
      * Asks the storage app to refresh the file ([android.content.ContentResolver.refresh], which a
      * provider may ignore) and says what it reports as the file's last change, for the debug log:
      * whether a read can be told to be fresh, and whether the content it gives is older than that.
+     * Keeps that change as the one this read saw, for [poll].
      */
     private fun freshness(uri: String, now: Long): String {
         val refreshed = runCatching { context.contentResolver.refresh(uri.toUri(), null, null) }.getOrDefault(false)
         val modified = lastModified(uri)
+        readModified = modified
         return "refresh ${if (refreshed) "done" else "not supported"}, last changed " +
             (modified?.let { SectionSeen.age((now - it).coerceAtLeast(0)) + " ago" } ?: "unknown")
     }
@@ -302,6 +309,27 @@ class DeviceSync(
             null,
         )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
     }.getOrNull()
+
+    /** The file's last change as of this device's last read or write, so [poll] skips a file nobody touched. */
+    @Volatile
+    private var readModified: Long? = null
+
+    private var unknownChangeLogged = false
+
+    /** Checks the sync file every minute while [foreground] is true ([SyncPoll]). */
+    suspend fun pollWhile(foreground: Flow<Boolean>) = SyncPoll.whileForeground(foreground) { poll() }
+
+    /** Syncs when the file changed since the last read; without a sync file, or with access lost, does nothing. */
+    private suspend fun poll() {
+        val uri = settings.current.syncFile.ifEmpty { null } ?: return
+        if (_status.value.lastError == SyncError.LostAccess) return
+        val modified = withContext(Dispatchers.IO) { lastModified(uri) }
+        if (modified == null && !unknownChangeLogged) {
+            unknownChangeLogged = true
+            DebugLog.i(TAG, "The storage app doesn't say when the sync file changed; not checking it while open")
+        }
+        if (SyncPoll.changed(modified, readModified)) syncNow("sync file changed")
+    }
 
     /** The library as sync sees it ([SyncSnapshot]); keeps the episode ids for applying the plan. */
     private suspend fun snapshot(): LocalState {

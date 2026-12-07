@@ -468,7 +468,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 },
             ) { shown, expanded -> shown && expanded }
                 .distinctUntilChanged()
-                .collect { nowPlaying.playerOnScreen.value = it }
+                .collect { onScreen ->
+                    nowPlaying.playerOnScreen.value = onScreen
+                    if (onScreen) app.container.deviceSync.request("player opened")
+                }
         }
         viewModelScope.launch {
             nowPlaying.syncedPosition.collect { synced ->
@@ -478,6 +481,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+        viewModelScope.launch { app.container.deviceSync.pollWhile(foreground) }
     }
 
     private val listener = object : Player.Listener {

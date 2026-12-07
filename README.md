@@ -124,7 +124,9 @@ was last opened (for Recent), or that it was removed from Recent; the Up Next or
 wrote. Opened local files, downloads, transcripts, lookups and app settings stay on the device.
 The app reads and writes only that file, through Android's document picker, and makes no network
 request for sync: the storage app you picked it in (usually Google Drive) moves the file between
-devices, and the file is visible there like any other. Stop syncing in Settings to forget it; the
+devices, and the file is visible there like any other. It syncs when playback pauses or an episode
+ends, when the app or the player opens, every 6 hours in the background, and, while the app is
+open, every minute if the storage app says the file changed. Stop syncing in Settings to forget it; the
 file stays where it is until you delete it. Whether sync keeps this design or moves to Drive's hidden
 app data folder depends on a hand-off test that is still to be done.
 
