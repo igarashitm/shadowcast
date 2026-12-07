@@ -33,6 +33,7 @@ import io.github.igarashitm.shadowcast.data.MiniPlayerPick
 import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.data.RetranscribeQueue
 import io.github.igarashitm.shadowcast.data.RetranscriptionStatus
+import io.github.igarashitm.shadowcast.data.SessionFollowsPosition
 import io.github.igarashitm.shadowcast.data.TranscribeAhead
 import io.github.igarashitm.shadowcast.data.sourceFacts
 import io.github.igarashitm.shadowcast.debug.DebugLog
@@ -195,6 +196,11 @@ data class PlayerState(
     val playbackError: UiText? = null,
     /** Full player on screen; otherwise the episode shows in the mini player. */
     val expanded: Boolean = true,
+    /**
+     * Counts the moves to a position another device reached ([SessionFollowsPosition]), each of
+     * which places the transcript there again, as on open.
+     */
+    val placement: Int = 0,
     /** Duration reported by the player once the audio is loaded; 0 until then. */
     val durationMs: Long = 0L,
     /** The episode played to the end and nothing came after it, so the mini player offers the next pick. */
@@ -463,6 +469,14 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             ) { shown, expanded -> shown && expanded }
                 .distinctUntilChanged()
                 .collect { nowPlaying.playerOnScreen.value = it }
+        }
+        viewModelScope.launch {
+            nowPlaying.syncedPosition.collect { synced ->
+                _state.update {
+                    val target = SessionFollowsPosition.of(synced, it.episode?.id, it.isPlaying, it.positionMs)
+                    if (target == null) it else it.copy(positionMs = target, placement = it.placement + 1)
+                }
+            }
         }
     }
 

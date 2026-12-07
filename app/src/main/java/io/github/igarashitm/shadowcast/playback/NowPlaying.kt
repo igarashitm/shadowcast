@@ -1,7 +1,9 @@
 package io.github.igarashitm.shadowcast.playback
 
+import io.github.igarashitm.shadowcast.data.SyncedPosition
 import io.github.igarashitm.shadowcast.transcript.PhraseSourcing
 import io.github.igarashitm.shadowcast.transcript.PlayingPhrases
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -14,8 +16,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 class NowPlaying {
     val view = MutableStateFlow<PlayingPhrases?>(null)
 
-    /** The episode in the player (playing or paused), whose position a sync leaves alone (#70). */
+    /** The episode in the player (playing or paused). */
     val loadedId = MutableStateFlow<String?>(null)
+
+    /** Whether it plays, when a sync leaves its position alone (#70). */
+    val isPlaying = MutableStateFlow(false)
+
+    /**
+     * A newer position a sync applied to the loaded episode, for the service to seek the paused
+     * player there and the player screen to show it ([io.github.igarashitm.shadowcast.data.SessionFollowsPosition]).
+     */
+    val syncedPosition = MutableSharedFlow<SyncedPosition>(extraBufferCapacity = 1)
     val stored = MutableStateFlow<PlayingPhrases?>(null)
 
     /**

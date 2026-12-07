@@ -20,6 +20,7 @@ import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.MiniPlayerPick
 import io.github.igarashitm.shadowcast.data.PlayedRules
 import io.github.igarashitm.shadowcast.data.SessionFollowsPick
+import io.github.igarashitm.shadowcast.data.SessionFollowsPosition
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.sync.PlaybackChange
 import io.github.igarashitm.shadowcast.sync.SyncTriggers
@@ -92,6 +93,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         followPick(player)
+        followPosition(player)
 
         scope.launch {
             while (true) {
@@ -151,6 +153,23 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /**
+     * Moves the paused player to the position a sync brought for its episode
+     * ([SessionFollowsPosition]), so play, the car and the notification start where the user left
+     * off on another device.
+     */
+    private fun followPosition(player: Player) {
+        scope.launch {
+            application.container.nowPlaying.syncedPosition.collect { synced ->
+                val id = player.currentMediaItem?.mediaId
+                val target = SessionFollowsPosition.of(synced, id, player.isPlaying, player.currentPosition)
+                    ?: return@collect
+                DebugLog.i("Playback", "Following another device: $id paused, moved to $target ms")
+                player.seekTo(target)
+            }
+        }
+    }
+
     /** Swiping the app away keeps playback going, but a paused or empty player shouldn't linger. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         val player = session?.player
@@ -167,6 +186,7 @@ class PlaybackService : MediaLibraryService() {
         }
         session = null
         application.container.nowPlaying.loadedId.value = null
+        application.container.nowPlaying.isPlaying.value = false
         scope.cancel()
         super.onDestroy()
     }
@@ -270,6 +290,7 @@ class PlaybackService : MediaLibraryService() {
          */
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             application.container.nowPlaying.playingChangedAt.value = System.currentTimeMillis()
+            application.container.nowPlaying.isPlaying.value = isPlaying
             if (!isPlaying) {
                 save(player)
                 requestSync(PlaybackChange.Paused)

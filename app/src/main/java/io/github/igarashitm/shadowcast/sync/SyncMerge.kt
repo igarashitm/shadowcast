@@ -134,11 +134,13 @@ object SyncMerge {
         now - stored.writtenAt >= REWRITE_MS
 
     /**
-     * What to change in [local] to match [merged]. The episode [loaded] in the player keeps its
-     * position, so a sync never makes playing audio jump. Up Next takes the merged order of the
-     * episodes this device has; the others wait until a feed refresh brings them in.
+     * What to change in [local] to match [merged]. The episode [playing] here keeps its position,
+     * so a sync never makes playing audio jump. A paused one takes a newer position like any other
+     * episode: it's the one the user switches devices with, and the newer stamp means they listened
+     * on elsewhere since (#70). Up Next takes the merged order of the episodes this device has; the
+     * others wait until a feed refresh brings them in.
      */
-    fun plan(merged: SyncFile, local: LocalState, loaded: EpisodeKey? = null): SyncPlan {
+    fun plan(merged: SyncFile, local: LocalState, playing: EpisodeKey? = null): SyncPlan {
         val subscribe = mutableListOf<String>()
         val unsubscribe = mutableListOf<String>()
         val settings = mutableListOf<PodcastChange>()
@@ -164,7 +166,7 @@ object SyncMerge {
         for ((key, record) in merged.episodes) {
             val here = local.episodes[key] ?: continue
             val played = record.played?.value?.takeIf { it != here.played }
-            val position = record.position?.value?.takeIf { it != here.positionMs && key != loaded }
+            val position = record.position?.value?.takeIf { it != here.positionMs && key != playing }
             val opened = record.opened?.takeIf { it.value != here.openedAt }?.let { Change(it.value) }
             if (played != null || position != null || opened != null) {
                 episodes += EpisodeChange(key, played, position, opened)

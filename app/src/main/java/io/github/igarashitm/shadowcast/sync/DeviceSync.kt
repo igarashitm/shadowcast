@@ -10,6 +10,7 @@ import androidx.core.net.toUri
 import io.github.igarashitm.shadowcast.data.EpisodeSort
 import io.github.igarashitm.shadowcast.data.EpisodeStore
 import io.github.igarashitm.shadowcast.data.PodcastRepository
+import io.github.igarashitm.shadowcast.data.SyncedPosition
 import io.github.igarashitm.shadowcast.data.db.ShadowcastDatabase
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.feed.FeedUrls
@@ -252,10 +253,10 @@ class DeviceSync(
         var merged = SyncMerge.merge(listOf(own) + sections.filter { it.device != device }, device, started)
             .copy(label = label)
 
-        val subscriptions = SyncMerge.plan(merged, local, loadedKey(local))
+        val subscriptions = SyncMerge.plan(merged, local, playingKey(local))
         merged = applySubscriptions(subscriptions, merged)
         val afterSubscribing = if (subscriptions.subscribe.isEmpty()) local else snapshot()
-        val plan = SyncMerge.plan(merged, afterSubscribing, loadedKey(afterSubscribing))
+        val plan = SyncMerge.plan(merged, afterSubscribing, playingKey(afterSubscribing))
         apply(plan)
 
         val write = SyncMerge.needsWrite(merged, stored, started)
@@ -286,18 +287,21 @@ class DeviceSync(
      */
     private fun freshness(uri: String, now: Long): String {
         val refreshed = runCatching { context.contentResolver.refresh(uri.toUri(), null, null) }.getOrDefault(false)
-        val modified = runCatching {
-            context.contentResolver.query(
-                uri.toUri(),
-                arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED),
-                null,
-                null,
-                null,
-            )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
-        }.getOrNull()
+        val modified = lastModified(uri)
         return "refresh ${if (refreshed) "done" else "not supported"}, last changed " +
             (modified?.let { SectionSeen.age((now - it).coerceAtLeast(0)) + " ago" } ?: "unknown")
     }
+
+    /** When the storage app says the file last changed, or null if it doesn't say. */
+    private fun lastModified(uri: String): Long? = runCatching {
+        context.contentResolver.query(
+            uri.toUri(),
+            arrayOf(DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+            null,
+            null,
+            null,
+        )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+    }.getOrNull()
 
     /** The library as sync sees it ([SyncSnapshot]); keeps the episode ids for applying the plan. */
     private suspend fun snapshot(): LocalState {
@@ -313,8 +317,9 @@ class DeviceSync(
     /** The latest [snapshot], whose episode ids the plan is applied to. */
     private var latest = SyncSnapshot(LocalState(), emptyMap())
 
-    private fun loadedKey(local: LocalState): EpisodeKey? =
-        latest.keyOf(nowPlaying.loadedId.value)?.takeIf { it in local.episodes }
+    /** The episode playing here, whose position a sync leaves alone; a paused one follows ([SyncMerge.plan]). */
+    private fun playingKey(local: LocalState): EpisodeKey? = latest.keyOf(nowPlaying.loadedId.value)
+        ?.takeIf { nowPlaying.isPlaying.value && it in local.episodes }
 
     /** Subscribes and unsubscribes as [plan] says; a feed now at another address is marked moved in [merged]. */
     private suspend fun applySubscriptions(plan: SyncPlan, merged: SyncFile): SyncFile {
@@ -360,6 +365,9 @@ class DeviceSync(
             val id = latest.ids[change.key] ?: continue
             if (change.played != null || change.positionMs != null) {
                 episodes.applySynced(id, change.played, change.positionMs)
+            }
+            if (change.positionMs != null && id == nowPlaying.loadedId.value) {
+                nowPlaying.syncedPosition.tryEmit(SyncedPosition(id, change.positionMs))
             }
             change.opened?.let { episodes.applySyncedOpened(id, it.value) }
         }

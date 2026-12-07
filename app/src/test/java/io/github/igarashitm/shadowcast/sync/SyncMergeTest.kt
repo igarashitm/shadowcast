@@ -25,10 +25,10 @@ class SyncMergeTest {
         var last: LocalState? = null
 
         /** Syncs [local] with [others] at [now]; returns the plan, as if it was applied. */
-        fun sync(local: LocalState, others: List<SyncFile>, now: Long, loaded: EpisodeKey? = null): SyncPlan {
+        fun sync(local: LocalState, others: List<SyncFile>, now: Long, playing: EpisodeKey? = null): SyncPlan {
             val own = SyncMerge.stamp(merged, last, local, id, now)
             val result = SyncMerge.merge(listOf(own) + others, id, now)
-            val plan = SyncMerge.plan(result, local, loaded)
+            val plan = SyncMerge.plan(result, local, playing)
             merged = result
             last = applied(local, plan)
             return plan
@@ -231,7 +231,7 @@ class SyncMergeTest {
     }
 
     @Test
-    fun theLoadedEpisodeKeepsItsPosition() {
+    fun thePlayingEpisodeKeepsItsPosition() {
         val tablet = Device("tablet")
         val phone = Device("phone")
         tablet.sync(library(), emptyList(), now = 1_000)
@@ -243,8 +243,48 @@ class SyncMergeTest {
         )
         assertEquals(
             listOf(EpisodeChange(e1, played = true)),
-            phone.sync(library(), listOf(tablet.file), now = 3_000, loaded = e1).episodes,
+            phone.sync(library(), listOf(tablet.file), now = 3_000, playing = e1).episodes,
         )
+    }
+
+    private fun at(positionMs: Long) =
+        library(episodes = mapOf(e1 to LocalEpisode(false, positionMs), e2 to LocalEpisode(false, 0)))
+
+    @Test
+    fun aPausedLoadedEpisodeMovesToWhereAnotherDeviceListenedSince() {
+        val tablet = Device("tablet")
+        val phone = Device("phone")
+        tablet.sync(at(100_000), emptyList(), now = 1_000)
+        phone.sync(at(100_000), listOf(tablet.file), now = 1_100)
+        phone.sync(at(600_000), listOf(tablet.file), now = 2_000)
+
+        val plan = tablet.sync(at(100_000), listOf(phone.file), now = 3_000, playing = null)
+        assertEquals(listOf(EpisodeChange(e1, positionMs = 600_000)), plan.episodes)
+    }
+
+    @Test
+    fun aPausedLoadedEpisodeKeepsItsPositionOverAnOlderOneFromAnotherDevice() {
+        val tablet = Device("tablet")
+        val phone = Device("phone")
+        tablet.sync(at(100_000), emptyList(), now = 1_000)
+        phone.sync(at(100_000), listOf(tablet.file), now = 1_100)
+        phone.sync(at(600_000), listOf(tablet.file), now = 1_500)
+        val stalePhone = phone.file
+        tablet.sync(at(400_000), emptyList(), now = 2_000)
+
+        assertTrue(tablet.sync(at(400_000), listOf(stalePhone), now = 3_000).isEmpty)
+    }
+
+    @Test
+    fun aPauseHereAfterTheOtherDevicesChangeKeepsTheLocalPosition() {
+        val tablet = Device("tablet")
+        val phone = Device("phone")
+        tablet.sync(at(100_000), emptyList(), now = 1_000)
+        phone.sync(at(100_000), listOf(tablet.file), now = 1_100)
+        phone.sync(at(600_000), listOf(tablet.file), now = 2_000)
+
+        assertTrue(tablet.sync(at(400_000), listOf(phone.file), now = 3_000).isEmpty)
+        assertEquals(400_000L, tablet.file.episodes.getValue(e1).position?.value)
     }
 
     @Test

@@ -409,7 +409,7 @@ internal fun PlayerScreen(
                             view = transcriptView,
                             loopSegment = state.loopSegment,
                             selection = state.selection,
-                            opening = state.episode?.id,
+                            opening = state.episode?.id?.let { "$it#${state.placement}" },
                             onWordTap = vm::onWordTap,
                             onGapTap = if (state.textOnly) { _ -> } else vm::playFrom,
                             onWordLongPress = vm::startSelection,
@@ -690,7 +690,10 @@ internal fun StatusLine(state: PlayerState, onRequestPermission: () -> Unit, onR
     }
 }
 
-/** The transcript list: phrases as [view] marks them, opening at its position once per episode ([opening]). */
+/**
+ * The transcript list: phrases as [view] marks them, opening at its position once per [opening]:
+ * per episode, and again when it moves to where another device left off.
+ */
 @Composable
 internal fun Transcript(
     segments: List<TranscriptSegment>,
@@ -922,8 +925,8 @@ private fun SegmentRow(
 }
 
 /**
- * Shows the phrase at the saved position ([openAt], from `phraseToShow`) once per episode
- * ([opening]), without playing and without animating, the previous phrase at the top as while
+ * Shows the phrase at the saved position ([openAt], from `phraseToShow`) once per [opening],
+ * without playing and without animating, the previous phrase at the top as while
  * playing. The phrases may come after the list (a transcript loading or still being made), so it
  * waits for them; at the first phrase the list is already where it should be.
  */
