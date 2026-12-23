@@ -36,8 +36,8 @@ class TransportTest {
     )
     private val slider = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
 
-    private fun show(state: PlayerState) {
-        compose.setContent { MaterialTheme { Transport(state, actions) } }
+    private fun show(state: PlayerState, repeatGap: Boolean = false) {
+        compose.setContent { MaterialTheme { Transport(state, actions, repeatGap) } }
     }
 
     @Test
@@ -82,5 +82,13 @@ class TransportTest {
         show(PlayerState(durationMs = 60_000, isPlaying = true, loopSegment = 2))
         compose.onNodeWithContentDescription("Pause").assertExists()
         compose.onNodeWithContentDescription("Stop looping the phrase").assertExists()
+    }
+
+    @Test
+    fun aPauseToRepeatPauseIsToldFromAnOrdinaryOne() {
+        show(PlayerState(durationMs = 60_000), repeatGap = true)
+        compose.onNodeWithContentDescription("Play").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Play (pausing for you to repeat)").performClick()
+        assertEquals(listOf("play"), calls)
     }
 }

@@ -178,6 +178,7 @@ internal fun PlayerScreen(
     val debug = debugMode && onShowDebug != null
     val llmStates by vm.llmStates.collectAsStateWithLifecycle()
     val shadowing by vm.shadowing.collectAsStateWithLifecycle()
+    val repeatGap by vm.repeatGap.collectAsStateWithLifecycle()
     val transcriptView = TranscriptView.of(
         state.segments,
         state.words,
@@ -343,6 +344,7 @@ internal fun PlayerScreen(
                         nextPhrase = vm::nextPhrase,
                         setSpeed = vm::setSpeed,
                     ),
+                    repeatGap = repeatGap,
                 )
             }
         },
@@ -1152,9 +1154,13 @@ internal class TransportActions(
     val setSpeed: (Float) -> Unit,
 )
 
-/** The position slider, which seeks once when let go, and the playback buttons. */
+/**
+ * The position slider, which seeks once when let go, and the playback buttons. In a [repeatGap]
+ * (Pause to repeat's pause, which ends by itself) the play button is described as such, so TalkBack
+ * users (and the Maestro flows) can tell it from a pause that waits for them.
+ */
 @Composable
-internal fun Transport(state: PlayerState, actions: TransportActions) {
+internal fun Transport(state: PlayerState, actions: TransportActions, repeatGap: Boolean = false) {
     val duration = state.durationMs.takeIf { it > 0 } ?: state.episode?.durationMs ?: 0L
     var dragging by remember { mutableStateOf<Float?>(null) }
     val shownPosition = dragging?.let { (it * duration).toLong() } ?: state.positionMs
@@ -1225,7 +1231,11 @@ internal fun Transport(state: PlayerState, actions: TransportActions) {
                     Icon(
                         painterResource(if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                         contentDescription = stringResource(
-                            if (state.isPlaying) R.string.common_pause else R.string.common_play,
+                            when {
+                                state.isPlaying -> R.string.common_pause
+                                repeatGap -> R.string.player_play_in_repeat_gap
+                                else -> R.string.common_play
+                            },
                         ),
                         modifier = Modifier.size(32.dp),
                     )

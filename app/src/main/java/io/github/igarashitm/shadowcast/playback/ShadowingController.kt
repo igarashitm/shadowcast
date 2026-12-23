@@ -41,7 +41,13 @@ class ShadowingController(
     /** What the last tick saw of the phrases, logged when it changes. */
     private var seen: PhrasesSeen? = null
     private var ticker: Job? = null
+
+    /** The pause after a phrase while it lasts; the player screen tells it from an ordinary one. */
     private var gap: Job? = null
+        set(value) {
+            field = value
+            nowPlaying.repeatGap.value = value != null
+        }
     private val own = OwnPlayerActions()
     private var tone: ToneGenerator? = null
 

@@ -41,5 +41,8 @@ class NowPlaying {
     /** The phrase loop is on in the player (#66: it takes precedence over Pause to repeat). */
     val looping = MutableStateFlow(false)
 
+    /** Pause to repeat (#66) has paused after a phrase and will go on by itself. */
+    val repeatGap = MutableStateFlow(false)
+
     fun phrases(playingId: String?): PlayingPhrases? = PhraseSourcing.merge(playingId, view.value, stored.value)
 }

@@ -206,6 +206,8 @@
     <string name="player_pause_to_repeat">Pause to repeat</string>
     <string name="player_pause_to_repeat_on">Pause to repeat: on</string>
     <string name="player_pause_to_repeat_off">Pause to repeat: off</string>
+    <!-- Read out (TalkBack) for the play button while Pause to repeat waits after a phrase; it goes on by itself. -->
+    <string name="player_play_in_repeat_gap">Play (pausing for you to repeat)</string>
     <string name="player_browse_downloads">Downloads</string>
     <string name="player_repeat_phrase">Repeat phrase</string>
     <string name="player_lookup_limited">Limited</string>

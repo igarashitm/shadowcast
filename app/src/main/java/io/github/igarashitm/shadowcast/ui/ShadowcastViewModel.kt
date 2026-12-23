@@ -1740,6 +1740,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         .map { it.shadowing }
         .stateIn(viewModelScope, SharingStarted.Eagerly, settings.current.shadowing)
 
+    /** Pause to repeat has paused after a phrase and will go on by itself. */
+    val repeatGap: StateFlow<Boolean> = nowPlaying.repeatGap
+
     fun toggleShadowing() {
         val on = !settings.current.shadowing
         DebugLog.i("Shadowing", "Pause to repeat turned ${if (on) "on" else "off"} in the player")
