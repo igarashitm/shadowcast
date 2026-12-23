@@ -432,6 +432,7 @@ internal fun PlayerScreen(
     }
 
     state.lookup?.let { stack ->
+        val ask = askGemini?.let { rememberAskGemini(it, vm::pause, vm::handOffLookup) }
         LookupSheet(
             stack,
             LookupSheetActions(
@@ -458,7 +459,8 @@ internal fun PlayerScreen(
             llmOffer = state.llmOffer,
             llmState = state.llmOffer?.let { llmStates[it.model.id] },
             packStates = packStates,
-            askGemini = askGemini?.let { rememberAskGemini(it, vm::pause, vm::handOffLookup) },
+            askGemini = ask,
+            secondLanguage = if (ask != null) rememberSecondLanguage(state.language) else { _ -> null },
         )
     }
 }

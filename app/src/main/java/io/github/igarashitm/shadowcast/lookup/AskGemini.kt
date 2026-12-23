@@ -116,6 +116,34 @@ object GeminiQuestion {
 }
 
 /**
+ * The language of the second "Ask Gemini" button (#89): another one the user reads, in which the
+ * same question may get a more useful answer than in the lookup language.
+ */
+object SecondLanguage {
+    /**
+     * The first of the [preferred] languages (the device's BCP-47 tags, in order) that is neither the
+     * [lookup] language nor the [episode]'s, or null when there is none. Regions and scripts don't
+     * count, so British English is no other language than English.
+     */
+    fun of(preferred: List<String>, lookup: String, episode: String): LookupLanguage? {
+        val taken = setOf(base(lookup), base(episode))
+        return preferred.map(::base).firstOrNull { it.isNotEmpty() && it !in taken }?.let(::language)
+    }
+
+    /** The button's text: in Japanese for Japanese, else in English like the rest of the test. */
+    fun label(language: LookupLanguage): String =
+        if (language == LookupLanguage.JAPANESE) "日本語で聞く" else "Ask Gemini in ${language.englishName}"
+
+    private fun base(tag: String): String = Locale.forLanguageTag(tag).language
+
+    /** Any language can be asked in, also one lookups can't be shown in. */
+    private fun language(code: String): LookupLanguage = LookupLanguage.ALL.firstOrNull { it.code == code }
+        ?: Locale.forLanguageTag(code).let {
+            LookupLanguage(code, it.getDisplayLanguage(it), it.getDisplayLanguage(Locale.ENGLISH))
+        }
+}
+
+/**
  * When Shadowcast handed a lookup to Gemini, to log the time away once it's back in front (#89).
  * Only the latest hand-off counts, and each one is reported once.
  */

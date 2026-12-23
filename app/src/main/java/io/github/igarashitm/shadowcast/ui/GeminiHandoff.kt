@@ -13,8 +13,10 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.AwayClock
 import io.github.igarashitm.shadowcast.lookup.GeminiQuestion
 import io.github.igarashitm.shadowcast.lookup.GeminiStyle
+import io.github.igarashitm.shadowcast.lookup.LookupLanguage
 import io.github.igarashitm.shadowcast.lookup.LookupRequest
 import io.github.igarashitm.shadowcast.lookup.QuestionStyle
+import io.github.igarashitm.shadowcast.lookup.SecondLanguage
 
 /** The Debug settings of the "Ask Gemini" test (#89): how Gemini opens, whether playback pauses first, and what is asked. */
 data class AskGeminiSetup(
@@ -42,6 +44,19 @@ internal fun rememberAskGemini(
         val question = GeminiQuestion.of(request, setup.question)
         handOff { GeminiHandoff.launch(context, setup.style, question) }
     }
+}
+
+/**
+ * The language a lookup's second "Ask Gemini" button asks in ([SecondLanguage]), for an episode in
+ * [episode]. The device's languages are read, and logged, once each time the lookup sheet opens.
+ */
+@Composable
+internal fun rememberSecondLanguage(episode: String): (LookupRequest) -> LookupLanguage? {
+    val context = LocalContext.current
+    val preferred = remember {
+        DeviceLanguages.preferred(context).also { DebugLog.i("AskGemini", "Android's languages: ${it.joinToString()}") }
+    }
+    return { request -> SecondLanguage.of(preferred, request.answer.code, episode) }
 }
 
 /**

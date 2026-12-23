@@ -81,8 +81,14 @@ class LookupSheetTest {
     private fun answer(vararg sections: AnswerSection, done: Boolean = true) =
         LookupStatus.Answer(sections.toList(), done)
 
-    private fun show(stack: LookupStack, askGemini: ((LookupRequest) -> Unit)? = null) {
-        compose.setContent { MaterialTheme { LookupSheet(stack, actions, askGemini = askGemini) } }
+    private fun show(
+        stack: LookupStack,
+        second: LookupLanguage? = null,
+        askGemini: ((LookupRequest) -> Unit)? = null,
+    ) {
+        compose.setContent {
+            MaterialTheme { LookupSheet(stack, actions, askGemini = askGemini, secondLanguage = { second }) }
+        }
     }
 
     @Test
@@ -330,6 +336,19 @@ class LookupSheetTest {
         )
         compose.onNodeWithText("Ask Gemini (test)").performClick()
         assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun theSecondButtonAsksInItsOwnLanguage() {
+        val asked = mutableListOf<LookupRequest>()
+        show(
+            LookupStack.of(card(answer(AnswerSection.Explanation(LookupSource.OnDevice("Qwen"), listOf(inContext))))),
+            second = LookupLanguage.of("fr"),
+            askGemini = { asked += it },
+        )
+        compose.onNodeWithText("Ask Gemini in French").performClick()
+        compose.onNodeWithText("Ask Gemini (test)").performClick()
+        assertEquals(listOf("fr", "en"), asked.map { it.answer.code })
     }
 
     @Test

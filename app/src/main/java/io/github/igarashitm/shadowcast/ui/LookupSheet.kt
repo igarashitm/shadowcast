@@ -78,6 +78,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupRequest
 import io.github.igarashitm.shadowcast.lookup.LookupSource
 import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
+import io.github.igarashitm.shadowcast.lookup.SecondLanguage
 import io.github.igarashitm.shadowcast.lookup.wordNear
 import io.github.igarashitm.shadowcast.speaker.ModelState
 import io.github.igarashitm.shadowcast.transcript.WordSelection
@@ -126,12 +127,17 @@ fun LookupSheet(
      * offered (release builds, or Gemini can't be opened in the chosen style).
      */
     askGemini: ((LookupRequest) -> Unit)? = null,
+    /** With [askGemini], another language to offer asking a card's question in, or null for none. */
+    secondLanguage: (LookupRequest) -> LookupLanguage? = { null },
 ) {
     val context = LocalContext.current
     var choosing by remember { mutableStateOf(false) }
     var explainingLimited by remember { mutableStateOf(false) }
     val card = stack.top
     val limited = card.limited
+    val askButtons: (@Composable () -> Unit)? = askGemini?.let { ask ->
+        { AskGeminiButtons(card.request, secondLanguage(card.request), ask) }
+    }
     val missingPack = card.missingPack.takeIf { limited != null }
     if (explainingLimited && limited != null) {
         LimitedDialog(limited, actions, onDismiss = { explainingLimited = false })
@@ -243,13 +249,13 @@ fun LookupSheet(
                             enabled = status.done,
                             onLimited = { explainingLimited = true }.takeIf { i == chipOn },
                             actions = actions,
-                            onAskGemini = askGemini?.takeIf { i == inContext }?.let { ask -> { ask(card.request) } },
+                            footer = askButtons?.takeIf { i == inContext },
                         )
                         first += section.lines.size
                     }
                     val asking = status.sections.lastOrNull()?.let(::isAsking) == true
                     if (!status.done && !asking) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                    if (inContext < 0 && status.done) askGemini?.let { AskGeminiButton { it(card.request) } }
+                    if (inContext < 0 && status.done) askButtons?.invoke()
                 }
 
                 is LookupStatus.NoEntry -> {
@@ -281,7 +287,7 @@ fun LookupSheet(
                             actions = actions,
                         )
                     }
-                    askGemini?.let { AskGeminiButton { it(card.request) } }
+                    askButtons?.invoke()
                 }
 
                 is LookupStatus.Unavailable -> {
@@ -292,7 +298,7 @@ fun LookupSheet(
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    askGemini?.let { AskGeminiButton { it(card.request) } }
+                    askButtons?.invoke()
                 }
             }
         }
@@ -333,7 +339,7 @@ private fun SectionCard(
     enabled: Boolean,
     onLimited: (() -> Unit)?,
     actions: LookupSheetActions,
-    onAskGemini: (() -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val container = when (section) {
@@ -384,15 +390,22 @@ private fun SectionCard(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         }
-        onAskGemini?.let { AskGeminiButton(it) }
+        footer?.invoke()
     }
 }
 
-/** The Debug-only "Ask Gemini (test)" button (#89); its label stays English like the Debug screen. */
+/**
+ * The Debug-only "Ask Gemini (test)" button (#89), and one asking the same in the [second] language
+ * when there is one. The test's label stays English like the Debug screen.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AskGeminiButton(onClick: () -> Unit) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        TextButton(onClick = onClick) { Text("Ask Gemini (test)") }
+private fun AskGeminiButtons(request: LookupRequest, second: LookupLanguage?, ask: (LookupRequest) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+        second?.let {
+            TextButton(onClick = { ask(request.copy(answer = it)) }) { Text(SecondLanguage.label(it)) }
+        }
+        TextButton(onClick = { ask(request) }) { Text("Ask Gemini (test)") }
     }
 }
 
