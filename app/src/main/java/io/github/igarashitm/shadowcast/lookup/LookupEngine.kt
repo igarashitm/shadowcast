@@ -138,7 +138,7 @@ sealed interface LookupUpdate {
  * On-device models explain in English too, but translate their own answer by default ([AnswerPath];
  * some may answer in the lookup language directly, #83). Such an answer is checked and translated
  * with ML Kit only when it isn't in the lookup language ([AnswerLanguage]). With
- * [lookUp]'s `answerDirectly` (a debug experiment), Gemini Nano is asked directly too.
+ * [lookUp]'s `geminiPath` (a debug experiment), Gemini Nano takes one of those paths too.
  */
 class LookupEngine(
     private val explainer: Explainer,
@@ -155,7 +155,7 @@ class LookupEngine(
      */
     fun lookUp(
         request: LookupRequest,
-        answerDirectly: Boolean = false,
+        geminiPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
         sensePick: Boolean = true,
     ): Flow<LookupUpdate> = flow {
         val found = findEntry(request)
@@ -185,7 +185,7 @@ class LookupEngine(
         }
         val senses = found?.hit?.entries.orEmpty().flatMap { it.senses }.map { it.gloss }
         val explained = Explainer.LANGUAGE
-        val direct = answerDirectly && request.answer != explained
+        val direct = geminiPath == AnswerPath.DIRECT && request.answer != explained
         if (request.answer != explained) {
             for (from in listOf(explained, request.source).distinct()) {
                 if (from != request.answer && !prepare(from, request.answer)) {
@@ -204,7 +204,7 @@ class LookupEngine(
             request.source,
             request.answer,
             senses,
-            geminiAnswersDirectly = answerDirectly,
+            geminiPath = geminiPath,
         ).collect {
             when (it) {
                 ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)

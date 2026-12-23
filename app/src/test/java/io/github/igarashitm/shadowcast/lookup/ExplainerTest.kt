@@ -223,7 +223,12 @@ class ExplainerTest {
         )
 
         val direct = Explainer(FakeModel(), ModelGate(), log)
-            .explain("hang", "get the hang", answerIn = LookupLanguage.JAPANESE, geminiAnswersDirectly = true).toList()
+            .explain(
+                "hang",
+                "get the hang",
+                answerIn = LookupLanguage.JAPANESE,
+                geminiPath = AnswerPath.DIRECT,
+            ).toList()
         assertEquals(ExplainUpdate.Asking(LookupSource.GeminiNano, LookupLanguage.JAPANESE), direct.first())
     }
 
@@ -274,6 +279,28 @@ class ExplainerTest {
         )
         assertEquals(2, holds)
         assertTrue(log.lines.toString(), "I Answer path for Qwen: ENGLISH_SELF" in log.lines)
+    }
+
+    @Test
+    fun geminiNanoAskedToTranslateItselfKeepsItsAnswerWhenOnlyTheTranslationIsRefused() = runTest {
+        val gemini = FakeModel(
+            answer = { n ->
+                when (n) {
+                    1 -> flowOf("Meaning: to understand\nNuance: casual")
+                    2 -> flow { throw IllegalStateException("AICore is BUSY") }
+                    else -> flowOf("Meaning: 分かる\nNuance: くだけた")
+                }
+            },
+        )
+        val updates = Explainer(gemini, ModelGate(), log)
+            .explain("get it", "I got it.", answerIn = LookupLanguage.JAPANESE, geminiPath = AnswerPath.ENGLISH_SELF)
+            .toList()
+
+        assertEquals(ExplainUpdate.Asking(LookupSource.GeminiNano, LookupLanguage.JAPANESE), updates.first())
+        assertEquals(ExplainUpdate.Text("Meaning: 分かる\nNuance: くだけた"), updates.last())
+        assertEquals("explained once, translated twice", 3, gemini.prompts.size)
+        assertEquals(gemini.prompts[1], gemini.prompts[2])
+        assertTrue(log.lines.toString(), "I Answer path for Gemini Nano: ENGLISH_SELF" in log.lines)
     }
 
     @Test

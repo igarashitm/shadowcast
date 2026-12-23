@@ -40,7 +40,8 @@ sealed interface LookupSource {
 /**
  * Explains a selected word or idiom, written in a given source language, in the context of its
  * sentence, using an on-device [model].
- * Shares the model with transcription through [gate]; retries a few times when AICore is busy.
+ * Shares the model with transcription through [gate]; retries a few times when AICore is busy,
+ * keeping an English answer it already has when only its translation was refused.
  *
  * Where Gemini Nano is off or unavailable, [local] may give a small open model the user has
  * downloaded (#43), asked with the same dictionary-grounded prompt through the same gate. Gemini
@@ -51,8 +52,8 @@ sealed interface LookupSource {
  * is the model's own [AnswerPath], from device tests (#73): in English translated by the model
  * itself (the default), in English with ML Kit translating, or in the lookup language directly (#83).
  * For the last two the lookup checks the answer's language and translates it only when the model
- * didn't follow ([AnswerLanguage]). The debug switch `geminiAnswersDirectly` asks Gemini Nano
- * directly too.
+ * didn't follow ([AnswerLanguage]). `geminiPath`, a debug setting, gives Gemini Nano one of the
+ * other paths, to compare them on a device.
  *
  * With `pickFrom`, the model doesn't explain: it picks which of the bilingual dictionary's senses
  * fits the passage ([SensePick], #85), in English, whatever the lookup language.
@@ -72,7 +73,7 @@ class Explainer(
         source: LookupLanguage = LookupLanguage.ENGLISH,
         answerIn: LookupLanguage? = null,
         senses: List<String> = emptyList(),
-        geminiAnswersDirectly: Boolean = false,
+        geminiPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
         pickFrom: List<SensePick.Numbered>? = null,
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
@@ -129,14 +130,13 @@ class Explainer(
         val path = when {
             target == null || pickFrom != null -> AnswerPath.ENGLISH_ML_KIT
             onDevice -> chosen.answerPath
-            geminiAnswersDirectly -> AnswerPath.DIRECT
-            else -> AnswerPath.ENGLISH_ML_KIT
+            else -> geminiPath
         }
         val asked = if (path == AnswerPath.ENGLISH_ML_KIT) LANGUAGE else target ?: LANGUAGE
         if (pickFrom != null) {
             log.i("Asking ${chosen.modelName ?: "Gemini Nano"} to pick among ${pickFrom.size} dictionary senses")
-        } else if (onDevice && target != null) {
-            log.i("Answer path for ${chosen.modelName}: $path")
+        } else if (target != null) {
+            log.i("Answer path for ${if (onDevice) chosen.modelName else "Gemini Nano"}: $path")
         }
         val prompt = if (pickFrom != null) {
             SensePick.prompt(expression, context, source, pickFrom)
@@ -158,16 +158,18 @@ class Explainer(
             ),
         )
         val started = clock()
+        var english: String? = null
         for (attempt in 1..MAX_ATTEMPTS) {
             try {
                 gate.withModel {
                     if (path == AnswerPath.ENGLISH_SELF) {
-                        val english = StringBuilder()
-                        chosen.generate(prompt).collect { english.append(it) }
-                        log.i("Answered in English in ${clock() - started} ms; the model translates it")
-                        val fields = LookupPrompt.answerFields(english.toString())
+                        val answer = english ?: buildString { chosen.generate(prompt).collect { append(it) } }.also {
+                            english = it
+                            log.i("Answered in English in ${clock() - started} ms; the model translates it")
+                        }
+                        val fields = LookupPrompt.answerFields(answer)
                         if (fields == null) {
-                            emit(ExplainUpdate.Text(english.toString()))
+                            emit(ExplainUpdate.Text(answer))
                         } else {
                             val translating = clock()
                             stream(chosen.generate(LookupPrompt.translation(expression, fields, asked, source)))

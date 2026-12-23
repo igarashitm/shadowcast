@@ -80,8 +80,11 @@ data class Settings(
     val transcribeAhead: Boolean = true,
     /** Language lookups are shown in (BCP-47 code, see `LookupLanguage`). */
     val lookupLanguage: String = "en",
-    /** Debug experiment: ask Gemini Nano to answer in the lookup language instead of translating. */
-    val lookupAnswerDirectly: Boolean = false,
+    /**
+     * Debug experiment (#73): Gemini Nano's answer path (an `AnswerPath` name), or empty for English
+     * translated by ML Kit. Replaces the "answer directly" switch, whose stored value is still read.
+     */
+    val debugGeminiPath: String = "",
     /**
      * Debug experiment: the answer path every downloadable model uses (an `AnswerPath` name), or
      * empty for each model's own from the catalogue.
@@ -185,7 +188,8 @@ class AppSettings(private val prefs: SharedPreferences) {
             putStringSet(KEY_DECLINED_LLM_OFFERS, next.declinedLlmOffers)
             putBoolean(KEY_TRANSCRIBE_AHEAD, next.transcribeAhead)
             putString(KEY_LOOKUP_LANGUAGE, next.lookupLanguage)
-            putBoolean(KEY_LOOKUP_DIRECT, next.lookupAnswerDirectly)
+            putString(KEY_DEBUG_GEMINI_PATH, next.debugGeminiPath)
+            remove(KEY_LOOKUP_DIRECT)
             putString(KEY_DEBUG_ANSWER_PATH, next.debugAnswerPath)
             putBoolean(KEY_DEBUG_SENSE_PICK, next.debugSensePick)
             putString(KEY_DEBUG_GEMINI_STYLE, next.debugGeminiStyle)
@@ -245,7 +249,8 @@ class AppSettings(private val prefs: SharedPreferences) {
             )?.toSet() ?: defaults.declinedLlmOffers,
             transcribeAhead = prefs.getBoolean(KEY_TRANSCRIBE_AHEAD, defaults.transcribeAhead),
             lookupLanguage = prefs.getString(KEY_LOOKUP_LANGUAGE, null) ?: defaults.lookupLanguage,
-            lookupAnswerDirectly = prefs.getBoolean(KEY_LOOKUP_DIRECT, defaults.lookupAnswerDirectly),
+            debugGeminiPath = prefs.getString(KEY_DEBUG_GEMINI_PATH, null)
+                ?: if (prefs.getBoolean(KEY_LOOKUP_DIRECT, false)) "DIRECT" else defaults.debugGeminiPath,
             debugAnswerPath = prefs.getString(KEY_DEBUG_ANSWER_PATH, null) ?: defaults.debugAnswerPath,
             debugSensePick = prefs.getBoolean(KEY_DEBUG_SENSE_PICK, defaults.debugSensePick),
             debugGeminiStyle = prefs.getString(KEY_DEBUG_GEMINI_STYLE, null) ?: defaults.debugGeminiStyle,
@@ -301,7 +306,10 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_DECLINED_LLM_OFFERS = "declinedLlmOffers"
         const val KEY_TRANSCRIBE_AHEAD = "transcribeAhead"
         const val KEY_LOOKUP_LANGUAGE = "lookupLanguage"
+
+        /** The "answer directly" switch [KEY_DEBUG_GEMINI_PATH] replaced. */
         const val KEY_LOOKUP_DIRECT = "lookupAnswerDirectly"
+        const val KEY_DEBUG_GEMINI_PATH = "debugGeminiPath"
         const val KEY_DEBUG_ANSWER_PATH = "debugAnswerPath"
         const val KEY_DEBUG_SENSE_PICK = "debugSensePick"
         const val KEY_DEBUG_GEMINI_STYLE = "debugGeminiStyle"

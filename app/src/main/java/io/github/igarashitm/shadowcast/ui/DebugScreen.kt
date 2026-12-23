@@ -59,8 +59,9 @@ fun DebugScreen(
     onSpeakerReport: () -> Unit,
     /** Logs how the open episode's phrases are cleaned for the translator (#86), on the device only. */
     onTranslationInputReport: () -> Unit = {},
-    lookupAnswerDirectly: Boolean,
-    onLookupAnswerDirectly: (Boolean) -> Unit,
+    /** How Gemini Nano's answers reach another lookup language (#73). */
+    geminiPath: AnswerPath,
+    onGeminiPath: (AnswerPath) -> Unit,
     /** The answer path every downloadable model uses ([AnswerPath] name), or empty for the catalogue's. */
     answerPath: String = "",
     onAnswerPath: (String) -> Unit = {},
@@ -128,10 +129,13 @@ fun DebugScreen(
                 Text("Show diagnostics on player screen", Modifier.weight(1f))
                 Switch(checked = enabled, onCheckedChange = { DebugLog.setEnabled(context, it) })
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Lookups: ask Gemini Nano to answer in the lookup language (experiment)", Modifier.weight(1f))
-                Switch(checked = lookupAnswerDirectly, onCheckedChange = onLookupAnswerDirectly)
-            }
+            ChoiceRow(
+                "Lookups: answer path for Gemini Nano",
+                AnswerPath.entries,
+                geminiPath,
+                { PATH_LABELS.getValue(it) },
+                onGeminiPath,
+            )
             AnswerPathRow(answerPath, onAnswerPath)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Lookups: pick a dictionary sense in context (#85)", Modifier.weight(1f))
@@ -257,13 +261,15 @@ private fun share(context: Context, text: String) {
     context.startActivity(Intent.createChooser(send, "Share debug log"))
 }
 
-/** The answer paths the debug setting offers, by setting value: empty for each model's own. */
-private val ANSWER_PATHS = listOf(
-    "" to "Default (the catalogue's)",
-    AnswerPath.ENGLISH_ML_KIT.name to "English + ML Kit",
-    AnswerPath.ENGLISH_SELF.name to "English + the model's translation",
-    AnswerPath.DIRECT.name to "Direct",
+private val PATH_LABELS = mapOf(
+    AnswerPath.ENGLISH_ML_KIT to "English + ML Kit",
+    AnswerPath.ENGLISH_SELF to "English + the model's translation",
+    AnswerPath.DIRECT to "Direct",
 )
+
+/** The answer paths the downloadable models' setting offers, by setting value: empty for each model's own. */
+private val ANSWER_PATHS =
+    listOf("" to "Default (the catalogue's)") + PATH_LABELS.map { (path, label) -> path.name to label }
 
 /** Overrides the answer path of every downloadable model, for comparing them in real use (#73). */
 @Composable

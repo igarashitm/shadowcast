@@ -68,8 +68,11 @@ class LookupEngineTest {
         LookupRequest("get the hang of it", "You'll get the hang of it.", null, source, answer)
 
     /** The engine's updates without [LookupUpdate.Asking], which the explainer's tests cover. */
-    private suspend fun lookUp(engine: LookupEngine, language: LookupLanguage, direct: Boolean = false) =
-        engine.lookUp(request(language), direct).toList().filterNot { it is LookupUpdate.Asking }
+    private suspend fun lookUp(
+        engine: LookupEngine,
+        language: LookupLanguage,
+        path: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
+    ) = engine.lookUp(request(language), path).toList().filterNot { it is LookupUpdate.Asking }
 
     private val LookupUpdate.Answer.lines: List<AnswerLine> get() = sections.lines
 
@@ -329,6 +332,18 @@ class LookupEngineTest {
     }
 
     @Test
+    fun geminiNanosOwnTranslationIsShownAndFallsBackToMlKitWhenLeftInEnglish() = runTest {
+        val translated = FakeModel(chunks = englishAnswer, then = japaneseAnswer)
+        val shown = lookUp(engine(translated), LookupLanguage.JAPANESE, AnswerPath.ENGLISH_SELF).last().shown()
+        assertEquals(2, translated.prompts.size)
+        assertTrue(shown.toString(), "意味: とても簡単なこと。" in shown)
+
+        val left = FakeModel(chunks = englishAnswer, then = englishAnswer)
+        val fallback = lookUp(engine(left), LookupLanguage.JAPANESE, AnswerPath.ENGLISH_SELF).last().shown()
+        assertTrue(fallback.toString(), "意味: [ja] something very easy." in fallback)
+    }
+
+    @Test
     fun anOnDeviceModelIsAskedInTheLookupLanguageAndShownAsWritten() = runTest {
         val translator = FakeTranslator()
         val (engine, model) = onDeviceEngine(japaneseAnswer, translator)
@@ -467,7 +482,7 @@ class LookupEngineTest {
     @Test
     fun theDebugSwitchAsksGeminiNanoDirectlyWithTheSameCheck() = runTest {
         val model = FakeModel()
-        val last = lookUp(engine(model), LookupLanguage.JAPANESE, direct = true).last() as LookupUpdate.Answer
+        val last = lookUp(engine(model), LookupLanguage.JAPANESE, AnswerPath.DIRECT).last() as LookupUpdate.Answer
 
         assertTrue(model.prompts.single().contains("Write the explanations in Japanese"))
         assertEquals("its English answer is translated", "意味: [ja] to learn how to do something.", last.shown()[1])

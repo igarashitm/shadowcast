@@ -112,6 +112,18 @@ class AppSettingsTest {
     }
 
     @Test
+    fun geminiNanosPathTakesOverTheAnswerDirectlySwitch() {
+        assertEquals("", AppSettings(MemoryPreferences()).current.debugGeminiPath)
+        val prefs = MemoryPreferences()
+        prefs.edit().putBoolean("lookupAnswerDirectly", true).commit()
+        assertEquals("DIRECT", AppSettings(prefs).current.debugGeminiPath)
+
+        AppSettings(prefs).update { it.copy(debugGeminiPath = "ENGLISH_ML_KIT") }
+        assertEquals("the old switch no longer counts", "ENGLISH_ML_KIT", AppSettings(prefs).current.debugGeminiPath)
+        assertFalse(prefs.contains("lookupAnswerDirectly"))
+    }
+
+    @Test
     fun theSensePickIsOnUntilTurnedOff() {
         val prefs = MemoryPreferences()
         assertTrue(AppSettings(prefs).current.debugSensePick)
