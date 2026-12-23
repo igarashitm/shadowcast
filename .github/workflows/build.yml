@@ -51,6 +51,7 @@ jobs:
     outputs:
       apk: ${{ steps.apk.outputs.name }}
       apk-artifact: ${{ steps.handoff.outputs.artifact-id }}
+      superseded: ${{ steps.head.outputs.superseded }}
     steps:
       - uses: actions/checkout@v7
 
@@ -139,6 +140,20 @@ jobs:
           archive: false
           retention-days: 1
 
+      # For the e2e job: builds of quick pushes can finish out of order, and the older commit's e2e
+      # run would then cancel the newer one's, which has to finish for its APK to be published.
+      - name: Check whether main has moved on
+        id: head
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" -q .object.sha) || head=
+          if [ -n "$head" ] && [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::notice::main is at ${head::7} now; skipping e2e and publish for ${GITHUB_SHA::7}"
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+          fi
+
   coverage:
     name: Upload coverage
     needs: build
@@ -161,12 +176,14 @@ jobs:
           disable_search: true
           fail_ci_if_error: true
 
-  # Builds of quick pushes can finish out of order, so a run never moves latest-debug back to an
+  # Runs only when the e2e job passed. When that was cancelled or skipped for a newer push, the newer
+  # commit publishes instead.
+  # Runs of quick pushes can finish out of order, so a run never moves latest-debug back to an
   # older commit (the newer APK would be replaced, and GitHub refuses to move a tag back across a
   # workflow change with the run's token: HTTP 403).
   publish:
     name: Publish latest-debug
-    needs: [commits, build]
+    needs: [commits, build, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -218,19 +235,20 @@ jobs:
 
   # End-to-end smoke test (#76): the Maestro flows in scripts/demo/flows on an emulator, against the
   # synthetic test podcast, with the publisher transcript and with on-device transcription
-  # (Parakeet TDT 110M). Non-blocking until it has been reliably green.
+  # (Parakeet TDT 110M). Required: a failure fails the build and latest-debug isn't updated. After an
+  # emulator glitch use "Re-run all jobs"; "Re-run failed jobs" can't work, because the cleanup job
+  # has deleted the APK.
   e2e:
     name: End-to-end (emulator)
     needs: build
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && needs.build.outputs.superseded != 'true'
     runs-on: ubuntu-latest
     # Only the newest commit's flows matter, so a push cancels the e2e run still going for the one
-    # before (the build and the publish still run for every push). A "record" run has its own
-    # group, so pushes don't cancel a recording.
+    # before, which then isn't published either (the build still runs for every push). Runs started
+    # by hand have their own groups, so they and pushes don't cancel each other.
     concurrency:
-      group: e2e-${{ github.ref }}-${{ inputs.record && 'record' || 'test' }}
+      group: e2e-${{ github.ref }}-${{ inputs.record && 'record' || github.event_name }}
       cancel-in-progress: true
-    continue-on-error: true
     timeout-minutes: 60
     env:
       MAESTRO_VERSION: 2.13.0
