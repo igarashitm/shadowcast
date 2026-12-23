@@ -124,7 +124,11 @@ class AppSettingsTest {
         val prefs = MemoryPreferences()
         assertEquals("", AppSettings(prefs).current.debugGeminiStyle)
         assertFalse("not paused by default", AppSettings(prefs).current.debugPauseForGemini)
-        AppSettings(prefs).update { it.copy(debugGeminiStyle = "SIDE_BY_SIDE", debugPauseForGemini = true) }
+        assertEquals("", AppSettings(prefs).current.debugGeminiQuestion)
+        AppSettings(prefs).update {
+            it.copy(debugGeminiStyle = "SIDE_BY_SIDE", debugGeminiQuestion = "LEARNER", debugPauseForGemini = true)
+        }
+        assertEquals("LEARNER", AppSettings(prefs).current.debugGeminiQuestion)
         assertEquals("SIDE_BY_SIDE", AppSettings(prefs).current.debugGeminiStyle)
         assertTrue(AppSettings(prefs).current.debugPauseForGemini)
     }

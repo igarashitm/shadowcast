@@ -1,5 +1,7 @@
 package io.github.igarashitm.shadowcast.lookup
 
+import java.util.Locale
+
 /**
  * How the Debug-only "Ask Gemini (test)" button opens the Gemini app (#89, step 1). The test finds
  * out which style lets one Back or one swipe return to the lookup card; step 2 keeps the one that
@@ -25,11 +27,27 @@ enum class GeminiStyle(val label: String) {
     }
 }
 
+/** Which question the Debug-only "Ask Gemini (test)" button asks (#89), for comparing the answers in real use. */
+enum class QuestionStyle(val label: String) {
+    /** What the expression means here, and nothing else. */
+    PLAIN("Plain"),
+
+    /** A short answer for a learner: the meaning here, the nuance and an example or two. */
+    LEARNER("Learner"),
+    ;
+
+    companion object {
+        /** The style stored in the setting, or [PLAIN] for an empty or unknown one. */
+        fun fromSetting(name: String): QuestionStyle = entries.firstOrNull { it.name == name } ?: PLAIN
+    }
+}
+
 /**
  * The text "Ask Gemini" hands to the Gemini app (#89): a short question in the lookup language
  * about the expression, then the same passage the lookup prompt explains it in. English and
  * Japanese have their own wording; other lookup languages ask in English and name the language to
- * answer in, which Gemini follows. Nothing here is logged: it's podcast text.
+ * answer in, which Gemini follows. A [QuestionStyle.LEARNER] question asks for examples in the
+ * expression's language, translated when the answer is in another one. Nothing here is logged: it's podcast text.
  */
 object GeminiQuestion {
     /** The longest passage sent, kept around the expression so a long selection context stays on topic. */
@@ -38,15 +56,41 @@ object GeminiQuestion {
     /** The longest expression sent: a selection can run over many words. */
     const val MAX_EXPRESSION = 200
 
-    fun of(request: LookupRequest): String {
+    fun of(request: LookupRequest, style: QuestionStyle = QuestionStyle.PLAIN): String {
         val expression = clip(request.expression, MAX_EXPRESSION)
         val passage = passage(request.context, expression)
-        val question = when (request.answer.code) {
-            LookupLanguage.ENGLISH.code -> "What does \"$expression\" mean in this context?"
-            LookupLanguage.JAPANESE.code -> "この文脈で「$expression」はどういう意味ですか？"
-            else -> "What does \"$expression\" mean in this context? Please answer in ${request.answer.englishName}."
+        val question = when (style) {
+            QuestionStyle.PLAIN -> plain(expression, request.answer)
+            QuestionStyle.LEARNER -> learner(expression, request.source, request.answer)
         }
         return if (passage.isEmpty()) question else "$question\n\n\"$passage\""
+    }
+
+    private fun plain(expression: String, answer: LookupLanguage): String = when (answer.code) {
+        LookupLanguage.ENGLISH.code -> "What does \"$expression\" mean in this context?"
+        LookupLanguage.JAPANESE.code -> "この文脈で「$expression」はどういう意味ですか？"
+        else -> "What does \"$expression\" mean in this context? Please answer in ${answer.englishName}."
+    }
+
+    private fun learner(expression: String, source: LookupLanguage, answer: LookupLanguage): String {
+        val translated = source.code != answer.code
+        if (answer.code == LookupLanguage.JAPANESE.code) {
+            val language = Locale.forLanguageTag(source.code).getDisplayLanguage(Locale.JAPANESE)
+            return listOf(
+                "「$expression」について、学習者向けに短く説明してください。",
+                "・この文脈での意味",
+                "・ニュアンスや使う場面（くだけた表現か、改まった表現かなど）",
+                if (translated) "・${language}の例文を1〜2つ（それぞれ日本語訳つき）" else "・例文を1〜2つ",
+            ).joinToString("\n")
+        }
+        return listOfNotNull(
+            "Explain \"$expression\" to a language learner. Keep the answer short:",
+            "- what it means in this context",
+            "- its nuance or register, e.g. casual, formal or idiomatic",
+            "- one or two example sentences" +
+                if (translated) " in ${source.englishName}, each translated into ${answer.englishName}" else "",
+            "Please answer in ${answer.englishName}.".takeIf { answer.code != LookupLanguage.ENGLISH.code },
+        ).joinToString("\n")
     }
 
     /**

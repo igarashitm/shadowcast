@@ -31,6 +31,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.GeminiStyle
+import io.github.igarashitm.shadowcast.lookup.QuestionStyle
 import io.github.igarashitm.shadowcast.sync.SyncError
 import kotlinx.coroutines.flow.flowOf
 
@@ -185,6 +186,10 @@ fun ShadowcastApp(
                         askGemini = AskGeminiDebug(
                             style = GeminiStyle.fromSetting(settings.debugGeminiStyle),
                             onStyle = { style -> settingsVm.update { it.copy(debugGeminiStyle = style.name) } },
+                            question = QuestionStyle.fromSetting(settings.debugGeminiQuestion),
+                            onQuestion = { question ->
+                                settingsVm.update { it.copy(debugGeminiQuestion = question.name) }
+                            },
                             pause = settings.debugPauseForGemini,
                             onPause = { on -> settingsVm.update { it.copy(debugPauseForGemini = on) } },
                         ).takeIf { debuggable },
@@ -342,6 +347,7 @@ fun ShadowcastApp(
                         askGemini = AskGeminiSetup(
                             GeminiStyle.fromSetting(settings.debugGeminiStyle),
                             settings.debugPauseForGemini,
+                            QuestionStyle.fromSetting(settings.debugGeminiQuestion),
                         ).takeIf { debuggable },
                     )
                 }

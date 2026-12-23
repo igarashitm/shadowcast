@@ -14,9 +14,14 @@ import io.github.igarashitm.shadowcast.lookup.AwayClock
 import io.github.igarashitm.shadowcast.lookup.GeminiQuestion
 import io.github.igarashitm.shadowcast.lookup.GeminiStyle
 import io.github.igarashitm.shadowcast.lookup.LookupRequest
+import io.github.igarashitm.shadowcast.lookup.QuestionStyle
 
-/** The Debug settings of the "Ask Gemini" test (#89): how Gemini opens, and whether playback pauses first. */
-data class AskGeminiSetup(val style: GeminiStyle, val pause: Boolean)
+/** The Debug settings of the "Ask Gemini" test (#89): how Gemini opens, whether playback pauses first, and what is asked. */
+data class AskGeminiSetup(
+    val style: GeminiStyle,
+    val pause: Boolean,
+    val question: QuestionStyle = QuestionStyle.PLAIN,
+)
 
 /**
  * What the lookup sheet's "Ask Gemini (test)" button does with [setup], or null when the Gemini
@@ -34,7 +39,7 @@ internal fun rememberAskGemini(
     if (!available) return null
     return { request ->
         if (setup.pause) pause()
-        val question = GeminiQuestion.of(request)
+        val question = GeminiQuestion.of(request, setup.question)
         handOff { GeminiHandoff.launch(context, setup.style, question) }
     }
 }

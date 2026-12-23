@@ -34,6 +34,60 @@ class AskGeminiTest {
     }
 
     @Test
+    fun aLearnerQuestionAsksForMeaningNuanceAndExamples() {
+        assertEquals(
+            """
+            Explain "piece of cake" to a language learner. Keep the answer short:
+            - what it means in this context
+            - its nuance or register, e.g. casual, formal or idiomatic
+            - one or two example sentences
+
+            "It was a piece of cake."
+            """.trimIndent(),
+            GeminiQuestion.of(
+                request("piece of cake", "It was a piece of cake.", LookupLanguage.ENGLISH),
+                QuestionStyle.LEARNER,
+            ),
+        )
+    }
+
+    @Test
+    fun aJapaneseLearnerQuestionAsksForTranslatedExamplesInTheEpisodesLanguage() {
+        assertEquals(
+            """
+            「piece of cake」について、学習者向けに短く説明してください。
+            ・この文脈での意味
+            ・ニュアンスや使う場面（くだけた表現か、改まった表現かなど）
+            ・英語の例文を1〜2つ（それぞれ日本語訳つき）
+
+            "It was a piece of cake."
+            """.trimIndent(),
+            GeminiQuestion.of(
+                request("piece of cake", "It was a piece of cake.", LookupLanguage.JAPANESE),
+                QuestionStyle.LEARNER,
+            ),
+        )
+        val sameLanguage = LookupRequest("朝飯前", "", null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE)
+        val question = GeminiQuestion.of(sameLanguage, QuestionStyle.LEARNER)
+        assertTrue(question, question.endsWith("・例文を1〜2つ"))
+    }
+
+    @Test
+    fun aLearnerQuestionInAnotherLanguageNamesItForTheAnswerAndTheTranslations() {
+        val question =
+            GeminiQuestion.of(request("cake", "A cake.", LookupLanguage.of("fr")), QuestionStyle.LEARNER)
+        assertTrue(question, "example sentences in English, each translated into French\n" in question)
+        assertTrue(question, "Please answer in French.\n\n\"A cake.\"" in question)
+    }
+
+    @Test
+    fun anUnknownQuestionStyleIsPlain() {
+        assertEquals(QuestionStyle.PLAIN, QuestionStyle.fromSetting(""))
+        assertEquals(QuestionStyle.PLAIN, QuestionStyle.fromSetting("Sideways"))
+        assertEquals(QuestionStyle.LEARNER, QuestionStyle.fromSetting("LEARNER"))
+    }
+
+    @Test
     fun theEpisodeDescriptionIsNotSent() {
         assertFalse(GeminiQuestion.of(request("cake", "A cake.", LookupLanguage.ENGLISH)).contains("cooking"))
     }

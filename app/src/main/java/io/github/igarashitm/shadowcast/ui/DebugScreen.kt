@@ -46,6 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.AnswerPath
 import io.github.igarashitm.shadowcast.lookup.GeminiStyle
+import io.github.igarashitm.shadowcast.lookup.QuestionStyle
 import io.github.igarashitm.shadowcast.sync.SyncStatus
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -266,19 +267,26 @@ private val ANSWER_PATHS = listOf(
 
 /** Overrides the answer path of every downloadable model, for comparing them in real use (#73). */
 @Composable
-private fun AnswerPathRow(value: String, onChoose: (String) -> Unit) {
+private fun AnswerPathRow(value: String, onChoose: (String) -> Unit) = ChoiceRow(
+    "Lookups: answer path for on-device models",
+    ANSWER_PATHS,
+    ANSWER_PATHS.firstOrNull { it.first == value } ?: (value to value),
+    { it.second },
+) { onChoose(it.first) }
+
+/** A setting with a few [choices], each shown as its [label]: the chosen one opens a menu of them all. */
+@Composable
+private fun <T> ChoiceRow(title: String, choices: List<T>, chosen: T, label: (T) -> String, onChoose: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Lookups: answer path for on-device models", Modifier.weight(1f))
+        Text(title, Modifier.weight(1f))
         Box {
-            TextButton(onClick = { open = true }) {
-                Text(ANSWER_PATHS.firstOrNull { it.first == value }?.second ?: value)
-            }
+            TextButton(onClick = { open = true }) { Text(label(chosen)) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                for ((key, label) in ANSWER_PATHS) {
-                    DropdownMenuItem(text = { Text(label) }, onClick = {
+                for (choice in choices) {
+                    DropdownMenuItem(text = { Text(label(choice)) }, onClick = {
                         open = false
-                        onChoose(key)
+                        onChoose(choice)
                     })
                 }
             }
@@ -290,28 +298,23 @@ private fun AnswerPathRow(value: String, onChoose: (String) -> Unit) {
 class AskGeminiDebug(
     val style: GeminiStyle,
     val onStyle: (GeminiStyle) -> Unit,
+    val question: QuestionStyle,
+    val onQuestion: (QuestionStyle) -> Unit,
     val pause: Boolean,
     val onPause: (Boolean) -> Unit,
 )
 
-/** How the lookup card's "Ask Gemini (test)" opens Gemini, and whether playback pauses first (#89). */
+/** How the lookup card's "Ask Gemini (test)" opens Gemini, what it asks, and whether playback pauses first (#89). */
 @Composable
 private fun AskGeminiRows(debug: AskGeminiDebug) {
-    var open by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Lookups: open Ask Gemini (test) as", Modifier.weight(1f))
-        Box {
-            TextButton(onClick = { open = true }) { Text(debug.style.label) }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                for (style in GeminiStyle.entries) {
-                    DropdownMenuItem(text = { Text(style.label) }, onClick = {
-                        open = false
-                        debug.onStyle(style)
-                    })
-                }
-            }
-        }
-    }
+    ChoiceRow("Lookups: open Ask Gemini (test) as", GeminiStyle.entries, debug.style, { it.label }, debug.onStyle)
+    ChoiceRow(
+        "Lookups: question for Ask Gemini (test)",
+        QuestionStyle.entries,
+        debug.question,
+        { it.label },
+        debug.onQuestion,
+    )
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("Pause when asking Gemini", Modifier.weight(1f))
         Switch(checked = debug.pause, onCheckedChange = debug.onPause)
