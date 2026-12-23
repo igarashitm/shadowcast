@@ -26,9 +26,9 @@ while (($#)); do
   shift
 done
 ((${#variants[@]})) || variants=(publisher ondevice)
-((${#flows[@]})) || flows=(library player lookup up-next dictionary-offer)
+((${#flows[@]})) || flows=(library player lookup pause-to-repeat up-next dictionary-offer)
 # Flows that don't depend on where the transcript comes from run on the publisher variant only.
-publisher_only=" up-next dictionary-offer "
+publisher_only=" pause-to-repeat up-next dictionary-offer "
 
 server=
 trap '[[ -n $server ]] && kill "$server" 2>/dev/null || true' EXIT

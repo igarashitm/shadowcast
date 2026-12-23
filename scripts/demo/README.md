@@ -21,7 +21,7 @@ the synthetic podcast, no debug menu, nothing personal.
 | `serve.py` | Serves the test podcast at `http://10.0.2.2:8000/feed.xml`: the feed, its MP3, a WebVTT `podcast:transcript` built from `ground-truth.json`, and generated artwork. `/feed-ondevice.xml` is the same feed without the transcript link. Debug builds allow cleartext to `10.0.2.2` only. |
 | `models.py` | Downloads a speech model's files into `~/.cache/shadowcast-demo/models`, checked against the app's own catalogue (`AsrModel.kt`: repository, revision, sizes, SHA-256). `models.py key` prints a cache key for CI. |
 | `provision.sh` | Resets the app. With `--ondevice`, also copies Parakeet TDT 110M into it (`run-as`, so the in-app download is skipped) and sets the engine to Parakeet; the setting keys are read from the app's source. `--no-ahead` turns off transcribing ahead. |
-| `flows/*.yaml` | Maestro tests: `library`, `player`, `lookup`. `VARIANT=ondevice` switches the checks that depend on the transcript's source. |
+| `flows/*.yaml` | Maestro tests: `library`, `player`, `lookup`, `pause-to-repeat`, `up-next`, `dictionary-offer` (the last three on the publisher variant only). `VARIANT=ondevice` switches the checks that depend on the transcript's source. |
 | `flows/common/` | Steps the flows share: subscribe, open the episode, download the dictionary. |
 | `flows/demo/prepare.yaml` | Gets the app ready for recording (subscribed, dictionary downloaded in Settings), off camera. |
 | `test.sh` | Runs each flow on each feed variant, from an app reset by `provision.sh`. |

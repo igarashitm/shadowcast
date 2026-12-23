@@ -1,0 +1,38 @@
+# Pause to repeat (#66): with it on, playback pauses by itself after a phrase, goes on by itself, and
+# pauses again after a later phrase. Nothing is tapped in between. The play button is
+# described differently in these pauses ("Play" alone is a pause that waits for the user, or the
+# episode's end), so playing through without pausing fails, and so does a pause that never ends.
+appId: io.github.igarashitm.shadowcast
+---
+- runFlow: common/setup.yaml
+- runFlow: common/open-episode.yaml
+- extendedWaitUntil:
+    visible: "Transcript: Publisher \\(WebVTT\\)"
+    timeout: 120000
+- tapOn: "⋮"
+- tapOn: "Pause to repeat"
+# A playing transcript never settles, so taps don't wait for it.
+- tapOn:
+    text: "Welcome"
+    waitToSettleTimeoutMs: 500
+    retryTapIfNoChange: false
+# Each pause lasts as long as its phrase (4 to 14 s), and the episode has eight phrases, so a slow
+# emulator that misses one sees the next.
+- extendedWaitUntil:
+    visible: "Play \\(pausing for you to repeat\\)"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "Pause"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "Play \\(pausing for you to repeat\\)"
+    timeout: 60000
+# That pause came after a later phrase: going to the phrase's start, which also keeps playback
+# paused, lands on another word than the first phrase's.
+- tapOn:
+    text: "Previous phrase"
+    waitToSettleTimeoutMs: 500
+    retryTapIfNoChange: false
+- extendedWaitUntil:
+    visible: "Now playing: (?!Welcome).*"
+    timeout: 10000
