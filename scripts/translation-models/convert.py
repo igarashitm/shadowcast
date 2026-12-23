@@ -56,9 +56,19 @@ def convert(direction: str, out: Path, int8: bool) -> None:
 
 
 def quantize(source: Path, target: Path) -> None:
+    """Quantizes the weights to int8, and raises if most of them stayed float.
+
+    The merged decoder keeps its layers in the two branches of an `If` node, which ONNX Runtime
+    skips without a word unless EnableSubgraph is set.
+    """
     from onnxruntime.quantization import QuantType, quantize_dynamic
 
-    quantize_dynamic(str(source), str(target), weight_type=QuantType.QInt8)
+    quantize_dynamic(
+        str(source), str(target), weight_type=QuantType.QInt8, extra_options={"EnableSubgraph": True}
+    )
+    ratio = target.stat().st_size / source.stat().st_size
+    if ratio > 0.5:
+        raise RuntimeError(f"the result is still {ratio:.0%} of the float size")
 
 
 def main() -> int:
