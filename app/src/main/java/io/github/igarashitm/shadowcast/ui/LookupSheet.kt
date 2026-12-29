@@ -222,6 +222,14 @@ fun LookupSheet(
                 offer?.let { DictionaryOfferRow(it, actions) }
             }
             llmOffer?.let { LlmOfferRow(it, llmState, actions) }
+            if (limited != null && limited.failure && card.status !is LookupStatus.Unavailable) {
+                Text(
+                    PlayerText.lookup(limited).asString(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             Spacer(Modifier.height(12.dp))
             when (val status = card.status) {
                 LookupStatus.Loading -> Progress(stringResource(R.string.player_looking_up))
@@ -526,8 +534,8 @@ private fun SpeakButton(label: String, onClick: () -> Unit) {
 }
 
 /**
- * Why the card has the "Limited" indicator: Gemini Nano is off or not on this device, so the
- * dictionary, a translation or the on-device model answers. Settings has the switch and the models.
+ * Why the card has the "Limited" indicator: Gemini Nano is off, not on this device or failing, so
+ * the dictionary, a translation or the on-device model answers. Settings has the switch and the models.
  */
 @Composable
 private fun LimitedDialog(reason: LookupMessage, actions: LookupSheetActions, onDismiss: () -> Unit) {
@@ -537,10 +545,11 @@ private fun LimitedDialog(reason: LookupMessage, actions: LookupSheetActions, on
         text = {
             Text(
                 stringResource(
-                    if (reason == LookupMessage.GeminiOff) {
-                        R.string.player_lookup_limited_off
-                    } else {
-                        R.string.player_lookup_limited_unavailable
+                    when (reason) {
+                        LookupMessage.GeminiOff -> R.string.player_lookup_limited_off
+                        LookupMessage.GeminiNotResponding -> R.string.player_lookup_limited_not_responding
+                        LookupMessage.OnDeviceModelFailed -> R.string.player_lookup_limited_on_device_failed
+                        else -> R.string.player_lookup_limited_unavailable
                     },
                 ),
             )

@@ -8,6 +8,7 @@ import io.github.igarashitm.shadowcast.dictionary.Pronunciation
 import io.github.igarashitm.shadowcast.dictionary.Sense
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -27,6 +28,7 @@ class LookupEngineTest {
         override val answerPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
         /** What it answers when asked again, e.g. to translate its own answer; [chunks] when null. */
         val then: List<String>? = null,
+        override val modelName: String? = null,
     ) : LanguageModel {
         val prompts = mutableListOf<String>()
 
@@ -1036,5 +1038,123 @@ class LookupEngineTest {
             LookupUpdate.Unavailable(LookupMessage.TranslationDownloadFailed(LookupLanguage.JAPANESE)),
             updates.last(),
         )
+    }
+
+    /** Answers the first [answers] requests, then starts an answer and fails, as on the Pixel (#73). */
+    private class FailingModel(val answers: List<String> = emptyList()) : LanguageModel {
+        var asked = 0
+
+        override suspend fun availability() = LanguageModel.Availability.AVAILABLE
+
+        override suspend fun download(): String? = null
+
+        override fun generate(prompt: String): Flow<String> = flow {
+            val answer = answers.getOrNull(asked++)
+            emit(answer ?: "Meaning: half an answer.\nNuance: ca")
+            if (answer == null) throw IllegalStateException("INFERENCE_ERROR code 0 UNKNOWN")
+        }
+    }
+
+    /** The sheet's cards after each update of [request]'s lookup, the last one as it stays. */
+    private suspend fun cards(
+        gemini: LanguageModel,
+        local: LanguageModel?,
+        request: LookupRequest,
+        result: DictionaryResult? = null,
+    ): List<LookupCard> {
+        val engine = LookupEngine(
+            Explainer(gemini, ModelGate(), log, clock = { 0L }, local = { local }),
+            FakeTranslator(),
+            log,
+        ) { result }
+        val updates = LookupUpdates({ text, _ -> listOf(0 until text.length) })
+        var stack = LookupStack.of(LookupCard(request, LookupStatus.Loading))
+        return engine.lookUp(request).toList().map { update ->
+            stack = updates.change(request, update)(stack)
+            stack.top
+        }
+    }
+
+    private val LookupCard.sections: List<AnswerSection> get() = (status as LookupStatus.Answer).sections
+
+    @Test
+    fun afterGeminiNanoFailsTheCardWaitsForTheOnDeviceModelWithoutTheHalfAnswer() = runTest {
+        val local = FakeModel(modelName = "Qwen")
+        val cards = cards(FailingModel(), local, request(LookupLanguage.ENGLISH), entry(LookupLanguage.ENGLISH))
+
+        val limited = cards.indexOfFirst { it.limited != null }
+        assertEquals(LookupMessage.GeminiNotResponding, cards[limited].limited)
+        for (card in cards.drop(limited + 1)) {
+            assertTrue(card.sections.lines.none { "half an answer" in it.text })
+            assertTrue("the entry stays", card.sections.first() is AnswerSection.Dictionary)
+        }
+        val waiting = cards.first {
+            it.limited != null && (it.sections.last() as? AnswerSection.Explanation)?.lines?.isEmpty() == true
+        }
+        assertEquals(LookupSource.OnDevice("Qwen"), (waiting.sections.last() as AnswerSection.Explanation).source)
+        val last = cards.last()
+        assertTrue((last.status as LookupStatus.Answer).done)
+        assertTrue(last.sections.lines.any { it.text == "to learn how to do something." })
+    }
+
+    @Test
+    fun withNoModelLeftTheEntryStaysAndTheCardSaysWhy() = runTest {
+        for ((local, reason) in listOf(
+            null to LookupMessage.GeminiNotResponding,
+            FailingModel() to LookupMessage.OnDeviceModelFailed,
+        )) {
+            val last = cards(
+                FailingModel(),
+                local,
+                request(LookupLanguage.ENGLISH),
+                entry(LookupLanguage.ENGLISH),
+            ).last()
+            assertEquals(reason, last.limited)
+            assertTrue((last.status as LookupStatus.Answer).done)
+            assertTrue(last.sections.single() is AnswerSection.Dictionary)
+        }
+    }
+
+    @Test
+    fun withNoModelLeftAndNoEntryATranslationShows() = runTest {
+        val last = cards(FailingModel(), null, request(LookupLanguage.JAPANESE)).last()
+        assertEquals(LookupMessage.GeminiNotResponding, last.limited)
+        assertEquals(2, (last.status as LookupStatus.NoEntry).translation.size)
+    }
+
+    @Test
+    fun theOnDeviceModelPicksTheSenseWhenGeminiNanoFails() = runTest {
+        val gemini = FailingModel()
+        val local = FakeModel(chunks = listOf("Sense: 2\nReason: Easy."), modelName = "Qwen")
+        val last = cards(gemini, local, cakeRequest(), bilingual).last()
+
+        assertEquals(LookupSource.OnDevice("Qwen"), (last.sections.last() as AnswerSection.InContext).source)
+        assertEquals(LookupMessage.GeminiNotResponding, last.limited)
+        assertEquals(1, gemini.asked)
+    }
+
+    @Test
+    fun explainingAfterAFailedPickDoesNotAskGeminiNanoAgain() = runTest {
+        val gemini = FailingModel()
+        val local = FakeModel(chunks = listOf("Sense: none"), then = englishAnswerChunks, modelName = "Qwen")
+        val last = cards(gemini, local, cakeRequest(), bilingual).last()
+
+        assertEquals(1, gemini.asked)
+        assertEquals(2, local.prompts.size)
+        assertEquals(LookupSource.OnDevice("Qwen"), (last.sections.last() as AnswerSection.Explanation).source)
+    }
+
+    @Test
+    fun whenNoModelCanPickASenseNoneIsAskedToExplain() = runTest {
+        val gemini = FailingModel()
+        val local = FailingModel()
+        val last = cards(gemini, local, cakeRequest(), bilingual).last()
+
+        assertEquals(1, gemini.asked)
+        assertEquals(1, local.asked)
+        assertEquals(LookupMessage.OnDeviceModelFailed, last.limited)
+        assertTrue(last.sections.first() is AnswerSection.Dictionary)
+        assertTrue("the sentence's translation", last.sections.last() is AnswerSection.Translation)
+        assertTrue((last.status as LookupStatus.Answer).done)
     }
 }

@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.lookup
 
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.debug.RecordingLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.flow
@@ -113,16 +114,147 @@ class ExplainerTest {
         assertEquals(ExplainUpdate.Unavailable(LookupMessage.GeminiBusy), updates.single())
     }
 
+    /** As on the Pixel: every request fails at once while the status stays available. */
+    private fun failing(partial: String? = null, answerPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT) = FakeModel(
+        answer = {
+            flow {
+                partial?.let { emit(it) }
+                throw IllegalStateException("INFERENCE_ERROR code 0 UNKNOWN")
+            }
+        },
+        answerPath = answerPath,
+        modelName = null,
+    )
+
+    private fun explainer(gemini: LanguageModel, local: LanguageModel?) =
+        Explainer(gemini, ModelGate(), log, clock = { 0L }, local = { local })
+
     @Test
-    fun otherErrorsAreThrown() = runTest {
-        val model = FakeModel(answer = { flow { throw IllegalArgumentException("bad request") } })
+    fun whenGeminiNanoFailsTheOnDeviceModelAnswersByItsOwnPath() = runTest {
+        val gemini = failing()
+        val local = FakeModel(answerPath = AnswerPath.DIRECT, modelName = "Qwen")
+        val updates = explainer(gemini, local)
+            .explain("hang", "get the hang", answerIn = LookupLanguage.JAPANESE, geminiPath = AnswerPath.ENGLISH_SELF)
+            .toList()
+
+        assertEquals(
+            listOf(
+                ExplainUpdate.Asking(LookupSource.GeminiNano, LookupLanguage.JAPANESE),
+                ExplainUpdate.Limited(LookupMessage.GeminiNotResponding),
+                ExplainUpdate.Asking(LookupSource.OnDevice("Qwen"), LookupLanguage.JAPANESE),
+                ExplainUpdate.Text("Meaning: "),
+                ExplainUpdate.Text("Meaning: to understand"),
+            ),
+            updates,
+        )
+        assertEquals("not retried", 1, gemini.prompts.size)
+        assertEquals(0, currentTime)
+        assertTrue(local.prompts.single(), local.prompts.single().contains("Write the explanations in"))
+        assertTrue(log.lines.toString(), "W Gemini Nano failed" in log.lines)
+    }
+
+    @Test
+    fun whenGeminiNanoFailsWithoutAnOnDeviceModelTheCardIsToldWhy() = runTest {
+        val gemini = failing()
+        val updates = explainer(gemini, null).explain("hang", "get the hang").toList()
+
+        assertEquals(ExplainUpdate.Unavailable(LookupMessage.GeminiNotResponding), updates.last())
+        assertEquals(2, updates.size)
+        assertEquals(1, gemini.prompts.size)
+    }
+
+    @Test
+    fun geminiNanosPartialTextAndEnglishAnswerAreNotPassedOn() = runTest {
+        val gemini = FakeModel(
+            answer = { n ->
+                if (n == 1) {
+                    flowOf("Meaning: from Gemini\nNuance: casual")
+                } else {
+                    flow {
+                        emit("Meaning: 途中")
+                        throw IllegalStateException("INFERENCE_ERROR")
+                    }
+                }
+            },
+        )
+        val local = FakeModel(
+            answer = { n -> flowOf(if (n == 1) "Meaning: from Qwen\nNuance: casual" else "Meaning: 完成") },
+            answerPath = AnswerPath.ENGLISH_SELF,
+            modelName = "Qwen",
+        )
+        val updates = explainer(gemini, local)
+            .explain("hang", "get the hang", answerIn = LookupLanguage.JAPANESE, geminiPath = AnswerPath.ENGLISH_SELF)
+            .toList()
+
+        assertEquals(ExplainUpdate.Text("Meaning: 完成"), updates.last())
+        assertEquals("explained and translated by itself", 2, local.prompts.size)
+        assertTrue(local.prompts[1], "from Qwen" in local.prompts[1] && "from Gemini" !in local.prompts[1])
+    }
+
+    @Test
+    fun whenTheOnDeviceModelFailsTooTheLookupEnds() = runTest {
+        val gemini = failing()
+        val local = failing(partial = "Mea")
+        val updates = explainer(gemini, local).explain("hang", "get the hang").toList()
+
+        assertEquals(ExplainUpdate.Unavailable(LookupMessage.OnDeviceModelFailed), updates.last())
+        assertEquals(1, gemini.prompts.size)
+        assertEquals(1, local.prompts.size)
+    }
+
+    @Test
+    fun aStatusCheckThatFailsCountsAsNotResponding() = runTest {
+        val gemini = object : LanguageModel {
+            override suspend fun availability(): LanguageModel.Availability = throw IllegalStateException("no service")
+
+            override suspend fun download(): String? = null
+
+            override fun generate(prompt: String): Flow<String> = flowOf()
+        }
+        val updates = explainer(gemini, FakeModel()).explain("hang", "get the hang").toList()
+        assertEquals(ExplainUpdate.Limited(LookupMessage.GeminiNotResponding), updates.first())
+        assertEquals(ExplainUpdate.Text("Meaning: to understand"), updates.last())
+    }
+
+    @Test
+    fun aBusyGeminiNanoIsNotReplacedByTheOnDeviceModel() = runTest {
+        val gemini = FakeModel(answer = { flow { throw IllegalStateException("BUSY") } })
+        val local = FakeModel()
+        val updates = explainer(gemini, local).explain("hang", "get the hang").toList()
+
+        assertEquals(ExplainUpdate.Unavailable(LookupMessage.GeminiBusy), updates.last())
+        assertEquals(3, gemini.prompts.size)
+        assertEquals(3_000, currentTime)
+        assertTrue(local.prompts.isEmpty())
+    }
+
+    @Test
+    fun cancellationIsNoFailure() = runTest {
+        val gemini = FakeModel(answer = { flow { throw CancellationException("closed") } })
+        val local = FakeModel()
+        val seen = mutableListOf<ExplainUpdate>()
         try {
-            explain(model).toList()
+            explainer(gemini, local).explain("hang", "get the hang").collect { seen += it }
+            fail("expected the cancellation")
+        } catch (e: CancellationException) {
+            assertEquals("closed", e.message)
+        }
+        assertEquals(listOf(ExplainUpdate.Asking(LookupSource.GeminiNano)), seen)
+        assertTrue(local.prompts.isEmpty())
+    }
+
+    @Test
+    fun anErrorOfWhoeverShowsTheAnswerIsNotBlamedOnTheModel() = runTest {
+        val local = FakeModel()
+        try {
+            explainer(FakeModel(), local).explain("hang", "get the hang").collect {
+                if (it is ExplainUpdate.Text) throw IllegalArgumentException("translation failed")
+            }
             fail("expected the error")
         } catch (e: IllegalArgumentException) {
-            assertEquals("bad request", e.message)
+            assertEquals("translation failed", e.message)
         }
-        assertEquals(1, model.prompts.size)
+        assertTrue(local.prompts.isEmpty())
     }
 
     @Test

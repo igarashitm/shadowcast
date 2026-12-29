@@ -135,6 +135,8 @@
     <string name="player_lookup_gemini_download_failed">Gemini Nano をダウンロードできませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="player_lookup_gemini_unavailable">この端末では Gemini Nano を使えません。</string>
     <string name="player_lookup_gemini_busy">Gemini Nano は現在ほかのアプリで使用中のようです。少し待ってから、もう一度お試しください。</string>
+    <string name="player_lookup_gemini_not_responding">Gemini Nano が応答していません。端末を再起動すると直る場合があります。</string>
+    <string name="player_lookup_on_device_failed">この端末のモデルが回答できませんでした。もう一度お試しください。繰り返し失敗する場合は、端末を再起動してください。</string>
     <string name="player_lookup_translation_download_failed">%1$sの翻訳モデルをダウンロードできませんでした。接続を確認してもう一度お試しいただくか、説明の言語を切り替えてください。</string>
     <string name="player_lookup_same_language">この表現はすでに%1$sなので、翻訳では代わりになりません。上で別の検索言語を選ぶと機械翻訳を表示できます。</string>
     <string name="player_lookup_failed">単語検索に失敗しました: %1$s。戻るかシートを閉じてから、もう一度調べてください。</string>
@@ -156,6 +158,8 @@
     <string name="player_lookup_limited_title">制限された検索</string>
     <string name="player_lookup_limited_off">Gemini Nano が設定でオフになっているため、辞書、機械翻訳、またはダウンロード済みならこの端末のモデルで調べます。</string>
     <string name="player_lookup_limited_unavailable">この端末では Gemini Nano を使えないため、辞書、機械翻訳、またはダウンロード済みならこの端末のモデルで調べます。</string>
+    <string name="player_lookup_limited_not_responding">Gemini Nano が応答していないため、辞書、機械翻訳、またはダウンロード済みならこの端末のモデルで調べます。端末を再起動すると直る場合があります。</string>
+    <string name="player_lookup_limited_on_device_failed">この端末のモデルが回答できなかったため、辞書または機械翻訳で調べます。もう一度お試しください。繰り返し失敗する場合は、端末を再起動してください。</string>
     <string name="player_lookup_open_settings">設定を開く</string>
     <string name="player_dictionary_card">説明を表示するには %1$s辞書（%2$s）をダウンロードしてください。</string>
     <string name="player_dictionary_card_downloading">%1$s辞書をダウンロードしています… %2$d%%</string>

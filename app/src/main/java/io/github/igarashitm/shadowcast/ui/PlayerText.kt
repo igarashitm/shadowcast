@@ -75,6 +75,10 @@ internal object PlayerText {
 
         LookupMessage.GeminiBusy -> UiText.of(R.string.player_lookup_gemini_busy)
 
+        LookupMessage.GeminiNotResponding -> UiText.of(R.string.player_lookup_gemini_not_responding)
+
+        LookupMessage.OnDeviceModelFailed -> UiText.of(R.string.player_lookup_on_device_failed)
+
         is LookupMessage.TranslationDownloadFailed ->
             UiText.of(R.string.player_lookup_translation_download_failed, languageName(message.language))
 

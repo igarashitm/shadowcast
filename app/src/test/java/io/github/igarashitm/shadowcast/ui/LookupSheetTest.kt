@@ -384,6 +384,41 @@ class LookupSheetTest {
     }
 
     @Test
+    fun whenGeminiNanoIsNotRespondingTheCardSaysSoAndKeepsTheEntryAndAskGemini() {
+        val asked = mutableListOf<LookupRequest>()
+        show(
+            LookupStack.of(
+                card(
+                    answer(AnswerSection.Dictionary("English Wiktionary", listOf(meaning), "CC BY-SA")),
+                    limited = LookupMessage.GeminiNotResponding,
+                ),
+            ),
+            askGemini = { asked += it },
+        )
+        compose.onNodeWithText("Gemini Nano isn't responding. Restarting the phone may fix it.").assertExists()
+        compose.onNodeWithText("Dictionary · English Wiktionary").assertExists()
+        compose.onNodeWithText("Ask Gemini (test)").performClick()
+        assertEquals(1, asked.size)
+        compose.onNodeWithText("ⓘ Limited").performClick()
+        compose.onNodeWithText("so lookups use the dictionary", substring = true).assertExists()
+    }
+
+    @Test
+    fun withoutAnEntryAFailedModelIsStillExplainedAboveAskGemini() {
+        show(
+            LookupStack.of(
+                card(
+                    LookupStatus.NoEntry("piece of cake", multiWord = true, translation = emptyList()),
+                    limited = LookupMessage.OnDeviceModelFailed,
+                ),
+            ),
+            askGemini = {},
+        )
+        compose.onNodeWithText("The on-device model couldn't answer.", substring = true).assertExists()
+        compose.onNodeWithText("Ask Gemini (test)").assertExists()
+    }
+
+    @Test
     fun anUnfinishedAnswerWithoutAnInContextCardWaitsBeforeOfferingAskGemini() {
         show(
             LookupStack.of(

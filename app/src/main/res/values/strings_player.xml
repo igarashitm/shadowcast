@@ -191,6 +191,8 @@
     <string name="player_lookup_gemini_download_failed">Gemini Nano download failed. Check your connection and try again.</string>
     <string name="player_lookup_gemini_unavailable">Gemini Nano isn\'t available on this device.</string>
     <string name="player_lookup_gemini_busy">Gemini Nano is busy right now, probably with another app. Try again in a moment.</string>
+    <string name="player_lookup_gemini_not_responding">Gemini Nano isn\'t responding. Restarting the phone may fix it.</string>
+    <string name="player_lookup_on_device_failed">The on-device model couldn\'t answer. Try again; if it keeps failing, restart the phone.</string>
     <!-- The argument is a language name, e.g. "Japanese". -->
     <string name="player_lookup_translation_download_failed">Couldn\'t download the %1$s translation model. Check your connection and try again, or switch the lookup language.</string>
     <string name="player_lookup_same_language">The expression is already in %1$s, so a translation can\'t stand in. Choose another lookup language above for a machine translation.</string>
@@ -214,6 +216,8 @@
     <string name="player_lookup_limited_title">Limited lookups</string>
     <string name="player_lookup_limited_off">Gemini Nano is turned off in Settings, so lookups use the dictionary, a machine translation, or the on-device model if you downloaded one.</string>
     <string name="player_lookup_limited_unavailable">Gemini Nano isn\'t available on this device, so lookups use the dictionary, a machine translation, or the on-device model if you downloaded one.</string>
+    <string name="player_lookup_limited_not_responding">Gemini Nano isn\'t responding, so lookups use the dictionary, a machine translation, or the on-device model if you downloaded one. Restarting the phone may fix it.</string>
+    <string name="player_lookup_limited_on_device_failed">The on-device model couldn\'t answer, so this lookup uses the dictionary or a machine translation. Try again; if it keeps failing, restart the phone.</string>
     <string name="player_lookup_open_settings">Open Settings</string>
     <string name="player_dictionary_card">Download the %1$s dictionary (%2$s) for explanations.</string>
     <string name="player_dictionary_card_downloading">Downloading the %1$s dictionary… %2$d%%</string>

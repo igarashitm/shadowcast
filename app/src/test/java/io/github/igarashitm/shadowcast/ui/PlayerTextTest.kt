@@ -28,6 +28,8 @@ class PlayerTextTest {
         LookupMessage.GeminiDownloadFailed,
         LookupMessage.GeminiUnavailable,
         LookupMessage.GeminiBusy,
+        LookupMessage.GeminiNotResponding,
+        LookupMessage.OnDeviceModelFailed,
         LookupMessage.TranslationDownloadFailed(LookupLanguage.JAPANESE),
         LookupMessage.SameLanguage(LookupLanguage.ENGLISH),
         LookupMessage.Failed("boom"),

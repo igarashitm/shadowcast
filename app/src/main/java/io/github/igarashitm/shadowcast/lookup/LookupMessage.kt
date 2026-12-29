@@ -15,6 +15,12 @@ sealed interface LookupMessage {
     /** AICore stayed busy, probably with another app, through every retry. */
     data object GeminiBusy : LookupMessage
 
+    /** Gemini Nano said it was available but failed; in a device report it did until the phone was restarted. */
+    data object GeminiNotResponding : LookupMessage
+
+    /** The downloaded on-device model failed, alone or after Gemini Nano did. */
+    data object OnDeviceModelFailed : LookupMessage
+
     data class TranslationDownloadFailed(val language: LookupLanguage) : LookupMessage
 
     /** Without Gemini Nano a translation can't stand in, as the expression is already in [language]. */
@@ -22,6 +28,14 @@ sealed interface LookupMessage {
 
     /** The lookup failed unexpectedly; [detail] is the error's own message, shown as it is. */
     data class Failed(val detail: String) : LookupMessage
+
+    /** No model explains for this reason, so the dictionary or a translation stands in and the card says "Limited". */
+    val limits: Boolean
+        get() = this == GeminiOff || this == GeminiUnavailable || failure
+
+    /** A model failed rather than being off or missing: worth saying on the card itself, as it can be fixed. */
+    val failure: Boolean
+        get() = this == GeminiNotResponding || this == OnDeviceModelFailed
 }
 
 /**

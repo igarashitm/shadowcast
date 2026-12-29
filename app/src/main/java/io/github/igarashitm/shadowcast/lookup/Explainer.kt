@@ -6,6 +6,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 
 sealed interface ExplainUpdate {
@@ -15,7 +17,10 @@ sealed interface ExplainUpdate {
     data class Text(val text: String) : ExplainUpdate
     data class Unavailable(val reason: LookupMessage) : ExplainUpdate
 
-    /** Gemini Nano isn't answering, for [reason] (off or unavailable); the on-device model is. */
+    /**
+     * Gemini Nano isn't answering, for [reason] (off, unavailable or failing); the on-device model
+     * is. When Gemini Nano had started, what it wrote so far is void.
+     */
     data class Limited(val reason: LookupMessage) : ExplainUpdate
 
     /**
@@ -43,9 +48,10 @@ sealed interface LookupSource {
  * Shares the model with transcription through [gate]; retries a few times when AICore is busy,
  * keeping an English answer it already has when only its translation was refused.
  *
- * Where Gemini Nano is off or unavailable, [local] may give a small open model the user has
- * downloaded (#43), asked with the same dictionary-grounded prompt through the same gate. Gemini
- * Nano stays the first choice where it works.
+ * Where Gemini Nano is off, unavailable or failing, [local] may give a small open model the user
+ * has downloaded (#43), asked with the same dictionary-grounded prompt through the same gate.
+ * Gemini Nano stays the first choice where it works. When the on-device model fails too, the lookup
+ * ends there.
  *
  * Gemini Nano explains in [LANGUAGE], the only language its Prompt API is validated for, and the
  * lookup translates that. How an on-device model's answer reaches `answerIn`, the lookup language,
@@ -66,6 +72,10 @@ class Explainer(
     private val enabled: () -> Boolean = { true },
     private val local: suspend (LookupLanguage) -> LanguageModel? = { null },
 ) {
+    /**
+     * With [geminiFailed], an earlier question of the same lookup found Gemini Nano failing, so it
+     * isn't asked again.
+     */
     fun explain(
         expression: String,
         context: String,
@@ -75,80 +85,96 @@ class Explainer(
         senses: List<String> = emptyList(),
         geminiPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
         pickFrom: List<SensePick.Numbered>? = null,
+        geminiFailed: Boolean = false,
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
-        val availability = if (enabled()) model.availability() else null
-        var chosen = model
-        if (availability == null || availability == LanguageModel.Availability.UNAVAILABLE) {
-            val onDevice = local(source)
-            if (onDevice == null) {
-                emit(
-                    ExplainUpdate.Unavailable(
-                        if (availability ==
-                            null
-                        ) {
-                            LookupMessage.GeminiOff
-                        } else {
-                            LookupMessage.GeminiUnavailable
-                        },
-                    ),
-                )
-                return@flow
-            }
-            log.i(
-                "Gemini Nano ${if (availability == null) "is off" else "isn't available"}; explaining with the on-device model",
-            )
-            emit(
-                ExplainUpdate.Limited(
-                    if (availability ==
-                        null
-                    ) {
-                        LookupMessage.GeminiOff
-                    } else {
-                        LookupMessage.GeminiUnavailable
-                    },
-                ),
-            )
-            chosen = onDevice
+        val question = Question(expression, context, about, source, answerIn, senses, pickFrom)
+        val limited = if (geminiFailed) LookupMessage.GeminiNotResponding else askGemini(question, geminiPath)
+        if (limited == null) return@flow
+        val onDevice = local(source)
+        if (onDevice == null) {
+            emit(ExplainUpdate.Unavailable(limited))
+            return@flow
         }
-        when (availability) {
-            null, LanguageModel.Availability.AVAILABLE -> Unit
+        log.i("${WHY[limited]}; explaining with the on-device model")
+        emit(ExplainUpdate.Limited(limited))
+        try {
+            ask(onDevice, question, onDevice.answerPath)
+        } catch (e: ModelFailure) {
+            log.w("${onDevice.modelName ?: "The on-device model"} failed", e.cause)
+            emit(ExplainUpdate.Unavailable(LookupMessage.OnDeviceModelFailed))
+        }
+    }
 
-            LanguageModel.Availability.DOWNLOADABLE -> {
-                emit(ExplainUpdate.DownloadingModel)
-                if (model.download() != null) {
-                    emit(ExplainUpdate.Unavailable(LookupMessage.GeminiDownloadFailed))
-                    return@flow
+    /** What a lookup asks a model: the parameters of [explain]. */
+    private class Question(
+        val expression: String,
+        val context: String,
+        val about: String?,
+        val source: LookupLanguage,
+        val answerIn: LookupLanguage?,
+        val senses: List<String>,
+        val pickFrom: List<SensePick.Numbered>?,
+    )
+
+    /**
+     * Asks Gemini Nano, if it's on and here. Returns null when it is done with the lookup, or why
+     * the on-device model has to take over. An error other than busy isn't retried: in the device
+     * report every request failed at once for over an hour, while the status stayed available.
+     */
+    private suspend fun FlowCollector<ExplainUpdate>.askGemini(question: Question, path: AnswerPath): LookupMessage? {
+        if (!enabled()) return LookupMessage.GeminiOff
+        try {
+            when (fromModel { model.availability() }) {
+                LanguageModel.Availability.AVAILABLE -> Unit
+
+                LanguageModel.Availability.DOWNLOADABLE -> {
+                    emit(ExplainUpdate.DownloadingModel)
+                    if (fromModel { model.download() } != null) {
+                        emit(ExplainUpdate.Unavailable(LookupMessage.GeminiDownloadFailed))
+                        return null
+                    }
                 }
+
+                LanguageModel.Availability.UNAVAILABLE -> return LookupMessage.GeminiUnavailable
             }
-
-            LanguageModel.Availability.UNAVAILABLE -> Unit
+            ask(model, question, path)
+            return null
+        } catch (e: ModelFailure) {
+            log.w("Gemini Nano failed", e.cause)
+            return LookupMessage.GeminiNotResponding
         }
+    }
 
-        val onDevice = chosen !== model
-        val target = answerIn?.takeIf { it != LANGUAGE }
-        val path = when {
-            target == null || pickFrom != null -> AnswerPath.ENGLISH_ML_KIT
-            onDevice -> chosen.answerPath
-            else -> geminiPath
-        }
+    /**
+     * Streams [chosen]'s answer to [question] by way of [ownPath], trying again while it is busy.
+     * Any other error of the model's is thrown as a [ModelFailure].
+     */
+    private suspend fun FlowCollector<ExplainUpdate>.ask(
+        chosen: LanguageModel,
+        question: Question,
+        ownPath: AnswerPath,
+    ) {
+        val target = question.answerIn?.takeIf { it != LANGUAGE }
+        val path = if (target == null || question.pickFrom != null) AnswerPath.ENGLISH_ML_KIT else ownPath
         val asked = if (path == AnswerPath.ENGLISH_ML_KIT) LANGUAGE else target ?: LANGUAGE
-        if (pickFrom != null) {
-            log.i("Asking ${chosen.modelName ?: "Gemini Nano"} to pick among ${pickFrom.size} dictionary senses")
+        val name = if (chosen === model) "Gemini Nano" else chosen.modelName
+        if (question.pickFrom != null) {
+            log.i("Asking ${name ?: "Gemini Nano"} to pick among ${question.pickFrom.size} dictionary senses")
         } else if (target != null) {
-            log.i("Answer path for ${if (onDevice) chosen.modelName else "Gemini Nano"}: $path")
+            log.i("Answer path for $name: $path")
         }
-        val prompt = if (pickFrom != null) {
-            SensePick.prompt(expression, context, source, pickFrom)
+        val prompt = if (question.pickFrom != null) {
+            SensePick.prompt(question.expression, question.context, question.source, question.pickFrom)
         } else {
             LookupPrompt.build(
-                expression,
-                context,
-                about,
+                question.expression,
+                question.context,
+                question.about,
                 asked.englishName.takeIf { path == AnswerPath.DIRECT },
-                source,
-                senses,
-                withExample = (answerIn ?: LANGUAGE) == source,
+                question.source,
+                question.senses,
+                withExample = (question.answerIn ?: LANGUAGE) == question.source,
             )
         }
         emit(
@@ -163,7 +189,7 @@ class Explainer(
             try {
                 gate.withModel {
                     if (path == AnswerPath.ENGLISH_SELF) {
-                        val answer = english ?: buildString { chosen.generate(prompt).collect { append(it) } }.also {
+                        val answer = english ?: buildString { answer(chosen, prompt).collect { append(it) } }.also {
                             english = it
                             log.i("Answered in English in ${clock() - started} ms; the model translates it")
                         }
@@ -172,19 +198,19 @@ class Explainer(
                             emit(ExplainUpdate.Text(answer))
                         } else {
                             val translating = clock()
-                            stream(chosen.generate(LookupPrompt.translation(expression, fields, asked, source)))
+                            val translation =
+                                LookupPrompt.translation(question.expression, fields, asked, question.source)
+                            stream(answer(chosen, translation))
                             log.i("Translated by the model in ${clock() - translating} ms")
                         }
                     } else {
-                        stream(chosen.generate(prompt))
+                        stream(answer(chosen, prompt))
                     }
                 }
                 log.i("Answered in ${clock() - started} ms")
-                return@flow
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (!ModelGate.isBusy(e)) throw e
+                return
+            } catch (e: ModelFailure) {
+                if (!ModelGate.isBusy(e.cause)) throw e
                 log.w("Gemini Nano busy (attempt $attempt of $MAX_ATTEMPTS)")
                 if (attempt < MAX_ATTEMPTS) delay(BUSY_RETRY_MS)
             }
@@ -201,12 +227,38 @@ class Explainer(
         }
     }
 
+    /**
+     * An error a model itself threw, kept apart from one thrown by whoever collects the updates (a
+     * failed translation, say): only the model's own may be answered by asking another one.
+     */
+    private class ModelFailure(override val cause: Exception) : Exception(cause)
+
+    private fun answer(chosen: LanguageModel, prompt: String): Flow<String> =
+        flow { emitAll(chosen.generate(prompt)) }.catch { e -> throw failure(e) }
+
+    private inline fun <T> fromModel(block: () -> T): T = try {
+        block()
+    } catch (e: Exception) {
+        throw failure(e)
+    }
+
+    /** [error] as a [ModelFailure]; cancellation and the JVM's own errors stay what they are. */
+    private fun failure(error: Throwable): Throwable =
+        if (error is CancellationException || error !is Exception) error else ModelFailure(error)
+
     companion object {
         /**
          * The language Gemini Nano explains in: its Prompt API is validated for English (and
          * Korean) only, so other answer languages are translated from it ([LookupEngine]).
          */
         val LANGUAGE = LookupLanguage.ENGLISH
+
+        /** Why the on-device model takes over, for the debug log. */
+        private val WHY = mapOf(
+            LookupMessage.GeminiOff to "Gemini Nano is off",
+            LookupMessage.GeminiUnavailable to "Gemini Nano isn't available",
+            LookupMessage.GeminiNotResponding to "Gemini Nano isn't responding",
+        )
 
         private const val MAX_ATTEMPTS = 3
         private const val BUSY_RETRY_MS = 1_500L
