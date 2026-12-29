@@ -16,6 +16,12 @@ package io.github.igarashitm.shadowcast.transcript
  * names made only of common words are left out of the vocabulary, a recognized run of common words
  * needs a near-identical spelling ([MAX_COMMON_SPELLING_RATIO]) to be replaced, and a replacement
  * that would only change a word's number (plural or singular) is never made.
+ *
+ * The list lacks some words that are just as ordinary, and one of them used to give its whole run
+ * the loose limits (Pixel report: "like I'm" became "Like Kimi", "am I wrong" became "Am I Using").
+ * So [ordinary] also counts single letters ("I"), contractions, fillers and short acronyms as
+ * common, in the names as well as in what was heard, and a run with only one other word among
+ * three gets limits in between ([MAX_MOSTLY_COMMON_SPELLING_RATIO]).
  */
 class NameCorrector(names: Collection<String>, private val common: Set<String> = emptySet()) : NameFixer {
     private class Name(val words: List<String>, val key: String, val plain: String)
@@ -25,7 +31,7 @@ class NameCorrector(names: Collection<String>, private val common: Set<String> =
         .filter { it.isNotEmpty() }
         .distinct()
         .map { name -> name.split(' ').filter { it.isNotEmpty() } }
-        .filter { words -> !words.all { plain(it) in common } }
+        .filter { words -> !words.all(::ordinary) }
         .map { words -> Name(words, phoneticKey(words.joinToString("")), plain(words.joinToString(" "))) }
         .groupBy { it.words.size }
 
@@ -76,15 +82,35 @@ class NameCorrector(names: Collection<String>, private val common: Set<String> =
         if (n == 1 && joined.length < MIN_SINGLE_LENGTH) return null
         val heard = plain(run.joinToString(" "))
         val key = phoneticKey(joined)
-        val ordinary = run.all { plain(it) in common }
-        val maxRatio = if (ordinary) MAX_COMMON_SPELLING_RATIO else MAX_SPELLING_RATIO
+        val others = run.count { !ordinary(it) }
+        val mostlyOrdinary = others * 2 < n
+        val maxRatio = when {
+            others == 0 -> MAX_COMMON_SPELLING_RATIO
+            mostlyOrdinary -> MAX_MOSTLY_COMMON_SPELLING_RATIO
+            else -> MAX_SPELLING_RATIO
+        }
         return candidates
             .filter { it.plain != heard && !onlyNumberDiffers(it.plain, heard) }
-            .filter { distance(it.key, key) <= (if (key.length >= LONG_KEY && !ordinary) 1 else 0) }
+            .filter { distance(it.key, key) <= (if (key.length >= LONG_KEY && !mostlyOrdinary) 1 else 0) }
             .map { it to distance(it.plain, heard).toDouble() / maxOf(it.plain.length, heard.length) }
             .filter { (_, ratio) -> ratio <= maxRatio }
             .minByOrNull { it.second }
             ?.first
+    }
+
+    /**
+     * [word], as written, is an everyday word rather than part of a name: in [common], or one of the
+     * kinds that list leaves out. Without a list nothing is, as before.
+     */
+    private fun ordinary(word: String): Boolean {
+        if (common.isEmpty()) return false
+        val text = word.replace('’', '\'').trim { !it.isLetterOrDigit() }
+        val plain = plain(text)
+        if (plain in common || plain in FILLERS || plain.length == 1) return true
+        if (text.length <= MAX_ACRONYM_LENGTH && text.all { it.isUpperCase() }) return true
+        if (text.endsWith("n't", ignoreCase = true)) return true
+        val base = text.substringBeforeLast('\'', "")
+        return base.isNotEmpty() && text.substringAfterLast('\'').lowercase() in CONTRACTED && ordinary(base)
     }
 
     companion object {
@@ -95,6 +121,16 @@ class NameCorrector(names: Collection<String>, private val common: Set<String> =
 
         /** A run of common words is replaced only when it is spelled almost like the name. */
         private const val MAX_COMMON_SPELLING_RATIO = 0.15
+
+        /** A run with fewer other words than common ones has to sound the same and be spelled closely. */
+        private const val MAX_MOSTLY_COMMON_SPELLING_RATIO = 0.25
+
+        /** "AI", "US", "NASA": said often enough that a run around one is no sign of a name. */
+        private const val MAX_ACRONYM_LENGTH = 4
+
+        /** What a contraction adds to its word: "I'm", "they've", "that's". */
+        private val CONTRACTED = setOf("m", "s", "re", "ve", "ll", "d")
+        private val FILLERS = setOf("um", "umm", "uh", "uhm", "er", "erm", "hm", "hmm", "mm", "mhm", "yeah", "gotta")
         private val SENTENCE_BREAK = Regex("[.!?:;\\n()\\[\\]\"“”|•]+")
         private val WORD_BREAK = Regex("[\\s,/]+")
 

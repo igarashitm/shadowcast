@@ -116,6 +116,28 @@ class NameCorrectorTest {
     }
 
     @Test
+    fun contractionsFillersLettersAndAcronymsAreNoSignOfAName() {
+        val pixel = NameCorrector(listOf("Like Kimi", "AI Era", "Am I Using"), common)
+        for (text in listOf("like I'm", "like I’m", "AI or", "am I wrong?", "Um I think")) {
+            assertEquals(text, fixed(pixel, text))
+        }
+        assertEquals("the real name is still corrected", "Like Kimi", fixed(pixel, "Like Kimmi"))
+    }
+
+    @Test
+    fun namesMadeOfLettersAndAcronymsAndCommonWordsLeaveTheVocabulary() {
+        assertTrue(NameCorrector(listOf("Am I Using", "AI Era", "What's Next", "Don't Panic"), common).isEmpty)
+        assertTrue(!NameCorrector(listOf("Jamison's"), common).isEmpty)
+    }
+
+    @Test
+    fun aRunWithOneUncommonWordAmongThreeNeedsACloserMatch() {
+        val show = NameCorrector(listOf("Ask Doctor Jamison"), common)
+        assertEquals("Ask Doctor Jamison today", fixed(show, "Ask doctor Jameson today"))
+        assertEquals("Ask daughter Jimson today", fixed(show, "Ask daughter Jimson today"))
+    }
+
+    @Test
     fun namesMadeOfCommonWordsLeaveTheVocabulary() {
         val withShould = NameCorrector(listOf("Should"), common)
         assertTrue(withShould.isEmpty)
