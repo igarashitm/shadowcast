@@ -46,8 +46,9 @@ enum class QuestionStyle(val label: String) {
  * The text "Ask Gemini" hands to the Gemini app (#89): a short question in the lookup language
  * about the expression, then the same passage the lookup prompt explains it in. English and
  * Japanese have their own wording; other lookup languages ask in English and name the language to
- * answer in, which Gemini follows. A [QuestionStyle.LEARNER] question asks for examples in the
- * expression's language, translated when the answer is in another one. Nothing here is logged: it's podcast text.
+ * answer in, which Gemini follows. A [QuestionStyle.LEARNER] question names the expression's language
+ * as the one being learned and asks for examples in it, translated when the answer is in another one.
+ * Nothing here is logged: it's podcast text.
  */
 object GeminiQuestion {
     /** The longest passage sent, kept around the expression so a long selection context stays on topic. */
@@ -77,14 +78,14 @@ object GeminiQuestion {
         if (answer.code == LookupLanguage.JAPANESE.code) {
             val language = Locale.forLanguageTag(source.code).getDisplayLanguage(Locale.JAPANESE)
             return listOf(
-                "「$expression」について、学習者向けに短く説明してください。",
+                "「$expression」について、${language}学習者向けに短く説明してください。",
                 "・この文脈での意味",
                 "・ニュアンスや使う場面（くだけた表現か、改まった表現かなど）",
                 if (translated) "・${language}の例文を1〜2つ（それぞれ日本語訳つき）" else "・例文を1〜2つ",
             ).joinToString("\n")
         }
         return listOfNotNull(
-            "Explain \"$expression\" to a language learner. Keep the answer short:",
+            "Explain \"$expression\" to a learner of ${source.englishName}. Keep the answer short:",
             "- what it means in this context",
             "- its nuance or register, e.g. casual, formal or idiomatic",
             "- one or two example sentences" +

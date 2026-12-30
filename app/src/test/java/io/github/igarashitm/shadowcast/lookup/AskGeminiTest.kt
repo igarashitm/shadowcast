@@ -37,7 +37,7 @@ class AskGeminiTest {
     fun aLearnerQuestionAsksForMeaningNuanceAndExamples() {
         assertEquals(
             """
-            Explain "piece of cake" to a language learner. Keep the answer short:
+            Explain "piece of cake" to a learner of English. Keep the answer short:
             - what it means in this context
             - its nuance or register, e.g. casual, formal or idiomatic
             - one or two example sentences
@@ -55,7 +55,7 @@ class AskGeminiTest {
     fun aJapaneseLearnerQuestionAsksForTranslatedExamplesInTheEpisodesLanguage() {
         assertEquals(
             """
-            「piece of cake」について、学習者向けに短く説明してください。
+            「piece of cake」について、英語学習者向けに短く説明してください。
             ・この文脈での意味
             ・ニュアンスや使う場面（くだけた表現か、改まった表現かなど）
             ・英語の例文を1〜2つ（それぞれ日本語訳つき）
@@ -69,6 +69,7 @@ class AskGeminiTest {
         )
         val sameLanguage = LookupRequest("朝飯前", "", null, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE)
         val question = GeminiQuestion.of(sameLanguage, QuestionStyle.LEARNER)
+        assertTrue(question, question.startsWith("「朝飯前」について、日本語学習者向けに短く説明してください。\n"))
         assertTrue(question, question.endsWith("・例文を1〜2つ"))
     }
 
@@ -76,8 +77,21 @@ class AskGeminiTest {
     fun aLearnerQuestionInAnotherLanguageNamesItForTheAnswerAndTheTranslations() {
         val question =
             GeminiQuestion.of(request("cake", "A cake.", LookupLanguage.of("fr")), QuestionStyle.LEARNER)
+        assertTrue(question, question.startsWith("Explain \"cake\" to a learner of English. Keep the answer short:\n"))
         assertTrue(question, "example sentences in English, each translated into French\n" in question)
         assertTrue(question, "Please answer in French.\n\n\"A cake.\"" in question)
+    }
+
+    @Test
+    fun aLearnerQuestionNamesTheEpisodesLanguageAsTheOneBeingLearned() {
+        for (answer in listOf(LookupLanguage.ENGLISH, LookupLanguage.of("fr"))) {
+            val request = LookupRequest("朝飯前", "", null, LookupLanguage.JAPANESE, answer)
+            val question = GeminiQuestion.of(request, QuestionStyle.LEARNER)
+            assertTrue(
+                question,
+                question.startsWith("Explain \"朝飯前\" to a learner of Japanese. Keep the answer short:\n"),
+            )
+        }
     }
 
     @Test
