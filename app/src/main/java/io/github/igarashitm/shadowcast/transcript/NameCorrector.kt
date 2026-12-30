@@ -22,6 +22,9 @@ package io.github.igarashitm.shadowcast.transcript
  * So [ordinary] also counts single letters ("I"), contractions, fillers and short acronyms as
  * common, in the names as well as in what was heard, and a run with only one other word among
  * three gets limits in between ([MAX_MOSTLY_COMMON_SPELLING_RATIO]).
+ *
+ * A name next to an ordinary word can lend it the loose limits as well ("host Eric" became "List
+ * Eric"), so an ordinary word is never replaced by another one that isn't spelled closely.
  */
 class NameCorrector(names: Collection<String>, private val common: Set<String> = emptySet()) : NameFixer {
     private class Name(val words: List<String>, val key: String, val plain: String)
@@ -91,11 +94,20 @@ class NameCorrector(names: Collection<String>, private val common: Set<String> =
         }
         return candidates
             .filter { it.plain != heard && !onlyNumberDiffers(it.plain, heard) }
+            .filter { !swapsOrdinaryWords(run, it.words) }
             .filter { distance(it.key, key) <= (if (key.length >= LONG_KEY && !mostlyOrdinary) 1 else 0) }
             .map { it to distance(it.plain, heard).toDouble() / maxOf(it.plain.length, heard.length) }
             .filter { (_, ratio) -> ratio <= maxRatio }
             .minByOrNull { it.second }
             ?.first
+    }
+
+    /** Writing [name] for [run] would put an ordinary word in place of a clearly different ordinary word. */
+    private fun swapsOrdinaryWords(run: List<String>, name: List<String>): Boolean = run.zip(name).any { (from, to) ->
+        val a = plain(from)
+        val b = plain(to)
+        ordinary(from) && ordinary(to) &&
+            distance(a, b) > MAX_MOSTLY_COMMON_SPELLING_RATIO * maxOf(a.length, b.length)
     }
 
     /**
@@ -131,8 +143,10 @@ class NameCorrector(names: Collection<String>, private val common: Set<String> =
         /** What a contraction adds to its word: "I'm", "they've", "that's". */
         private val CONTRACTED = setOf("m", "s", "re", "ve", "ll", "d")
         private val FILLERS = setOf("um", "umm", "uh", "uhm", "er", "erm", "hm", "hmm", "mm", "mhm", "yeah", "gotta")
-        private val SENTENCE_BREAK = Regex("[.!?:;\\n()\\[\\]\"“”|•]+")
-        private val WORD_BREAK = Regex("[\\s,/]+")
+
+        /** Where a name ends in the metadata: "The Punch List, Eric Goranson" is two names, with no "List Eric". */
+        private val NAME_BREAK = Regex("[.!?:;,/\\n()\\[\\]\"“”|•]+")
+        private val WORD_BREAK = Regex("\\s+")
 
         private val COMMON = setOf(
             "the", "and", "for", "with", "this", "that", "from", "your", "you", "our", "are", "was", "were",
@@ -153,7 +167,7 @@ class NameCorrector(names: Collection<String>, private val common: Set<String> =
         fun namesIn(texts: List<String>): List<String> {
             val out = LinkedHashSet<String>()
             for (text in texts) {
-                for (sentence in text.split(SENTENCE_BREAK)) {
+                for (sentence in text.split(NAME_BREAK)) {
                     for (run in capitalizedRuns(sentence)) addNames(run, out)
                 }
             }

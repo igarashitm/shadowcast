@@ -154,4 +154,22 @@ class NameCorrectorTest {
         val plural = NameCorrector(listOf("Tech Company"))
         assertEquals("Tech companies hire", fixed(plural, "Tech companies hire"))
     }
+
+    @Test
+    fun aNameIsNotJoinedAcrossACommaOrSlash() {
+        for (text in listOf("The Punch List, Eric Goranson", "The Punch List/Eric Goranson")) {
+            val names = NameCorrector.namesIn(listOf(text))
+            assertTrue(names.toString(), names.none { "List Eric" in it })
+            assertTrue(names.toString(), "Punch List" in names && "Eric Goranson" in names)
+            val show = NameCorrector(names, common)
+            assertEquals("with your host Eric Goranson", fixed(show, "with your host Eric Gorinson"))
+        }
+    }
+
+    @Test
+    fun anOrdinaryWordIsNotSwappedForAnotherNextToAName() {
+        val show = NameCorrector(NameCorrector.namesIn(listOf("The Punch List Eric Goranson")), common)
+        assertEquals("with your host Eric today", fixed(show, "with your host Eric today"))
+        assertEquals("with your host Eric Goranson", fixed(show, "with your host Eric Gorinson"))
+    }
 }
