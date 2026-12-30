@@ -34,9 +34,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -142,7 +144,12 @@ fun LookupSheet(
     if (explainingLimited && limited != null) {
         LimitedDialog(limited, actions, onDismiss = { explainingLimited = false })
     }
-    ModalBottomSheet(onDismissRequest = actions.onDismiss) {
+    val sheet = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    ModalBottomSheet(
+        onDismissRequest = actions.onDismiss,
+        modifier = Modifier.settlingWhenStuck(sheet),
+        sheetState = sheet,
+    ) {
         BackHandler(enabled = stack.canGoBack, onBack = actions.onBack)
         Column(
             Modifier
