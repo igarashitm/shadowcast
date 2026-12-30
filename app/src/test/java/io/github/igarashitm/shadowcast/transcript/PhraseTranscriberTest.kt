@@ -139,7 +139,7 @@ class PhraseTranscriberTest {
         val phrases = transcriber(recognizer)
         phrases.transcribe(phrase(0, 2_000))
 
-        assertEquals(PhraseTranscriber.MAX_TRANSIENT_RETRIES * 2, recognizer.resets)
+        assertEquals(PhraseTranscriber.MAX_BUSY_RETRIES * 2, recognizer.resets)
         assertEquals(2, phrases.stats.errors)
     }
 
@@ -499,6 +499,176 @@ class PhraseTranscriberTest {
         assertEquals(4, recognizer.calls.size)
         assertTrue(log.lines.any { it.contains("(head)") })
         assertTrue(log.lines.any { it.contains("(remainder)") })
+    }
+
+    private val invalid = "ErrorResponse INVALID_REQUEST"
+
+    private fun rejecting(vararg ranges: LongRange) = FakeRecognizer { call ->
+        if (ranges.any { call.voicedStartMs in it }) error(invalid, call.padMs) else text("all good here", call.padMs)
+    }
+
+    @Test
+    fun aRejectedPieceBecomesAGapOnceALaterPhraseWorks() = runTest {
+        val recognizer = rejecting(2_000L..3_999L)
+        val phrases = transcriber(recognizer)
+        assertEquals(1, phrases.transcribe(phrase(0, 2_000)).size)
+        assertEquals("held back", emptyList<TranscriptSegment>(), phrases.transcribe(phrase(2_000, 6_000)))
+        assertEquals("a retry with a new recognizer, then one with other audio", 4, recognizer.calls.size)
+        assertTrue(recognizer.calls.last().leadIn)
+        assertEquals("no waiting", 0L, currentTime)
+
+        val segments = phrases.transcribe(phrase(6_000, 8_000))
+        assertEquals(listOf(1, 2), segments.map { it.index })
+        assertTrue(segments[0].words.isEmpty())
+        assertEquals(2_000L to 6_000L, segments[0].startMs to segments[0].endMs)
+        assertEquals(listOf(3, 4, 5), segments[1].words.map { it.index })
+        assertEquals(emptyList<TranscriptSegment>(), phrases.finish())
+    }
+
+    @Test
+    fun aRejectedPieceThatWorksWithANewRecognizerIsKept() = runTest {
+        var broken = true
+        val recognizer = object : PhraseRecognizer {
+            override suspend fun recognize(phrase: Phrase, padMs: Long) =
+                if (broken) error(invalid) else text("Back again now")
+
+            override suspend fun reset() {
+                broken = false
+            }
+        }
+        val phrases = transcriber(recognizer)
+        assertEquals(3, phrases.transcribe(phrase(0, 2_000)).single().words.size)
+        assertEquals(0L, currentTime)
+        assertEquals(0, phrases.stats.errors)
+    }
+
+    @Test
+    fun aRecognizerIsReplacedAfterARejectionSoTheNextPhraseIsntRejectedToo() = runTest {
+        var broken = false
+        val recognizer = object : PhraseRecognizer {
+            override suspend fun recognize(phrase: Phrase, padMs: Long): RecognitionResult {
+                if (phrase.voicedStartMs == 0L) broken = true
+                return if (broken) error(invalid) else text("all good here")
+            }
+
+            override suspend fun reset() {
+                broken = false
+            }
+        }
+        val phrases = transcriber(recognizer)
+        phrases.transcribe(phrase(0, 2_000))
+        val segments = phrases.transcribe(phrase(2_000, 4_000))
+        assertEquals(listOf(0, 3), segments.map { it.words.size })
+    }
+
+    @Test
+    fun aSparsePhraseKeepsItsWordsWhenItsHalvesFail() = runTest {
+        for (failure in listOf(invalid, "ErrorResponse ENGINE", "ErrorResponse BUSY")) {
+            val recognizer = FakeRecognizer { call ->
+                if (!call.leadIn && call.endMs - call.startMs == 12_000L) text("la la") else error(failure, call.padMs)
+            }
+            val segment = transcriber(recognizer).transcribe(phrase(0, 12_000)).single()
+            assertEquals(failure, listOf("la", "la"), segment.words.map { it.text })
+            assertEquals(12_000L, segment.endMs)
+        }
+    }
+
+    @Test
+    fun aSparsePhraseKeepsItsWordsWhenOnlyOneHalfFails() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            when {
+                !call.leadIn && call.endMs - call.startMs == 8_000L -> text("I love it")
+                call.startMs == 0L && !call.leadIn -> text("So this is what we were talking about yesterday")
+                else -> error(invalid, call.padMs)
+            }
+        }
+        val segment = transcriber(recognizer).transcribe(phrase(0, 8_000)).single()
+        assertEquals("I love it", segment.words.joinToString(" ") { it.text })
+    }
+
+    @Test
+    fun anEngineGoneWhileImprovingAPhraseStopsAtTheNextOne() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            if (!call.leadIn && call.startMs == 0L &&
+                call.endMs == 12_000L
+            ) {
+                text("la la")
+            } else {
+                error("ErrorResponse ENGINE")
+            }
+        }
+        val phrases = transcriber(recognizer)
+        assertEquals(2, phrases.transcribe(phrase(0, 12_000)).single().words.size)
+        try {
+            phrases.transcribe(phrase(12_000, 14_000))
+            fail("expected to stop")
+        } catch (e: TranscriptionException) {
+            assertEquals(TranscriptionError.KeepsFailing("ErrorResponse ENGINE"), e.error)
+        }
+    }
+
+    @Test
+    fun aRejectedFirstOrLastPhraseIsAGap() = runTest {
+        val phrases = transcriber(rejecting(0L..1_999L, 4_000L..5_999L))
+        assertEquals(emptyList<TranscriptSegment>(), phrases.transcribe(phrase(0, 2_000)))
+        assertEquals(listOf(0, 3), phrases.transcribe(phrase(2_000, 4_000)).map { it.words.size })
+        assertEquals(emptyList<TranscriptSegment>(), phrases.transcribe(phrase(4_000, 6_000)))
+        val last = phrases.finish().single()
+        assertEquals(2, last.index)
+        assertEquals(4_000L to 6_000L, last.startMs to last.endMs)
+    }
+
+    /** Feeds [phrases] two-second phrases until it stops; returns how many it took and what it returned. */
+    private suspend fun untilStopped(phrases: PhraseTranscriber, from: Int = 0): Pair<Int, List<TranscriptSegment>> {
+        val segments = mutableListOf<TranscriptSegment>()
+        for (i in from until 100) {
+            try {
+                segments += phrases.transcribe(phrase(i * 2_000L, (i + 1) * 2_000L))
+            } catch (e: TranscriptionException) {
+                assertEquals(TranscriptionError.KeepsFailing(invalid), e.error)
+                return i + 1 - from to segments
+            }
+        }
+        throw AssertionError("never stopped")
+    }
+
+    @Test
+    fun rejectingEverythingStopsWithoutSavingGaps() = runTest {
+        val (count, segments) = untilStopped(transcriber(FakeRecognizer { error(invalid) }))
+        assertEquals(PhraseTranscriber.MAX_REJECTED, count)
+        assertEquals(emptyList<TranscriptSegment>(), segments)
+
+        val afterWorking = untilStopped(transcriber(rejecting(2_000L..Long.MAX_VALUE)))
+        assertEquals(PhraseTranscriber.MAX_REJECTED_AFTER_WORKING + 1, afterWorking.first)
+        assertEquals("only the good phrase", 1, afterWorking.second.size)
+    }
+
+    @Test
+    fun aShortEpisodeRejectedAsAWholeIsNotComplete() = runTest {
+        val phrases = transcriber(FakeRecognizer { error(invalid) })
+        phrases.transcribe(phrase(0, 2_000))
+        try {
+            phrases.finish()
+            fail("expected to stop")
+        } catch (e: TranscriptionException) {
+            assertEquals(TranscriptionError.KeepsFailing(invalid), e.error)
+        }
+    }
+
+    @Test
+    fun resumingGoesPastPiecesThatAreRejectedAgain() = runTest {
+        val resume = ResumePoint(4_000, 2, 6)
+        val phrases = transcriber(rejecting(4_000L..9_999L), resume)
+        for (start in listOf(4_000L, 6_000L, 8_000L)) {
+            assertEquals(emptyList<TranscriptSegment>(), phrases.transcribe(phrase(start, start + 2_000)))
+        }
+        val segments = phrases.transcribe(phrase(10_000, 12_000))
+        assertEquals(listOf(2, 3, 4, 5), segments.map { it.index })
+        assertEquals(listOf(6, 7, 8), segments.last().words.map { it.index })
+
+        val ending = transcriber(rejecting(4_000L..9_999L), resume)
+        ending.transcribe(phrase(4_000, 6_000))
+        assertEquals("the end of the episode", 1, ending.finish().size)
     }
 
     private class FakeEmbedder : SpeakerEmbedder {

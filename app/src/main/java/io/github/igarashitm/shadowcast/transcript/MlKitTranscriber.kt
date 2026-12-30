@@ -81,6 +81,7 @@ class MlKitTranscriber(
                 for (phrase in segmenter.feed(pcm)) emitPhrase(phrases, phrase, speakers)
             }
             for (phrase in segmenter.flush()) emitPhrase(phrases, phrase, speakers)
+            for (gap in phrases.finish()) emit(TranscriptionUpdate.Segment(gap, processedMs = gap.endMs))
             val stats = phrases.stats
             DebugLog.i(TAG, "Finished: ${stats.phrases} phrases, ${stats.empty} empty, ${stats.errors} errors")
             emit(TranscriptionUpdate.Finished)

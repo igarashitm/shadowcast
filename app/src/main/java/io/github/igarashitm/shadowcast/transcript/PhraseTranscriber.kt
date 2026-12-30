@@ -40,8 +40,17 @@ data class RecognitionResult(
 ) {
     val noSpeech: Boolean get() = error?.contains("NO_SPEECH") == true
 
-    /** The model was busy or the recognizer broken by that; retrying with a new one helps. */
-    val transient: Boolean get() = error?.let { it.contains("BUSY") || it.contains("INVALID_REQUEST") } == true
+    /**
+     * The recognizer refused the request. Mostly it's about the audio, the same piece failing every
+     * time; but a recognizer interrupted by a busy model also answers this until it's recreated.
+     */
+    val rejected: Boolean get() = error?.contains("INVALID_REQUEST") == true
+
+    /** The model was busy with something else; waiting and retrying with a new recognizer helps. */
+    val busy: Boolean get() = !rejected && error?.contains("BUSY") == true
+
+    /** Recognition failed, rather than finding no speech. */
+    val failed: Boolean get() = error != null && !noSpeech
 
     val wordCount: Int get() = WordTimingEstimator.tokenize(text).size
 
@@ -66,7 +75,15 @@ data class RecognitionResult(
  *   ("head"): the start is recognized again with the audio before it. At most one of each per
  *   phrase, and neither splits further, which bounds the cost;
  * - a busy model (e.g. a lookup running): wait, recreate the recognizer and try again;
+ * - a rejected request (INVALID_REQUEST, mostly about the audio): recreate the recognizer and try
+ *   once more, once per phrase; a whole phrase still rejected is tried once with other audio around
+ *   it, and then left as a gap;
  * - errors in a row: stop instead of saving an empty transcript as complete.
+ *
+ * A failed attempt to improve a phrase never costs the words already recognized for it. A phrase
+ * the recognizer never answered is held back until it answers a later one, which shows that the
+ * audio was the problem; so a recognizer that stopped working leaves no gaps in the transcript, and
+ * a resumed transcription starts at the first phrase it didn't answer. Call [finish] after the last.
  *
  * Segment and word indices continue from [resume]. Word times are estimated by [WordTimingEstimator].
  * A lead-in retry falls back to the silence-padded ladder when it still finds no words of the
@@ -75,7 +92,7 @@ data class RecognitionResult(
 class PhraseTranscriber(
     private val recognizer: PhraseRecognizer,
     private val gate: ModelGate,
-    resume: ResumePoint,
+    private val resume: ResumePoint,
     private val log: Logger,
     private val clock: () -> Long = System::currentTimeMillis,
     corrector: NameFixer? = null,
@@ -89,6 +106,23 @@ class PhraseTranscriber(
     private var errors = 0
     private var consecutiveErrors = 0
     private var lastError: String? = null
+    private var failure = ""
+
+    /** Segments of the phrases since the recognizer last answered, and how many of those it rejected. */
+    private val held = mutableListOf<TranscriptSegment>()
+    private var rejectedPhrases = 0
+
+    /** The recognizer answered at least once in this run, with words or with no speech. */
+    private var worked = false
+
+    /** The last request was rejected, so the recognizer may be broken: recreate it before the next one. */
+    private var suspect = false
+
+    /** What happened so far in the current phrase. */
+    private var answered = false
+    private var hasWords = false
+    private var rejected = false
+    private var recreated = false
     private val onsets = OnsetCalibrator()
     private val finisher = SegmentFinisher(corrector, speakers, log, clock)
     private val leadInTokens = (leadInMs / MS_PER_KNOWN_TOKEN).toInt().coerceAtLeast(1)
@@ -96,13 +130,45 @@ class PhraseTranscriber(
 
     val stats: TranscriptionStats get() = TranscriptionStats(phrases, empty, errors, lastError)
 
-    /** Recognizes [phrase] and returns its segments: usually one, more when it had to be split. */
+    /**
+     * Recognizes [phrase] and returns its segments: usually one, more when it had to be split or
+     * phrases before it were held back, and none when it is held back itself.
+     */
     suspend fun transcribe(phrase: Phrase): List<TranscriptSegment> {
+        answered = false
+        hasWords = false
+        rejected = false
+        recreated = false
         val before = previous?.takeIf { it.endMs == phrase.startMs }
         val parts = recovered(recognizeSplittingSparse(phrase, depth = 0, label = "", before), before)
-        previous = leadInAfter(before, phrase, parts.joinToString(" ") { it.second.text })
-        return parts.map { (part, result) -> finisher.finish(part, segment(part, result)) }
+        previous = if (answered) leadInAfter(before, phrase, parts.joinToString(" ") { it.second.text }) else null
+        held += parts.map { (part, result) -> finisher.finish(part, segment(part, result)) }
+        if (!answered) {
+            if (rejected && ++rejectedPhrases >= if (worked) MAX_REJECTED_AFTER_WORKING else MAX_REJECTED) {
+                throw keepsFailing()
+            }
+            return emptyList()
+        }
+        worked = true
+        rejectedPhrases = 0
+        return release()
     }
+
+    /**
+     * The segments still held back after the last phrase, as gaps. Throws when the recognizer never
+     * answered and there is no earlier transcript either: an empty one isn't complete.
+     */
+    fun finish(): List<TranscriptSegment> {
+        if (held.isNotEmpty() && !worked && resume.nextWordIndex == 0) throw keepsFailing()
+        return release()
+    }
+
+    private fun release(): List<TranscriptSegment> = held.toList().also { held.clear() }
+
+    private fun keepsFailing() = TranscriptionException(
+        TranscriptionError.KeepsFailing(failure),
+        "Speech recognition keeps failing: $failure",
+    )
 
     private fun leadInAfter(before: LeadIn?, phrase: Phrase, text: String): LeadIn? = if (leadInMs <= 0) {
         null
@@ -131,7 +197,8 @@ class PhraseTranscriber(
             )
         val wholeWords = WordTimingEstimator.tokenize(single.text).size
         val partWords = parts.sumOf { WordTimingEstimator.tokenize(it.second.text).size }
-        val useParts = SparseSplit.preferParts(single.text, parts.map { it.second.text })
+        val useParts = parts.none { it.second.failed } &&
+            SparseSplit.preferParts(single.text, parts.map { it.second.text })
         log.i(
             "  sparse split ${phrase.startMs}-${phrase.endMs} ms: whole $wholeWords words, halves $partWords words; " +
                 "using ${if (useParts) "halves" else "whole"}",
@@ -143,7 +210,8 @@ class PhraseTranscriber(
      * Recognizes [phrase], retrying when it finds no words. [leadIn] is the audio right before it,
      * or null when there is none to send. A [piece] of a split phrase tries its lead-in first, since
      * it most likely starts mid-sentence; a whole phrase tries it after recognizing on its own found
-     * no speech (other errors aren't about where the audio starts).
+     * no speech (other errors aren't about where the audio starts). A rejected request ends the
+     * retries, but for one with other audio around a whole phrase: that sometimes gets it through.
      */
     private suspend fun recognizeWithRetry(
         phrase: Phrase,
@@ -159,6 +227,15 @@ class PhraseTranscriber(
             recognizeLogged(phrase, label = label, padMs = 0)
         }
         if (result.text.isNotEmpty()) return listOf(phrase to result)
+        if (result.rejected) {
+            if (piece) return listOf(phrase to result)
+            val again = if (leadIn != null) {
+                recognizeLogged(phrase, label = "$label (rejected, lead-in)", padMs = 0, leadIn = leadIn)
+            } else {
+                recognizeLogged(phrase, label = "$label (rejected, padded)", padMs = RETRY_PAD_MS)
+            }
+            return listOf(phrase to again)
+        }
 
         if (!piece && leadIn != null && result.noSpeech) {
             val led = recognizeLogged(phrase, label = "$label (retry, lead-in)", padMs = 0, leadIn = leadIn)
@@ -166,7 +243,7 @@ class PhraseTranscriber(
         }
 
         val padded = recognizeLogged(phrase, label = "$label (retry, padded)", padMs = RETRY_PAD_MS)
-        if (padded.text.isNotEmpty()) return listOf(phrase to padded)
+        if (padded.text.isNotEmpty() || padded.rejected) return listOf(phrase to padded)
 
         val halves = phrase.splitAtQuietest() ?: return listOf(phrase to padded)
         val first = recognizeHalf(halves.first, "$label (retry 1/2)", leadIn)
@@ -297,7 +374,9 @@ class PhraseTranscriber(
 
     /**
      * Recognizes [phrase], with [leadIn] sent ahead of it when given and its words removed again;
-     * [reason] tags the lead-in log line (both-choice, remainder, head).
+     * [reason] tags the lead-in log line (both-choice, remainder, head). Once errors in a row say
+     * that recognition stopped working, a phrase that has words already isn't improved further: it's
+     * kept, and the next one stops the transcription.
      */
     private suspend fun recognizeLogged(
         phrase: Phrase,
@@ -306,6 +385,9 @@ class PhraseTranscriber(
         leadIn: LeadIn? = null,
         reason: String? = null,
     ): RecognitionResult {
+        if (hasWords && consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+            return RecognitionResult("", failure, "not asked", emptyList(), 0, padMs)
+        }
         val sent = leadIn?.let {
             Phrase(
                 startMs = phrase.startMs - it.durationMs,
@@ -316,15 +398,26 @@ class PhraseTranscriber(
             )
         } ?: phrase
         val started = clock()
+        if (suspect) recognizer.reset()
         var result = gate.withModel { recognizer.recognize(sent, padMs) }
         var attempt = 0
-        while (result.transient && attempt < MAX_TRANSIENT_RETRIES) {
-            attempt++
-            log.w("Model busy (${result.error}); retry $attempt in ${attempt}s with a new recognizer")
-            delay(1_000L * attempt)
+        while (true) {
+            if (result.busy && attempt < MAX_BUSY_RETRIES) {
+                attempt++
+                log.w("Model busy (${result.error}); retry $attempt in ${attempt}s with a new recognizer")
+                delay(1_000L * attempt)
+            } else if (result.rejected && !recreated) {
+                recreated = true
+                log.w("Request rejected (${result.error}); trying once more with a new recognizer")
+            } else {
+                break
+            }
             recognizer.reset()
             result = gate.withModel { recognizer.recognize(sent, padMs) }
         }
+        suspect = result.rejected
+        if (!result.failed) answered = true
+        if (result.text.isNotEmpty()) hasWords = true
         val elapsed = clock() - started
         phrases++
         log.i(
@@ -340,18 +433,21 @@ class PhraseTranscriber(
 
             result.noSpeech -> lastError = result.error
 
+            result.rejected -> {
+                errors++
+                rejected = true
+                failure = result.error.orEmpty()
+                lastError = result.error
+            }
+
             else -> {
                 errors++
                 consecutiveErrors++
+                failure = result.error.orEmpty()
                 lastError = result.error
-                if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
-                    // Something systematic (permission, engine failure): stop instead of running through
-                    // the whole episode and saving an empty transcript as "complete".
-                    throw TranscriptionException(
-                        TranscriptionError.KeepsFailing(result.error.orEmpty()),
-                        "Speech recognition keeps failing: ${result.error}",
-                    )
-                }
+                // Something systematic (permission, engine failure): stop instead of running through
+                // the whole episode and saving an empty transcript as "complete".
+                if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS && !hasWords) throw keepsFailing()
             }
         }
         return if (leadIn == null) result else withoutLeadIn(phrase, result, leadIn, reason)
@@ -471,6 +567,12 @@ class PhraseTranscriber(
         private const val MS_PER_KNOWN_TOKEN = 200L
 
         const val MAX_CONSECUTIVE_ERRORS = 3
-        const val MAX_TRANSIENT_RETRIES = 5
+        const val MAX_BUSY_RETRIES = 5
+
+        /** Phrases rejected in a row that mean recognition doesn't work, when nothing in this run says it does. */
+        const val MAX_REJECTED = 10
+
+        /** The same once the recognizer has answered in this run: a long stretch of music can be rejected. */
+        const val MAX_REJECTED_AFTER_WORKING = 30
     }
 }
