@@ -82,8 +82,6 @@ internal object PlayerText {
         is LookupMessage.TranslationDownloadFailed ->
             UiText.of(R.string.player_lookup_translation_download_failed, languageName(message.language))
 
-        is LookupMessage.SameLanguage -> UiText.of(R.string.player_lookup_same_language, languageName(message.language))
-
         is LookupMessage.Failed -> UiText.of(R.string.player_lookup_failed, message.detail)
     }
 

@@ -1157,4 +1157,36 @@ class LookupEngineTest {
         assertTrue("the sentence's translation", last.sections.last() is AnswerSection.Translation)
         assertTrue((last.status as LookupStatus.Answer).done)
     }
+
+    /** Gemini Nano that can't be asked now: its download fails, or it stays busy through every retry. */
+    private class RefusingModel(val availability: LanguageModel.Availability) : LanguageModel {
+        override suspend fun availability() = availability
+
+        override suspend fun download(): String? = "offline"
+
+        override fun generate(prompt: String): Flow<String> = flow { throw IllegalStateException("BUSY") }
+    }
+
+    @Test
+    fun aSameLanguageLookupWithoutAnEntrySaysWhyGeminiNanoCantAnswerNow() = runTest {
+        for ((availability, reason) in listOf(
+            LanguageModel.Availability.AVAILABLE to LookupMessage.GeminiBusy,
+            LanguageModel.Availability.DOWNLOADABLE to LookupMessage.GeminiDownloadFailed,
+        )) {
+            val last = cards(RefusingModel(availability), null, request(LookupLanguage.ENGLISH)).last()
+            assertEquals(LookupStatus.Unavailable(reason), last.status)
+        }
+    }
+
+    @Test
+    fun aSameLanguageLookupWithoutAnEntrySaysWhichModelFailed() = runTest {
+        for ((local, reason) in listOf(
+            null to LookupMessage.GeminiNotResponding,
+            FailingModel() to LookupMessage.OnDeviceModelFailed,
+        )) {
+            val last = cards(FailingModel(), local, request(LookupLanguage.ENGLISH)).last()
+            assertEquals(reason, last.limited)
+            assertEquals(emptyList<AnswerLine>(), (last.status as LookupStatus.NoEntry).translation)
+        }
+    }
 }

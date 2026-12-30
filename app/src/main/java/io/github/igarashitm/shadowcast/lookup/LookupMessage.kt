@@ -23,9 +23,6 @@ sealed interface LookupMessage {
 
     data class TranslationDownloadFailed(val language: LookupLanguage) : LookupMessage
 
-    /** Without Gemini Nano a translation can't stand in, as the expression is already in [language]. */
-    data class SameLanguage(val language: LookupLanguage) : LookupMessage
-
     /** The lookup failed unexpectedly; [detail] is the error's own message, shown as it is. */
     data class Failed(val detail: String) : LookupMessage
 

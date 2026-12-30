@@ -195,7 +195,6 @@
     <string name="player_lookup_on_device_failed">The on-device model couldn\'t answer. Try again; if it keeps failing, restart the phone.</string>
     <!-- The argument is a language name, e.g. "Japanese". -->
     <string name="player_lookup_translation_download_failed">Couldn\'t download the %1$s translation model. Check your connection and try again, or switch the lookup language.</string>
-    <string name="player_lookup_same_language">The expression is already in %1$s, so a translation can\'t stand in. Choose another lookup language above for a machine translation.</string>
     <string name="player_lookup_failed">Lookup failed: %1$s. Go back or close the sheet, then look it up again.</string>
     <!-- The argument is a language name, e.g. "Japanese". -->
     <string name="player_lookup_not_validated">Gemini Nano isn\'t validated for %1$s; this explanation may be unreliable.</string>

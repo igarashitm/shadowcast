@@ -31,7 +31,6 @@ class PlayerTextTest {
         LookupMessage.GeminiNotResponding,
         LookupMessage.OnDeviceModelFailed,
         LookupMessage.TranslationDownloadFailed(LookupLanguage.JAPANESE),
-        LookupMessage.SameLanguage(LookupLanguage.ENGLISH),
         LookupMessage.Failed("boom"),
     )
 

@@ -358,7 +358,7 @@ class LookupEngine(
         if (!reason.limits) return fallback
         val translation = when {
             fallback is LookupUpdate.Answer -> fallback.sections.lines
-            fallback is LookupUpdate.Unavailable && fallback.reason is LookupMessage.SameLanguage -> emptyList()
+            fallback is LookupUpdate.Unavailable && fallback.reason == reason -> emptyList()
             else -> return fallback
         }
         log.i("No dictionary entry for \"${request.expression}\"")
@@ -663,7 +663,8 @@ class LookupEngine(
     /**
      * Without Gemini Nano: a translation of the expression and its sentence into the answer
      * language. Nothing can be offered when they are in the same language (the answer always stays
-     * in the chosen language), or in the debug experiment of answering directly. When a dictionary
+     * in the chosen language), or in the debug experiment of answering directly: then it's
+     * unavailable for [reason], which says what to do about the model. When a dictionary
      * written in the answer language has the expression ([entryInAnswer], e.g. en-ja, #82), the
      * expression's word-for-word translation ("piece of cake" → 「ケーキの片」 under 朝飯前) is left
      * out; the sentence's stays.
@@ -674,10 +675,7 @@ class LookupEngine(
         direct: Boolean,
         entryInAnswer: Boolean,
     ): LookupUpdate {
-        if (direct) return LookupUpdate.Unavailable(reason)
-        if (request.source == request.answer) {
-            return LookupUpdate.Unavailable(LookupMessage.SameLanguage(request.answer))
-        }
+        if (direct || request.source == request.answer) return LookupUpdate.Unavailable(reason)
         if (!prepare(request.source, request.answer)) {
             return LookupUpdate.Unavailable(LookupMessage.TranslationDownloadFailed(request.answer))
         }
