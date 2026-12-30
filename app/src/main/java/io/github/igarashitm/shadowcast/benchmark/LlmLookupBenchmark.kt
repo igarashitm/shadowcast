@@ -228,20 +228,18 @@ object LlmLookupBenchmark {
     private fun sentences(text: String): Int = text.split(Regex("[.!?。！？]+")).count { it.isNotBlank() }
 
     /**
-     * [english], an answer in the prompt's format, as the device translation shows it in [target]:
-     * each field translated with its label in [target], and the example kept with its translation
-     * after it.
+     * [english], an answer in the prompt's format, translated by the device into [target]: each field
+     * the app keeps ([LookupAnswer]) translated with its label in [target], which the app shows only
+     * for the example, and the example kept with its translation after it.
      */
     suspend fun translateAnswer(english: String, target: String, translate: suspend (String) -> String): String {
         val labels = LookupLanguage.of(target).labels.orEmpty()
-        return english.trim().lines().filter { it.isNotBlank() }.map { line ->
-            val field = FIELD.matchEntire(line.trim())
-            if (field == null) {
-                translate(line)
-            } else {
-                val (label, value) = field.destructured
-                val translated = translate(value)
-                "${labels[label] ?: label}：" + if (label == EXAMPLE) "$value（$translated）" else translated
+        return LookupAnswer.parse(english).map { (label, value) ->
+            val translated = translate(value)
+            when (label) {
+                null -> translated
+                EXAMPLE -> "${labels[label] ?: label}：$value（$translated）"
+                else -> "${labels[label] ?: label}：$translated"
             }
         }.joinToString("\n")
     }
@@ -277,7 +275,6 @@ object LlmLookupBenchmark {
     }
 
     private const val EXAMPLE = "Example"
-    private val FIELD = Regex("(Meaning|Nuance|Example):\\s*(.*)")
 
     /**
      * One answer: how long until the first piece, how many pieces in how long, and the text. Pieces

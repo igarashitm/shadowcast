@@ -19,7 +19,6 @@ class LookupAnswerTest {
         assertEquals(
             listOf(
                 AnswerField("Meaning", "to understand how to do something."),
-                AnswerField("Nuance", "casual"),
                 AnswerField("Japanese", "コツをつかむ"),
                 AnswerField("Example", "I got the hang of it."),
             ),
@@ -33,7 +32,6 @@ class LookupAnswerTest {
         assertEquals(
             listOf(
                 AnswerField("Meaning", "とても簡単なこと。"),
-                AnswerField("Nuance", "くだけた慣用句。"),
                 AnswerField("Example", "It was a piece of cake."),
             ),
             fields,
@@ -69,21 +67,20 @@ class LookupAnswerTest {
         assertEquals(
             listOf(
                 AnswerField("Meaning", "とても簡単なこと。"),
-                AnswerField("Nuance", "くだけた言い方。"),
                 AnswerField("Example", "The test was a piece of cake."),
             ),
             read.fields,
         )
-        assertEquals(listOf("Meaning", "Nuance"), read.dropped)
+        assertEquals("a nuance isn't a repeat", listOf("Meaning", "Meaning"), read.dropped)
         assertEquals(read.fields, LookupAnswer.parse(answer))
     }
 
     @Test
-    fun anAnswerEndsOnceAllThreeFieldsAreFilled() {
+    fun anAnswerEndsOnceBothFieldsAreFilled() {
         val read = LookupAnswer.read(
             "Meaning: easy\nNuance: casual\nExample: It was a piece of cake.\nJapanese: 朝飯前\nmore",
         )
-        assertEquals(listOf("Meaning", "Nuance", "Example"), read.fields.map { it.label })
+        assertEquals(listOf("Meaning", "Example"), read.fields.map { it.label })
         assertEquals("It was a piece of cake.", read.fields.last().value)
         assertEquals(listOf("Japanese"), read.dropped)
     }
@@ -91,16 +88,39 @@ class LookupAnswerTest {
     @Test
     fun anEmptyFieldCanBeFilledByALaterOne() {
         assertEquals(
-            listOf(AnswerField("Meaning", "very easy"), AnswerField("Nuance", "casual")),
-            LookupAnswer.read("Meaning:\nNuance: casual\n意味: very easy").fields.sortedBy { it.label },
+            listOf(AnswerField("Meaning", "very easy")),
+            LookupAnswer.read("Meaning:\nNuance: casual\n意味: very easy").fields,
         )
     }
 
     @Test
     fun aRepeatStillStreamingIsNotShown() {
         assertEquals(
-            listOf("Meaning", "Nuance"),
-            LookupAnswer.parse("Meaning: easy\nNuance: casual\n意味: ちが").map { it.label },
+            listOf(AnswerField("Meaning", "easy")),
+            LookupAnswer.parse("Meaning: easy\n意味: ちが"),
         )
+    }
+
+    @Test
+    fun aStrayNuanceIsLeftOutWithItsContinuationLines() {
+        val english = "Meaning: very easy.\n**Nuance:** casual,\noften said to cheer.\nExample: A piece of cake!"
+        val japanese = "意味：とても簡単なこと。\nニュアンス：くだけた表現で、\n励ますときに使う。\n例文：A piece of cake!"
+        val example = AnswerField("Example", "A piece of cake!")
+        assertEquals(listOf(AnswerField("Meaning", "very easy."), example), LookupAnswer.parse(english))
+        assertEquals(listOf(AnswerField("Meaning", "とても簡単なこと。"), example), LookupAnswer.parse(japanese))
+        assertEquals(emptyList<String>(), LookupAnswer.read(english).dropped)
+        val last = LookupAnswer.read("Meaning: easy\nExample: A piece of cake!\nニュアンス: 口語。\nくだけた。")
+        assertEquals(listOf(AnswerField("Meaning", "easy"), example), last.fields)
+    }
+
+    @Test
+    fun aLabelStillStreamingIsHeldBack() {
+        for (part in listOf("M", "Meaning", "**Mean", "意")) assertEquals("", LookupAnswer.withoutPartialLabel(part))
+        for (part in listOf("Nu", "**Nuance**", "ニュアン", "exam")) {
+            assertEquals("Meaning: easy\n", LookupAnswer.withoutPartialLabel("Meaning: easy\n$part"))
+        }
+        for (text in listOf("Meaning: M", "Meaning: easy\nMeant well", "Just text")) {
+            assertEquals(text, LookupAnswer.withoutPartialLabel(text))
+        }
     }
 }

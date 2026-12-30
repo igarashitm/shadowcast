@@ -22,7 +22,7 @@ data class LookupLanguage(
             "ja",
             "日本語",
             "Japanese",
-            mapOf("Meaning" to "意味", "Nuance" to "ニュアンス", "Example" to "例文"),
+            mapOf("Meaning" to "意味", "Example" to "例文"),
         )
         val ALL = listOf(
             ENGLISH,
@@ -55,7 +55,12 @@ object LookupAnswer {
     /** The fields of an answer, as [LookupAnswer.read] keeps them, and the labels of the repeats it [dropped]. */
     data class Read(val fields: List<AnswerField>, val dropped: List<String>)
 
-    private val ANSWER_FIELDS = setOf("Meaning", "Nuance", "Example")
+    private val ANSWER_FIELDS = setOf("Meaning", "Example")
+
+    /** Not asked for any more, as it was too vague to help; a model may still write it. */
+    private const val NUANCE = "Nuance"
+
+    private val LABELS = listOf("Meaning", NUANCE, "Example", "Japanese") + JAPANESE_LABELS.keys
 
     /**
      * Splits a model's answer into its fields; unlabelled lines continue the previous field. A
@@ -65,10 +70,10 @@ object LookupAnswer {
 
     /**
      * Like [parse], keeping each field's first occurrence: small on-device models sometimes write
-     * the answer twice, or again with the labels in the other language, which showed 意味,
-     * ニュアンス, 例文 and then 意味 and ニュアンス again. A repeat of a filled field is dropped with
-     * its continuation lines, whichever language its label is in, and once Meaning, Nuance and
-     * Example are all filled the next label ends the answer.
+     * the answer twice, or again with the labels in the other language. A repeat of a filled field
+     * is dropped with its continuation lines, whichever language its label is in, and once Meaning
+     * and Example are both filled the next label ends the answer. A nuance is left out the same
+     * way, but isn't a repeat.
      */
     fun read(text: String): Read {
         val fields = ArrayList<AnswerField>()
@@ -82,6 +87,10 @@ object LookupAnswer {
                 val label =
                     JAPANESE_LABELS[m.groupValues[1]]
                         ?: m.groupValues[1].lowercase().replaceFirstChar { it.uppercase() }
+                if (label == NUANCE) {
+                    skipping = true
+                    continue
+                }
                 val filled = fields.filter { it.value.isNotEmpty() }.mapNotNull { it.label }.toSet()
                 if (filled.containsAll(ANSWER_FIELDS)) {
                     dropped += label
@@ -106,5 +115,15 @@ object LookupAnswer {
             }
         }
         return Read(fields.filter { it.value.isNotEmpty() }, dropped)
+    }
+
+    /**
+     * [text], an answer still streaming, without a last line that may yet turn out to be a label
+     * ("Mean", "**Nuance"), which would otherwise show as text until its colon arrives.
+     */
+    fun withoutPartialLabel(text: String): String {
+        val last = text.substringAfterLast('\n')
+        val start = last.trim().trim('*').trim()
+        return if (LABELS.any { it.startsWith(start, ignoreCase = true) }) text.dropLast(last.length) else text
     }
 }

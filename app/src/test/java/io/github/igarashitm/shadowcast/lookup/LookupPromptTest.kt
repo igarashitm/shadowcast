@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.lookup
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -11,7 +13,7 @@ class LookupPromptTest {
         assertTrue(prompt.contains("\"wrap your head around\""))
         assertTrue(prompt.contains("It took me a while"))
         assertFalse(prompt.contains("Japanese"))
-        assertTrue(prompt.contains("Meaning:") && prompt.contains("Nuance:") && prompt.contains("Example:"))
+        assertTrue(prompt.contains("Meaning:") && prompt.contains("Example:"))
     }
 
     @Test
@@ -79,18 +81,41 @@ class LookupPromptTest {
                 "Meaning: <what the expression means in this passage, in one or two plain English sentences>",
             ),
         )
-        assertTrue(
-            prompt.contains(
-                "Nuance: <only its register or feel, e.g. casual, formal, idiom, sarcastic; a short phrase, no explanation>",
+    }
+
+    @Test
+    fun noPathAsksForTheNuanceOrRegister() {
+        val ja = LookupLanguage.JAPANESE
+        val prompts = listOf(
+            LookupPrompt.build("piece of cake", "x"),
+            LookupPrompt.build("piece of cake", "x", withExample = false),
+            LookupPrompt.build("piece of cake", "x", answerIn = "Japanese", withExample = false),
+            LookupPrompt.build("支流", "x", answerIn = "Japanese", source = ja),
+            LookupPrompt.translation("piece of cake", "Meaning: very easy", ja),
+            LookupPrompt.translation("支流", "Meaning: a tributary\nExample: 支流です。", ja, ja),
+        )
+        for (prompt in prompts) {
+            assertFalse(prompt, Regex("nuance|register|casual|formal", RegexOption.IGNORE_CASE).containsMatchIn(prompt))
+            assertTrue(prompt, prompt.contains("Meaning: <"))
+        }
+    }
+
+    @Test
+    fun aStrayNuanceIsNotHandedOnToTheTranslation() {
+        assertEquals(
+            "Meaning: very easy\nExample: It was a piece of cake.",
+            LookupPrompt.answerFields(
+                "Meaning: very easy\nNuance: casual\nand friendly\nExample: It was a piece of cake.",
             ),
         )
+        assertNull(LookupPrompt.answerFields("Nuance: casual"))
     }
 
     @Test
     fun theSelfTranslationLeavesOutAnExampleThereIsNone() {
         val prompt = LookupPrompt.translation(
             "piece of cake",
-            "Meaning: very easy\nNuance: casual",
+            "Meaning: very easy",
             LookupLanguage.JAPANESE,
         )
         assertFalse(prompt, prompt.contains("Example"))

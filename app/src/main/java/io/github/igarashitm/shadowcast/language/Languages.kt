@@ -96,7 +96,7 @@ object LanguageFeatures {
      * in #59; the Prompt API page itself, read on 2026-11-28, lists no languages); for others the
      * explanation is still shown, as it is often useful, but marked as possibly unreliable, with
      * the on-device translation of the expression next to it as a check. Routing such lookups to
-     * translation only would lose the nuance and the example, which are the point of a lookup.
+     * translation only would lose the meaning in context and the example, the point of a lookup.
      */
     fun geminiValidated(language: String): Boolean = language in GEMINI_VALIDATED
 

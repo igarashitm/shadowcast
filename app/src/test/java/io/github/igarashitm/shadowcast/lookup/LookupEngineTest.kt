@@ -135,7 +135,7 @@ class LookupEngineTest {
     fun englishStreamsAndFinishes() = runTest {
         val updates = lookUp(engine(), LookupLanguage.ENGLISH)
 
-        assertEquals(listOf("Meaning: to learn how to do something."), updates.first().shown())
+        assertEquals(listOf("to learn how to do something."), updates.first().shown())
         val last = updates.last() as LookupUpdate.Answer
         assertTrue(last.done)
         assertEquals("You'll get the hang of it soon.", last.lines.last().text)
@@ -143,19 +143,18 @@ class LookupEngineTest {
     }
 
     @Test
-    fun japaneseTranslatesEveryFieldWithJapaneseLabels() = runTest {
+    fun japaneseShowsOnlyTheTranslatedMeaningWithoutALabel() = runTest {
         val last = lookUp(engine(), LookupLanguage.JAPANESE).last() as LookupUpdate.Answer
 
         assertEquals(
             listOf(
                 "「[ja] get the hang of it」",
-                "意味: [ja] to learn how to do something.",
-                "ニュアンス: [ja] casual idiom.",
+                "[ja] to learn how to do something.",
             ),
             last.shown(),
         )
         assertEquals(
-            listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE, LookupLanguage.JAPANESE),
+            listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE),
             last.lines.map { it.language },
         )
         assertTrue("no example across languages", last.lines.none { it.label == "例文" })
@@ -180,7 +179,7 @@ class LookupEngineTest {
         }
         assertEquals(
             listOf(
-                listOf("「[ja] get the hang of it」", "意味: [ja] to learn how to do something."),
+                listOf("「[ja] get the hang of it」", "[ja] to learn how to do something."),
             ),
             answers.dropLast(1).map { it.shown() },
         )
@@ -195,9 +194,32 @@ class LookupEngineTest {
     }
 
     @Test
-    fun otherLanguagesTranslateTheLabelsToo() = runTest {
-        val last = lookUp(engine(), LookupLanguage.of("es")).last()
-        assertTrue(last.shown()[1], last.shown()[1].startsWith("[es] Meaning: [es] to learn"))
+    fun theExampleKeepsItsLabelInTheLookupLanguage() = runTest {
+        val request = LookupRequest("agua", "Bebo agua.", null, LookupLanguage.of("es"), LookupLanguage.of("es"))
+        val model = FakeModel(chunks = listOf("Meaning: water.\nExample: Quiero agua."))
+        val last = engine(model).lookUp(request).toList().last()
+        assertEquals(listOf("[es] water.", "[es] Example: Quiero agua."), last.shown().takeLast(2))
+    }
+
+    @Test
+    fun noLabelFlashesUpWhileAnAnswerStreams() = runTest {
+        val answer = "Meaning: to learn how.\nNuance: casual,\nand friendly.\nExample: I will get the hang of it."
+        val chunks = answer.map { it.toString() }
+        val answers = lookUp(engine(FakeModel(chunks = chunks)), LookupLanguage.ENGLISH)
+            .filterIsInstance<LookupUpdate.Answer>()
+        for (shown in answers.dropLast(1).map { it.shown() }) {
+            assertTrue(shown.toString(), "to learn how.".startsWith(shown.single()))
+        }
+        assertTrue("it streams", answers.size > 5)
+        assertEquals(listOf("to learn how.", "Example: I will get the hang of it."), answers.last().shown())
+    }
+
+    @Test
+    fun anAnswerWithoutFieldsIsShownAsWritten() = runTest {
+        val model = FakeModel(chunks = listOf("Just some ", "text."))
+        assertEquals(listOf("Just some text."), lookUp(engine(model), LookupLanguage.ENGLISH).last().shown())
+        val translated = lookUp(engine(model), LookupLanguage.JAPANESE).last().shown()
+        assertEquals(listOf("「[ja] get the hang of it」", "[ja] Just some text."), translated)
     }
 
     @Test
@@ -284,7 +306,7 @@ class LookupEngineTest {
 
         assertFalse(model.prompts.single().contains("Write the explanations in"))
         val shown = updates.filterIsInstance<LookupUpdate.Answer>().last().shown()
-        assertTrue(shown.toString(), "意味: [ja] something very easy." in shown)
+        assertTrue(shown.toString(), "[ja] something very easy." in shown)
         assertTrue(translator.pairs.all { it == ("en" to "ja") })
     }
 
@@ -310,8 +332,7 @@ class LookupEngineTest {
         )
         assertEquals(
             listOf(
-                "意味: とても簡単なこと。",
-                "ニュアンス: くだけた慣用句。",
+                "とても簡単なこと。",
             ),
             answers.last().shown(),
         )
@@ -329,7 +350,7 @@ class LookupEngineTest {
         val updates = engine.lookUp(request(LookupLanguage.JAPANESE)).toList()
 
         val shown = updates.filterIsInstance<LookupUpdate.Answer>().last().shown()
-        assertTrue(shown.toString(), "意味: [ja] something very easy." in shown)
+        assertTrue(shown.toString(), "[ja] something very easy." in shown)
         assertTrue(log.lines.toString(), log.lines.any { it.startsWith("I The model answered in") })
     }
 
@@ -338,11 +359,11 @@ class LookupEngineTest {
         val translated = FakeModel(chunks = englishAnswer, then = japaneseAnswer)
         val shown = lookUp(engine(translated), LookupLanguage.JAPANESE, AnswerPath.ENGLISH_SELF).last().shown()
         assertEquals(2, translated.prompts.size)
-        assertTrue(shown.toString(), "意味: とても簡単なこと。" in shown)
+        assertTrue(shown.toString(), "とても簡単なこと。" in shown)
 
         val left = FakeModel(chunks = englishAnswer, then = englishAnswer)
         val fallback = lookUp(engine(left), LookupLanguage.JAPANESE, AnswerPath.ENGLISH_SELF).last().shown()
-        assertTrue(fallback.toString(), "意味: [ja] something very easy." in fallback)
+        assertTrue(fallback.toString(), "[ja] something very easy." in fallback)
     }
 
     @Test
@@ -356,14 +377,13 @@ class LookupEngineTest {
         assertTrue(model.prompts.single().contains("Write the explanations in Japanese"))
         assertEquals(
             listOf(
-                "意味: とても簡単なこと。",
-                "ニュアンス: くだけた慣用句。",
+                "とても簡単なこと。",
             ),
             updates.last().shown(),
         )
         val last = updates.last() as LookupUpdate.Answer
         assertEquals(
-            listOf(LookupLanguage.JAPANESE, LookupLanguage.JAPANESE),
+            listOf(LookupLanguage.JAPANESE),
             last.lines.map { it.language },
         )
         assertEquals("nothing is translated", emptyList<Pair<String, String>>(), translator.pairs)
@@ -384,12 +404,11 @@ class LookupEngineTest {
         val updates = engine.lookUp(request(LookupLanguage.JAPANESE)).toList().filterIsInstance<LookupUpdate.Answer>()
 
         for (update in updates) {
-            assertTrue(update.shown().toString(), update.shown().count { it.startsWith("意味") } <= 1)
+            assertTrue(update.shown().toString(), update.shown().count { "とても簡単" in it } <= 1)
         }
         assertEquals(
             listOf(
-                "意味: とても簡単なこと。",
-                "ニュアンス: くだけた慣用句。",
+                "とても簡単なこと。",
             ),
             updates.last().shown(),
         )
@@ -411,8 +430,7 @@ class LookupEngineTest {
         assertEquals(
             listOf(
                 "「[ja] get the hang of it」",
-                "意味: [ja] something very easy.",
-                "ニュアンス: [ja] casual idiom.",
+                "[ja] something very easy.",
             ),
             last.shown(),
         )
@@ -428,7 +446,7 @@ class LookupEngineTest {
         val (engine, _) = onDeviceEngine(listOf("Meaning: 非常容易的事情。\nNuance: 习语。"), translator)
         val last = engine.lookUp(request(LookupLanguage.JAPANESE)).toList().last() as LookupUpdate.Answer
 
-        assertEquals("意味: [ja] 非常容易的事情。", last.shown()[1])
+        assertEquals("[ja] 非常容易的事情。", last.shown()[1])
         assertTrue(translator.pairs.toString(), "zh" to "ja" in translator.pairs)
     }
 
@@ -442,7 +460,7 @@ class LookupEngineTest {
         val (engine, _) = onDeviceEngine(listOf("Meaning: 非常容易的事情。\nNuance: 习语。"), translator)
         val last = engine.lookUp(request(LookupLanguage.JAPANESE)).toList().last() as LookupUpdate.Answer
 
-        assertEquals("意味: 非常容易的事情。", last.shown().first())
+        assertEquals("非常容易的事情。", last.shown().first())
         assertTrue(log.lines.any { it.startsWith("W Translation models zh → ja failed to download") })
     }
 
@@ -466,7 +484,7 @@ class LookupEngineTest {
         assertEquals(
             "[fr] something very easy.",
             english.lines.first {
-                it.language?.code == "fr" && it.label != null
+                it.language?.code == "fr" && "easy" in it.text
             }.text,
         )
     }
@@ -487,7 +505,7 @@ class LookupEngineTest {
         val last = lookUp(engine(model), LookupLanguage.JAPANESE, AnswerPath.DIRECT).last() as LookupUpdate.Answer
 
         assertTrue(model.prompts.single().contains("Write the explanations in Japanese"))
-        assertEquals("its English answer is translated", "意味: [ja] to learn how to do something.", last.shown()[1])
+        assertEquals("its English answer is translated", "[ja] to learn how to do something.", last.shown()[1])
     }
 
     @Test
@@ -504,7 +522,7 @@ class LookupEngineTest {
         assertEquals(
             listOf(
                 AnswerNote.NotValidated("ja").toString(),
-                "意味: [ja] a tributary.",
+                "[ja] a tributary.",
                 "例文: 川の支流を歩いた。",
             ),
             last.shown(),
@@ -841,18 +859,17 @@ class LookupEngineTest {
         assertEquals(LookupSource.GeminiNano, (explanation as AnswerSection.Explanation).source)
         assertEquals(
             listOf(
-                "Meaning: to learn how to do something.",
-                "Nuance: casual idiom.",
+                "to learn how to do something.",
                 "Example: You'll get the hang of it soon.",
             ),
-            explanation.lines.map { "${it.label}: ${it.text}" },
+            explanation.lines.map { line -> line.label?.let { "$it: ${line.text}" } ?: line.text },
         )
         assertTrue(dictionary.lines.none { it.label == "Meaning" })
         val shown = last.shown()
         assertTrue(
             shown.toString(),
             shown.indexOf("1: (idiomatic) To begin to understand.") <
-                shown.indexOf("Meaning: to learn how to do something."),
+                shown.indexOf("to learn how to do something."),
         )
     }
 

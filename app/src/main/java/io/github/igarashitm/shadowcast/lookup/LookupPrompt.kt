@@ -58,7 +58,6 @@ object LookupPrompt {
             "Answer in exactly this format, briefly:",
             "Meaning: <what the expression means in this passage, in $meaningLength plain " +
                 "${if (answerIn == null) "English " else ""}sentences>",
-            "Nuance: <only its register or feel, e.g. casual, formal, idiom, sarcastic; a short phrase, no explanation>",
             if (withExample) {
                 "Example: <one new sentence${if (english) "" else " in ${source.englishName}"} that uses the " +
                     "expression, with no explanation>"
@@ -81,17 +80,17 @@ object LookupPrompt {
 
     /**
      * The fields of an English answer in [build]'s format, one per line, for the model to translate
-     * ([translation]): anything else it wrote is left out. Null when it wrote no fields.
+     * ([translation]): anything else it wrote is left out. Null when it wrote no meaning.
      */
     fun answerFields(answer: String): String? = LookupAnswer.parse(answer)
-        .filter { it.label in TRANSLATED_FIELDS || it.label == EXAMPLE }
-        .takeIf { fields -> fields.any { it.label in TRANSLATED_FIELDS } }
+        .filter { it.label == MEANING || it.label == EXAMPLE }
+        .takeIf { fields -> fields.any { it.label == MEANING } }
         ?.joinToString("\n") { "${it.label}: ${it.value}" }
 
     /**
      * Asks the model to translate its own English answer ([fields], from [answerFields]) about
-     * [expression] into [language] ([AnswerPath.ENGLISH_SELF]): the meaning and nuance translated,
-     * the example kept as written, the labels in English so the answer reads like any other.
+     * [expression] into [language] ([AnswerPath.ENGLISH_SELF]): the meaning translated, the
+     * example kept as written, the labels in English so the answer reads like any other.
      */
     fun translation(
         expression: String,
@@ -106,11 +105,10 @@ object LookupPrompt {
             "",
             fields,
             "",
-            "Translate the Meaning and the Nuance into natural ${language.englishName}." +
+            "Translate the Meaning into natural ${language.englishName}." +
                 if (example) " Copy the Example unchanged, in ${source.englishName}." else "",
             "Answer in exactly this format, keeping the labels in English:",
             "Meaning: <the meaning in ${language.englishName}>",
-            "Nuance: <the nuance in ${language.englishName}>",
             if (example) "Example: <the example, unchanged>" else null,
         ).joinToString("\n")
     }
@@ -121,7 +119,7 @@ object LookupPrompt {
     /** The most the passage can be, to keep the prompt well inside the model's input. */
     const val MAX_CONTEXT = 1_200
 
-    private val TRANSLATED_FIELDS = setOf("Meaning", "Nuance")
+    private const val MEANING = "Meaning"
     private const val EXAMPLE = "Example"
 
     private fun clip(text: String, max: Int): String = text.trim().replace(Regex("\\s+"), " ").let {

@@ -212,11 +212,11 @@ class LlmLookupBenchmarkTest {
             "[$target] $text"
         }) { clock }
         assertEquals(
-            "意味：[ja] very easy.\nニュアンス：[ja] casual idiom.\n" +
+            "意味：[ja] very easy.\n" +
                 "例文：The test was a piece of cake.（[ja] The test was a piece of cake.）",
             answer.text,
         )
-        assertEquals(150L, answer.translationMs)
+        assertEquals(100L, answer.translationMs)
         assertTrue(answer.english.orEmpty().startsWith("Meaning: very easy."))
         assertEquals(500L, answer.firstTokenMs)
 

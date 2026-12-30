@@ -404,7 +404,7 @@ class ExplainerTest {
             "its own fields, without the preamble",
             LookupPrompt.translation(
                 "get it",
-                "Meaning: to understand\nNuance: casual\nExample: I got it.",
+                "Meaning: to understand\nExample: I got it.",
                 LookupLanguage.JAPANESE,
             ),
             local.prompts[1],

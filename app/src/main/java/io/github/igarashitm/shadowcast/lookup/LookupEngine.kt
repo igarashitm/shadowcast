@@ -511,9 +511,12 @@ class LookupEngine(
             decided = false
         }
 
-        suspend fun streamed(text: String): List<AnswerLine>? {
+        /** The lines so far, or null while there is nothing new to show. */
+        suspend fun streamed(answer: String): List<AnswerLine>? {
+            val text = LookupAnswer.withoutPartialLabel(answer)
             if (!decide(text, final = false)) return null
-            return translating?.completed(text) ?: if (translating == null) asWritten(text, final = false) else null
+            val progressive = translating ?: return asWritten(text, final = false).takeIf { it.isNotEmpty() }
+            return progressive.completed(text)
         }
 
         suspend fun finished(text: String): List<AnswerLine> {
@@ -555,7 +558,7 @@ class LookupEngine(
 
         private suspend fun asWritten(text: String, final: Boolean): List<AnswerLine> =
             shownFields(request, text, final).map { field ->
-                val label = field.label?.let { label(it) }
+                val label = shownLabel(field)?.let { label(it) }
                 if (field.label == EXAMPLE) {
                     val support = if (final && request.source != request.answer) {
                         translate(field.value, request.source, request.answer)
@@ -588,8 +591,9 @@ class LookupEngine(
 
         /** The translated lines so far, or null while no new field has completed. */
         suspend fun completed(explanation: String): List<AnswerLine>? {
+            val open = LookupAnswer.parse(explanation).lastOrNull()
             val fields = shownFields(request, explanation, final = false)
-            return if (translateUpTo(fields, fields.size - 1)) lines.toList() else null
+            return if (translateUpTo(fields, fields.count { it != open })) lines.toList() else null
         }
 
         suspend fun finished(explanation: String): List<AnswerLine> {
@@ -630,6 +634,9 @@ class LookupEngine(
         return if (keep) fields else fields.filter { it.label != EXAMPLE }
     }
 
+    /** The label [field] has on the card: none for the meaning, which is what the card is about. */
+    private fun shownLabel(field: AnswerField): String? = field.label.takeIf { it != MEANING }
+
     /** Whether [example] uses [request]'s expression in any form, irregular ones from the dictionary included; logs when not. */
     private suspend fun usesExpression(example: String, request: LookupRequest): Boolean {
         val language = request.source.code
@@ -656,7 +663,7 @@ class LookupEngine(
     ): List<AnswerLine> {
         if (field.label == "Japanese") return emptyList()
         val answer = request.answer
-        val label = field.label?.let { answer.labels?.get(it) ?: translate(it, Explainer.LANGUAGE, answer) }
+        val label = shownLabel(field)?.let { answer.labels?.get(it) ?: translate(it, Explainer.LANGUAGE, answer) }
         return if (field.label == EXAMPLE) {
             val support = if (request.source != answer) translate(field.value, request.source, answer) else null
             listOf(AnswerLine(label, field.value, request.source, support = support))
