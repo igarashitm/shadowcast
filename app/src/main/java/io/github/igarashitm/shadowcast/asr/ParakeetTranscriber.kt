@@ -16,6 +16,7 @@ import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.SegmentFinisher
 import io.github.igarashitm.shadowcast.transcript.Transcriber
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
+import io.github.igarashitm.shadowcast.transcript.WordTimes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -97,6 +98,7 @@ class ParakeetTranscriber(
         private const val MIN_PHRASES_TO_MEASURE = 10
 
         /** The engine label saved with the transcript, e.g. "Parakeet 0.6B". */
-        fun label(model: AsrModel) = if (model == AsrModels.PARAKEET_LARGE) "Parakeet 0.6B" else "Parakeet 110M"
+        fun label(model: AsrModel) =
+            "${WordTimes.PARAKEET} ${if (model == AsrModels.PARAKEET_LARGE) "0.6B" else "110M"}"
     }
 }

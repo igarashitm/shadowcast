@@ -2,6 +2,7 @@ package io.github.igarashitm.shadowcast.lookup
 
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
+import io.github.igarashitm.shadowcast.transcript.WordTimes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -26,8 +27,11 @@ class SelectionLookupTest {
 
     private fun indexOf(text: String) = words.indexOfFirst { it.text == text }
 
-    private fun request(selection: IntRange, timed: Boolean = true, episode: Pair<String, String?>? = this.episode) =
-        SelectionLookup.request(selection, words, segments, episode, "en", LookupLanguage.JAPANESE, timed)
+    private fun request(
+        selection: IntRange,
+        times: WordTimes? = WordTimes.MEASURED,
+        episode: Pair<String, String?>? = this.episode,
+    ) = SelectionLookup.request(selection, words, segments, episode, "en", LookupLanguage.JAPANESE, times)
 
     @Test
     fun theExpressionIsTheSelectedWordsWithoutTheirPunctuation() {
@@ -62,7 +66,12 @@ class SelectionLookupTest {
     @Test
     fun onlyATimedTranscriptHasAClip() {
         assertNotNull(request(indexOf("piece")..indexOf("cake,")).clip)
-        assertNull(request(indexOf("piece")..indexOf("cake,"), timed = false).clip)
+        assertNull(request(indexOf("piece")..indexOf("cake,"), times = null).clip)
+        assertEquals(
+            "the whole phrase",
+            4_900L..9_100L,
+            request(indexOf("cake,")..indexOf("cake,"), WordTimes.ESTIMATED).clip,
+        )
     }
 
     @Test
@@ -75,7 +84,7 @@ class SelectionLookupTest {
             null,
             "ja",
             LookupLanguage.ENGLISH,
-            timed = true,
+            times = WordTimes.MEASURED,
         )
         assertEquals("朝飯前", request.expression)
         assertEquals("朝飯前だ。", request.context)

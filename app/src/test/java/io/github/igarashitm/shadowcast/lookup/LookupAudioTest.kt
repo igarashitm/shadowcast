@@ -1,7 +1,11 @@
 package io.github.igarashitm.shadowcast.lookup
 
+import io.github.igarashitm.shadowcast.asr.AsrModels
+import io.github.igarashitm.shadowcast.asr.ParakeetTranscriber
+import io.github.igarashitm.shadowcast.transcript.PublisherTranscript
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
+import io.github.igarashitm.shadowcast.transcript.WordTimes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -20,16 +24,16 @@ class LookupAudioTest {
 
     @Test
     fun aWordPlaysFromItsStartToTheNextWordsWithPadding() {
-        assertEquals(1_100L..1_900L, LookupAudio.clip(listOf(words[1]), segments))
-        assertEquals(1_100L..2_100L, LookupAudio.clip(words.subList(1, 3), segments))
+        assertEquals(1_100L..1_900L, clip(listOf(words[1]), segments))
+        assertEquals(1_100L..2_100L, clip(words.subList(1, 3), segments))
         assertEquals(
             "the last word runs to its phrase's end",
             1_900L..2_700L,
-            LookupAudio.clip(listOf(words[3]), segments),
+            clip(listOf(words[3]), segments),
         )
         assertEquals(
             0L..1_300L,
-            LookupAudio.clip(
+            clip(
                 listOf(TranscriptWord(0, "Hi", 50, 0), TranscriptWord(1, "there", 1_200, 0)).take(1),
                 listOf(
                     TranscriptSegment(
@@ -41,9 +45,57 @@ class LookupAudioTest {
                 ),
             ),
         )
-        assertNull(LookupAudio.clip(emptyList(), segments))
-        val long = LookupAudio.clip(listOf(TranscriptWord(9, "x", 10_000, 7)), segments)
+        assertNull(clip(emptyList(), segments))
+        val long = clip(listOf(TranscriptWord(9, "x", 10_000, 7)), segments)
         assertEquals(9_900L..17_900L, long)
+    }
+
+    private fun clip(words: List<TranscriptWord>, segments: List<TranscriptSegment>) =
+        LookupAudio.clip(words, segments, WordTimes.MEASURED)
+
+    /** [count] words a second apart from [startMs], with the segment ending a second after the last. */
+    private fun phrase(index: Int, firstWord: Int, startMs: Long, count: Int) = TranscriptSegment(
+        index,
+        startMs,
+        startMs + count * 1_000L,
+        List(count) { TranscriptWord(firstWord + it, "w$it", startMs + it * 1_000L, index) },
+    )
+
+    private fun estimated(segments: List<TranscriptSegment>, words: IntRange) =
+        LookupAudio.clip(segments.flatMap { it.words }.slice(words), segments, WordTimes.ESTIMATED)
+
+    @Test
+    fun anEstimatedWordPlaysItsWholePhrase() {
+        val segments = listOf(phrase(0, 0, 0, 3), phrase(1, 3, 4_000, 8))
+        for (word in 3..10) assertEquals(3_900L..12_100L, estimated(segments, word..word))
+        assertEquals("not before the audio", 0L..3_100L, estimated(segments, 1..1))
+    }
+
+    @Test
+    fun anEstimatedWordInALongPhrasePlaysTheAudioAroundIt() {
+        val segments = listOf(phrase(0, 0, 10_000, 20))
+        assertEquals("near the start", 10_000L..18_000L, estimated(segments, 1..1))
+        assertEquals("in the middle", 16_500L..24_500L, estimated(segments, 10..10))
+        assertEquals("near the end", 22_000L..30_000L, estimated(segments, 18..18))
+        assertEquals("longer than a clip: from its start", 14_000L..22_000L, estimated(segments, 4..15))
+    }
+
+    @Test
+    fun anEstimatedSelectionAcrossPhrasesPlaysThoseItCovers() {
+        val short = listOf(phrase(0, 0, 1_000, 3), phrase(1, 3, 5_000, 3))
+        assertEquals(900L..8_100L, estimated(short, 2..3))
+        val long = listOf(phrase(0, 0, 0, 10), phrase(1, 10, 11_000, 10))
+        assertEquals(6_500L..14_500L, estimated(long, 9..10))
+    }
+
+    @Test
+    fun onlyParakeetMeasuresWordStarts() {
+        for (model in listOf(AsrModels.PARAKEET_LARGE, AsrModels.PARAKEET_SMALL)) {
+            assertEquals(WordTimes.MEASURED, WordTimes.of(ParakeetTranscriber.label(model)))
+        }
+        val others = PublisherTranscript.Format.entries.map(PublisherTranscript::engine) +
+            listOf(PublisherTranscript.TIMED_ON_DEVICE, "ML Kit Basic", "ML Kit Advanced (Gemini Nano)", null)
+        for (engine in others) assertEquals(engine, WordTimes.ESTIMATED, WordTimes.of(engine))
     }
 
     @Test

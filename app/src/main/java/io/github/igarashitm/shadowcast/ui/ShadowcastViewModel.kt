@@ -111,6 +111,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import io.github.igarashitm.shadowcast.transcript.TranslationPlan
 import io.github.igarashitm.shadowcast.transcript.UntimedAlignment
 import io.github.igarashitm.shadowcast.transcript.WordSelection
+import io.github.igarashitm.shadowcast.transcript.WordTimes
 import io.github.igarashitm.shadowcast.transcript.activeSegmentIndex
 import io.github.igarashitm.shadowcast.transcript.renameSpeaker
 import java.io.File
@@ -1647,8 +1648,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val voice = StandardVoice(app)
 
     /**
-     * Plays the looked-up words as said in the episode (#65): their span with a little padding,
-     * then back to where playback was, playing or paused as before. The phrase loop is left alone.
+     * Plays the looked-up words as said in the episode (#65), or the phrase around them where their
+     * times are estimated (`LookupAudio.clip`), then back to where playback was, playing or paused
+     * as before. The phrase loop is left alone.
      */
     fun playAsSaidHere() {
         val clip = _state.value.lookup?.top?.request?.clip ?: return
@@ -1946,7 +1948,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             s.episode?.let { it.title to it.description },
             s.language,
             answer = LookupLanguage.of(settings.current.lookupLanguage),
-            timed = !s.textOnly,
+            times = if (s.textOnly) null else WordTimes.of(s.transcriptLabel),
         )
         lookUp(request) { LookupStack.of(it) }
     }

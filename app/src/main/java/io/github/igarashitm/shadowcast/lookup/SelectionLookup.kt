@@ -4,6 +4,7 @@ import io.github.igarashitm.shadowcast.feed.FeedText
 import io.github.igarashitm.shadowcast.language.Words
 import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
+import io.github.igarashitm.shadowcast.transcript.WordTimes
 
 /**
  * The lookup asked for words selected in the transcript. The expression is the selected words,
@@ -18,7 +19,8 @@ object SelectionLookup {
     /**
      * The request for [selection] (word indexes into [words]) in an episode in [language] (a
      * code), answered in [answer]. [episode] is its title and description (HTML or text), null
-     * without one. [timed] transcripts get the selection's audio clip for "As said here".
+     * without one. A transcript whose times are the audio's gets the selection's clip for "As said
+     * here", by how it got its word [times]; null for one shown as text only.
      */
     fun request(
         selection: IntRange,
@@ -27,7 +29,7 @@ object SelectionLookup {
         episode: Pair<String, String?>?,
         language: String,
         answer: LookupLanguage,
-        timed: Boolean,
+        times: WordTimes?,
     ): LookupRequest {
         val selected = words.subList(selection.first, selection.last + 1)
         val separator = Words.separator(language)
@@ -47,7 +49,7 @@ object SelectionLookup {
             about,
             source = LookupLanguage.of(language),
             answer = answer,
-            clip = if (timed) LookupAudio.clip(selected, segments) else null,
+            clip = times?.let { LookupAudio.clip(selected, segments, it) },
             wordCount = selected.size,
         )
     }
