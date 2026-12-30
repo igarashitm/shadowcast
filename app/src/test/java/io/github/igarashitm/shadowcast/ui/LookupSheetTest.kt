@@ -307,6 +307,26 @@ class LookupSheetTest {
     }
 
     @Test
+    fun anInflectedWordsCardOffersItsBaseWordAndCreditsASensePickedFromIt() {
+        val saw = AnswerSection.Dictionary(
+            "English → 日本語",
+            listOf(AnswerLine(null, "saw · noun", english)),
+            "Card credit",
+            listOf(DictionaryChip("saw", "saw"), DictionaryChip("see", "see")),
+        )
+        val picked = AnswerSection.InContext(
+            LookupSource.GeminiNano,
+            listOf(AnswerLine(null, "see · verb", english)),
+            "Sense credit",
+        )
+        show(LookupStack.of(card(answer(saw, picked))))
+        compose.onNode(hasText("saw") and isSelectable()).assertIsSelected()
+        compose.onNode(hasText("see") and isSelectable()).assertExists()
+        compose.onNodeWithText("Card credit").assertExists()
+        compose.onNodeWithText("Sense credit").assertExists()
+    }
+
+    @Test
     fun askGeminiIsOnTheInContextCardAndHandsOverTheCardsRequest() {
         val asked = mutableListOf<LookupRequest>()
         show(

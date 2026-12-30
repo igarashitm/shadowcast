@@ -3,15 +3,31 @@ package io.github.igarashitm.shadowcast.dictionary
 import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.language.WordForm
 
-/** What a lookup found in a pack: the entries for [headwordKey], and the text that led there. */
-data class DictionaryHit(val headwordKey: String, val matched: String, val entries: List<DictionaryEntry>)
+/**
+ * What a lookup found in a pack: the entries for [headwordKey], the text that led there, and the
+ * [bases] it is a form of, when its entries name them ([BaseWords]).
+ */
+data class DictionaryHit(
+    val headwordKey: String,
+    val matched: String,
+    val entries: List<DictionaryEntry>,
+    val bases: List<BaseWord> = emptyList(),
+) {
+    /** The word's own entries say only which form of [bases] it is ("brought"), so theirs have the meanings. */
+    val formOnly: Boolean
+        get() = bases.isNotEmpty() && entries.all { entry -> entry.senses.all { BaseWords.isFormOnly(it.gloss) } }
+
+    /** The word's own entries, then those of its [bases]: what [SensePick.Numbered.entry] counts in. */
+    val allEntries: List<DictionaryEntry> get() = entries + bases.flatMap { it.entries }
+}
 
 /**
  * Finds a selection in a dictionary pack (#50). Multi-word expressions come first, since a learner
  * selecting "got the hang of it" wants the idiom, not "got": every run of the selection's words is
  * tried, longest first, as written and with its first word reduced to a dictionary form
  * ([Lemmatizer]), and each candidate also through the pack's forms ("got the hang of" → "get the
- * hang of"). Japanese is tried as selected and in Kuromoji's dictionary form (食べました → 食べる).
+ * hang of"). A form with an entry of its own keeps it, with its base words' beside it ([BaseWords]).
+ * Japanese is tried as selected and in Kuromoji's dictionary form (食べました → 食べる).
  */
 object DictionaryLookup {
     /** Words of a selection tried together at most; idioms are rarely longer. */
@@ -26,7 +42,10 @@ object DictionaryLookup {
         for (candidate in candidates(expression, language, forms)) {
             val key = DictionaryPack.key(candidate)
             if (key.isEmpty()) continue
-            pack.entries(key).takeIf { it.isNotEmpty() }?.let { return DictionaryHit(key, candidate, it) }
+            pack.entries(key).takeIf { it.isNotEmpty() }?.let {
+                val bases = if (language == Languages.ENGLISH) BaseWords.of(pack, key, it) else emptyList()
+                return DictionaryHit(key, candidate, it, bases)
+            }
             for (lemma in pack.lemmas(key)) {
                 pack.entries(lemma).takeIf { it.isNotEmpty() }?.let { return DictionaryHit(lemma, candidate, it) }
             }

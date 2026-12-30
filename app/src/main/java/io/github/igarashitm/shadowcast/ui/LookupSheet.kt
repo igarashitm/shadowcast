@@ -389,9 +389,14 @@ private fun SectionCard(
             val selected = stack.selection?.takeIf { it.line == index }?.words
             AnswerText(line, selected, enabled = enabled, index = index, actions = actions)
         }
-        if (section is AnswerSection.Dictionary && section.attribution.isNotEmpty()) {
+        val attribution = when (section) {
+            is AnswerSection.Dictionary -> section.attribution
+            is AnswerSection.InContext -> section.attribution
+            else -> ""
+        }
+        if (attribution.isNotEmpty()) {
             Text(
-                section.attribution,
+                attribution,
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant,
                 textAlign = TextAlign.End,

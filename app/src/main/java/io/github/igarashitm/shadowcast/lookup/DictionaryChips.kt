@@ -64,6 +64,16 @@ object DictionaryChips {
         return chips.takeIf { it.size > 1 }.orEmpty()
     }
 
+    /**
+     * The chips for a word with meanings of its own that is also a form of others: itself, then its
+     * base words ("saw", "see"). None when it only names the form, as its card shows them already.
+     */
+    fun ofBases(hit: DictionaryHit): List<DictionaryChip> {
+        if (hit.bases.isEmpty() || hit.formOnly) return emptyList()
+        val own = DictionaryChip(hit.entries.first().headword, hit.matched)
+        return listOf(own) + hit.bases.map { DictionaryChip(it.word, it.word) }
+    }
+
     /** The chip the card shows first: the one today's match ([matched]) is for, else the first with an entry. */
     fun default(chips: List<DictionaryChip>, matched: String, language: String): Int {
         val exact = chips.indexOfFirst {

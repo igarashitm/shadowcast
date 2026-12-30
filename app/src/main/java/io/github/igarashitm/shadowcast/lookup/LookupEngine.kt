@@ -71,9 +71,9 @@ sealed interface AnswerSection {
 
     /**
      * An entry from the dictionary pack [pack] (its name), with the [attribution] its licence asks
-     * for. A multi-word selection's card has [chips] for its words and phrases (#87), [selected]
-     * showing; [switched] once the user chose another than the first, so the running lookup's later
-     * updates keep it.
+     * for. A multi-word selection's card has [chips] for its words and phrases (#87), and an
+     * inflected word's for its base words ("saw", "see"), [selected] showing; [switched] once the
+     * user chose another than the first, so the running lookup's later updates keep it.
      */
     data class Dictionary(
         val pack: String,
@@ -92,9 +92,14 @@ sealed interface AnswerSection {
 
     /**
      * The dictionary sense [source] picked as the one that fits the passage (#85), shown below the
-     * dictionary entry: its headword, gloss and examples as the dictionary has them.
+     * dictionary entry: its headword, gloss and examples as the dictionary has them. A base word's
+     * sense brings its own [attribution] when the dictionary card doesn't credit its source.
      */
-    data class InContext(val source: LookupSource, override val lines: List<AnswerLine>) : AnswerSection
+    data class InContext(
+        val source: LookupSource,
+        override val lines: List<AnswerLine>,
+        val attribution: String = "",
+    ) : AnswerSection
 }
 
 /** The lines of all [sections] in order, as they are numbered for selection. */
@@ -159,7 +164,7 @@ class LookupEngine(
         sensePick: Boolean = true,
     ): Flow<LookupUpdate> = flow {
         val found = findEntry(request)
-        val chips = found?.let { chipsFor(request) }.orEmpty()
+        val chips = found?.let { chipsFor(request).ifEmpty { DictionaryChips.ofBases(it.hit) } }.orEmpty()
         val entry = found?.let {
             listOf(
                 AnswerSection.Dictionary(
@@ -191,7 +196,7 @@ class LookupEngine(
                 geminiFailed = pick.geminiFailed
             }
         }
-        val senses = found?.hit?.entries.orEmpty().flatMap { it.senses }.map { it.gloss }
+        val senses = found?.let { SensePick.number(it.hit, LookupPrompt.MAX_SENSES) }.orEmpty().map { it.text }
         val explained = Explainer.LANGUAGE
         if (request.answer != explained) {
             for (from in listOf(explained, request.source).distinct()) {
@@ -299,7 +304,7 @@ class LookupEngine(
         found: DictionaryResult,
         entry: List<AnswerSection>,
     ): Pick {
-        val senses = SensePick.number(found.hit.entries)
+        val senses = SensePick.number(found.hit)
         var text = ""
         var source: LookupSource = LookupSource.Other
         var unavailable: LookupMessage? = null
@@ -345,7 +350,10 @@ class LookupEngine(
                 (choice.reason?.let { "; reason: \"$it\"" } ?: ""),
         )
         val lines = DictionaryAnswer.chosen(found, picked.entry, picked.sense, request.source)
-        emit(LookupUpdate.Answer(entry + AnswerSection.InContext(source, lines), done = true))
+        val fromBase = found.hit.allEntries[picked.entry].takeIf { picked.entry >= found.hit.entries.size }
+        val credit = fromBase?.let { DictionaryAnswer.attribution(listOf(it), found.attribution) }
+            ?.takeIf { it !in found.attribution }.orEmpty()
+        emit(LookupUpdate.Answer(entry + AnswerSection.InContext(source, lines, credit), done = true))
         return Pick(shown = true)
     }
 

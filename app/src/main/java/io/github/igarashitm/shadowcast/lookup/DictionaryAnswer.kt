@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.lookup
 
+import io.github.igarashitm.shadowcast.dictionary.DictionaryEntry
 import io.github.igarashitm.shadowcast.dictionary.DictionaryHit
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
 import io.github.igarashitm.shadowcast.dictionary.Pronunciation
@@ -57,11 +58,22 @@ object DictionaryAnswer {
     private val ACCENT_NAMES = mapOf("Received-Pronunciation" to "UK", "General-American" to "US")
 
     /**
-     * The credit for what a card shows of [hit]: the sources of its first [MAX_ENTRIES] entries in
-     * a merged pack (en-ja), each once, else the pack's [attribution].
+     * The entries a card shows of [hit]: its first [MAX_ENTRIES]. When they only name the form
+     * ("brought"), the base word's follow, [MAX_ENTRIES] of a single one or one each of several
+     * ("leaves": leave, leaf).
      */
-    fun attribution(hit: DictionaryHit, attribution: String): String {
-        val sources = hit.entries.take(MAX_ENTRIES).mapNotNull { it.source?.let(DictionaryPacks::attributionOf) }
+    fun shown(hit: DictionaryHit): List<DictionaryEntry> {
+        val own = hit.entries.take(MAX_ENTRIES)
+        if (!hit.formOnly) return own
+        return own + hit.bases.flatMap { it.entries.take(if (hit.bases.size == 1) MAX_ENTRIES else 1) }
+    }
+
+    /** The credit for what a card shows of [hit] ([shown]), or the pack's [attribution]. */
+    fun attribution(hit: DictionaryHit, attribution: String): String = attribution(shown(hit), attribution)
+
+    /** The credit for [entries]: their sources in a merged pack (en-ja), each once, else the pack's [attribution]. */
+    fun attribution(entries: List<DictionaryEntry>, attribution: String): String {
+        val sources = entries.mapNotNull { it.source?.let(DictionaryPacks::attributionOf) }
         return sources.distinct().joinToString(" ").ifEmpty { attribution }
     }
 
@@ -77,12 +89,12 @@ object DictionaryAnswer {
     }
 
     /**
-     * Sense [sense] of entry [entry] of [result] as the card's "in this context" lines (#85): the
-     * headword, the gloss as the dictionary has it, numbered as the dictionary card numbers it, and
-     * its examples, laid out like [lines].
+     * Sense [sense] of entry [entry] of [result] ([DictionaryHit.allEntries]) as the card's "in
+     * this context" lines (#85): the headword, the gloss as the dictionary has it, numbered as the
+     * dictionary card numbers it, and its examples, laid out like [lines].
      */
     fun chosen(result: DictionaryResult, entry: Int, sense: Int, source: LookupLanguage): List<AnswerLine> {
-        val e = result.hit.entries[entry]
+        val e = result.hit.allEntries[entry]
         val s = e.senses[sense]
         val reading = e.reading?.let(JapaneseReading::hiragana)?.takeIf { it != e.headword }
         val tags = s.tags.takeIf { it.isNotEmpty() }?.joinToString(", ", "(", ") ").orEmpty()
@@ -113,7 +125,7 @@ object DictionaryAnswer {
         gloss: suspend (String) -> String,
     ): List<AnswerLine> {
         val out = mutableListOf<AnswerLine>()
-        for (entry in result.hit.entries.take(MAX_ENTRIES)) {
+        for (entry in shown(result.hit)) {
             val reading = entry.reading?.let(JapaneseReading::hiragana)?.takeIf { it != entry.headword }
             val head = JapaneseReading.withReading(entry.headword, reading)
             out += AnswerLine(

@@ -16,7 +16,9 @@ package io.github.igarashitm.shadowcast.lookup
 object LookupPrompt {
     /** Keeps the prompt well inside the model's ~4,000-token input limit. */
     private const val MAX_ABOUT_CHARS = 400
-    private const val MAX_SENSES = 5
+
+    /** At most this many dictionary senses ground an explanation. */
+    const val MAX_SENSES = 5
     private const val MAX_SENSE_CHARS = 200
 
     /**

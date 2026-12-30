@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.lookup
 
+import io.github.igarashitm.shadowcast.dictionary.BaseWords
 import io.github.igarashitm.shadowcast.dictionary.DictionaryEntry
+import io.github.igarashitm.shadowcast.dictionary.DictionaryHit
 
 /**
  * The model picks the dictionary sense that fits the passage (#85), for lookups in another
@@ -13,8 +15,14 @@ import io.github.igarashitm.shadowcast.dictionary.DictionaryEntry
  * ([prompt]), read leniently ([parse]).
  */
 object SensePick {
-    /** Sense [number] (from 1) is sense [sense] of entry [entry], with its [gloss]. */
-    data class Numbered(val number: Int, val entry: Int, val sense: Int, val gloss: String)
+    /**
+     * Sense [number] (from 1) is sense [sense] of entry [entry], with its [gloss]. [word] is whose
+     * sense it is, when an inflected word's senses are offered with its base words' ("saw", "see").
+     */
+    data class Numbered(val number: Int, val entry: Int, val sense: Int, val gloss: String, val word: String? = null) {
+        /** The gloss as a model reads it, after its [word] if it has one. */
+        val text: String get() = if (word == null) gloss else "$word: $gloss"
+    }
 
     /** What the model chose. */
     sealed interface Choice {
@@ -37,6 +45,44 @@ object SensePick {
         .take(MAX_SENSES)
         .mapIndexed { i, (e, s) -> Numbered(i + 1, e, s, entries[e].senses[s].gloss) }
 
+    /**
+     * The senses to offer for [hit], at most [max]. For a word with base words, theirs are offered
+     * too, and glosses that only name the form aren't; the words share the places evenly, so the
+     * many senses of one don't crowd out another's. [Numbered.entry] counts in
+     * [DictionaryHit.allEntries].
+     */
+    fun number(hit: DictionaryHit, max: Int = MAX_SENSES): List<Numbered> {
+        if (hit.bases.isEmpty()) return number(hit.entries).take(max)
+        val own = hit.entries.firstOrNull()?.headword ?: hit.matched
+        val words = listOf(own to hit.entries) + hit.bases.map { it.word to it.entries }
+        var first = 0
+        val senses = words.map { (word, entries) ->
+            val start = first
+            first += entries.size
+            entries.flatMapIndexed { e, entry ->
+                entry.senses.withIndex().filterNot { BaseWords.isFormOnly(it.value.gloss) }
+                    .map { (s, sense) -> Numbered(0, start + e, s, sense.gloss, word) }
+            }
+        }
+        val places = share(senses.map { it.size }, max)
+        return senses.flatMapIndexed { i, list -> list.take(places[i]) }.mapIndexed { i, s -> s.copy(number = i + 1) }
+    }
+
+    /** Gives out [max] places one at a time in turn, to each word that still has senses left ([sizes]). */
+    private fun share(sizes: List<Int>, max: Int): List<Int> {
+        val places = IntArray(sizes.size)
+        var left = minOf(max, sizes.sum())
+        while (left > 0) {
+            for (i in sizes.indices) {
+                if (left > 0 && places[i] < sizes[i]) {
+                    places[i]++
+                    left--
+                }
+            }
+        }
+        return places.toList()
+    }
+
     fun prompt(expression: String, context: String, source: LookupLanguage, senses: List<Numbered>): String {
         val english = source == LookupLanguage.ENGLISH
         return listOf(
@@ -50,7 +96,7 @@ object SensePick {
             "\"${clip(context, MAX_CONTEXT_CHARS)}\"",
             "",
             "Senses:",
-            senses.joinToString("\n") { "${it.number}. ${clip(it.gloss, MAX_GLOSS_CHARS)}" },
+            senses.joinToString("\n") { "${it.number}. ${clip(it.text, MAX_GLOSS_CHARS)}" },
             "",
             "Answer in exactly this format, in English:",
             "Sense: <the number of the sense that fits, or none>",
