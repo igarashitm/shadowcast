@@ -26,6 +26,7 @@ object TranslationBenchmark {
         M2M100("M2M100 418M"),
         CAT_INT4("CAT 0.8B int4 (LiteRT-LM)", Direction.EN_JA),
         CAT_INT8("CAT 0.8B int8 (LiteRT-LM)", Direction.EN_JA),
+        CAT_Q4("CAT 0.8B Q4_K_M (llama.cpp)", Direction.EN_JA),
         ;
 
         /** Runs on LiteRT-LM, which writes a cache of the model's weights the first time it loads one. */
@@ -51,10 +52,11 @@ object TranslationBenchmark {
         Variant(Engine.M2M100, cleaned = false),
         Variant(Engine.CAT_INT4, cleaned = false),
         Variant(Engine.CAT_INT8, cleaned = false),
+        Variant(Engine.CAT_Q4, cleaned = false),
     )
 
     /** The variants chosen at first: all but CAT-Translate, whose large files few need. */
-    val DEFAULT_VARIANTS = VARIANTS.filterNot { it.engine.cached }
+    val DEFAULT_VARIANTS = VARIANTS.filter { it.engine.only == null }
 
     /** The runs [settings] asks for, in the report's order; a variant is left out where it doesn't translate. */
     fun runs(settings: TranslationBenchmarkSettings): List<Pair<Variant, Direction>> =

@@ -41,7 +41,7 @@ class CatTranslate(model: File) : AutoCloseable {
             maxOutputToken = MAX_OUTPUT_TOKENS,
         )
         return engine.createConversation(config).use { conversation ->
-            conversation.sendMessage(PROMPT + text).contents.contents
+            conversation.sendMessage(CatPrompt.INSTRUCTION + text).contents.contents
                 .filterIsInstance<Content.Text>().joinToString("") { it.text }.trim()
         }
     }
@@ -51,10 +51,7 @@ class CatTranslate(model: File) : AutoCloseable {
     companion object {
         /** The fast cores of the TB336FU, where more threads didn't help (#93). */
         const val THREADS = 2
-        private const val MAX_TOKENS = 1_024
-        private const val MAX_OUTPUT_TOKENS = 320
-
-        /** The model card's instruction, before the text. */
-        private const val PROMPT = "Translate the following English text into Japanese.\n\n"
+        const val MAX_TOKENS = 1_024
+        const val MAX_OUTPUT_TOKENS = 320
     }
 }

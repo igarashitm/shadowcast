@@ -11,7 +11,8 @@ import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Engine
  * with scripts/translation-models and loads the files with the Debug screen's picker. M2M100 418M
  * comes from Xenova/m2m100_418M, a community ONNX export of Meta's MIT weights, pinned to a
  * revision and checked by size and SHA-256. CAT-Translate 0.8B (CyberAgent, MIT) is one LiteRT-LM
- * file per quantization, converted on a computer (#93) and loaded with the picker too.
+ * file per quantization, converted on a computer (#93) and loaded with the picker too; for
+ * llama.cpp it's a GGUF file and the original model's tokenizer.
  */
 enum class TranslationModel(
     val id: String,
@@ -80,6 +81,13 @@ enum class TranslationModel(
         Engine.CAT_INT8,
         Direction.EN_JA,
         listOf(ModelFile("cat-translate-0.8b-int8.litertlm")),
+    ),
+    CAT_Q4(
+        "cat-translate-0.8b-q4_k_m",
+        "CAT-Translate 0.8B Q4_K_M en→ja",
+        Engine.CAT_Q4,
+        Direction.EN_JA,
+        listOf(ModelFile("CAT-Translate-0.8b-Q4_K_M.gguf"), ModelFile("tokenizer.model")),
     ),
     ;
 

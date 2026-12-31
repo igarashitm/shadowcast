@@ -129,7 +129,7 @@ class TranslationBenchmarkTest {
 
     @Test
     fun catIsOffByDefaultAndOnlyRunsIntoJapanese() {
-        val cat = listOf(Engine.CAT_INT4, Engine.CAT_INT8)
+        val cat = listOf(Engine.CAT_INT4, Engine.CAT_INT8, Engine.CAT_Q4)
         val default = TranslationBenchmark.runs(TranslationBenchmarkSettings())
         assertEquals(10, default.size)
         assertTrue(default.none { it.first.engine in cat })

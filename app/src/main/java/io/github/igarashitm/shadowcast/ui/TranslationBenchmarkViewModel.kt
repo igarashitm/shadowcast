@@ -127,7 +127,7 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
                 plan.map { (variant, direction) -> runner.run(variant, direction, sets, status) }
             }
             val device = "${ProcessStats.device()}; ONNX Runtime on the CPU with ${runner.threads} threads, " +
-                "LiteRT-LM with ${CatTranslate.THREADS}; " +
+                "LiteRT-LM and llama.cpp with ${CatTranslate.THREADS}; " +
                 "peak RSS sampled every 250 ms"
             val report = TranslationBenchmark.report(device, sets, runs)
             DebugLog.i(TAG, report)

@@ -2,6 +2,7 @@ import com.android.build.api.variant.FilterConfiguration
 import java.net.URI
 import java.security.MessageDigest
 import java.util.zip.ZipFile
+import javax.inject.Inject
 import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 
 plugins {
@@ -260,6 +261,97 @@ val checkOnnxRuntimeMatch = tasks.register<CheckOnnxRuntimeMatch>("checkOnnxRunt
 }
 
 tasks.named("preBuild") { dependsOn(checkOnnxRuntimeMatch) }
+
+/** llama.cpp's source, for [buildLlamaCpp]. After changing `llamaCpp` in the catalog, set the new archive's hash. */
+val fetchLlamaCpp = tasks.register<FetchVerifiedFile>("fetchLlamaCpp") {
+    val version = libs.versions.llamaCpp.get()
+    url = "https://github.com/ggml-org/llama.cpp/archive/refs/tags/v$version.tar.gz"
+    sha256 = "dd8df5a3c2ce85d42f6a5fbaedfaac9211916fa39c1ed5b2ddf34bbc6b1f097c"
+    output = File(gradle.gradleUserHomeDir, "caches/shadowcast/llama.cpp-$version.tar.gz")
+}
+
+/** Compiles app/src/debug/cpp with llama.cpp into one stripped library per ABI. Cacheable: it takes a minute or more. */
+@CacheableTask
+abstract class BuildLlamaCpp @Inject constructor(
+    private val exec: ExecOperations,
+    private val files: FileSystemOperations,
+    private val archives: ArchiveOperations,
+) : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val source: RegularFileProperty
+
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val wrapper: DirectoryProperty
+
+    @get:Input abstract val abis: ListProperty<String>
+
+    @get:Input abstract val ndkVersion: Property<String>
+
+    @get:Input abstract val cmakeVersion: Property<String>
+
+    @get:Internal abstract val sdk: DirectoryProperty
+
+    @get:OutputDirectory abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        val cmake = sdk.dir("cmake/${cmakeVersion.get()}/bin").get().asFile
+        val ndk = sdk.dir("ndk/${ndkVersion.get()}").get().asFile
+        files.sync {
+            from(archives.tarTree(source))
+            into(File(temporaryDir, "source"))
+        }
+        val unpacked = File(temporaryDir, "source").listFiles().orEmpty().single()
+        output.get().asFile.deleteRecursively()
+        for (abi in abis.get()) {
+            val dir = File(temporaryDir, abi)
+            exec.exec {
+                commandLine(
+                    File(cmake, "cmake"), "-S", wrapper.get().asFile, "-B", dir, "-G", "Ninja",
+                    "-DCMAKE_MAKE_PROGRAM=${File(cmake, "ninja")}",
+                    "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake",
+                    "-DANDROID_ABI=$abi", "-DANDROID_PLATFORM=android-31", "-DANDROID_STL=c++_static",
+                    "-DCMAKE_BUILD_TYPE=Release", "-DLLAMA_SOURCE=$unpacked",
+                )
+            }
+            exec.exec { commandLine(File(cmake, "cmake"), "--build", dir, "--target", "cat_llama") }
+            files.copy {
+                from(File(dir, "libcat_llama.so"))
+                into(output.dir(abi))
+            }
+        }
+    }
+}
+
+// CAT-Translate on llama.cpp for the translation benchmark (#93): in debug builds only, and only for
+// arm64, since a computer's emulator says nothing about speed (`-PllamaAbis=x86_64` builds it for one).
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val ndk = "29.0.14206865"
+        val cmake = "3.31.6"
+        val sdkDir = sdkComponents.sdkDirectory
+        val missing = listOf("ndk/$ndk", "cmake/$cmake").filterNot { sdkDir.get().dir(it).asFile.isDirectory }
+        if (missing.isNotEmpty()) {
+            logger.lifecycle(
+                "Building without llama.cpp (translation benchmark): the Android SDK has no " +
+                    "${missing.joinToString()}. " +
+                    "To include it: sdkmanager \"ndk;$ndk\" \"cmake;$cmake\"",
+            )
+            return@onVariants
+        }
+        val build = tasks.register<BuildLlamaCpp>("buildLlamaCpp") {
+            source = fetchLlamaCpp.flatMap { it.output }
+            wrapper = layout.projectDirectory.dir("src/debug/cpp")
+            abis = providers.gradleProperty("llamaAbis").orElse("arm64-v8a").map { it.split(",") }
+            ndkVersion = ndk
+            cmakeVersion = cmake
+            sdk = sdkDir
+        }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(build, BuildLlamaCpp::output)
+    }
+}
 
 dependencies {
     val composeBom = platform(libs.androidx.compose.bom)

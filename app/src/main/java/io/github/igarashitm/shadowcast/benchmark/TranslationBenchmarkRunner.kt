@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 /**
  * Runs the translation benchmark (#88) on a device: fetches the FLEURS transcripts, reads the test
  * podcast's script from the debug build's assets, and translates each set with ML Kit (the app's
- * [translator]) or a model from [store] (ONNX, or LiteRT-LM for CAT-Translate), timing every sentence and sampling the app's memory.
+ * [translator]) or a model from [store] (ONNX, or LiteRT-LM and llama.cpp for CAT), timing every sentence and sampling the app's memory.
  * Like the LLM benchmark, it unloads Parakeet and holds the [gate] so transcription waits.
  */
 class TranslationBenchmarkRunner(
@@ -215,6 +215,18 @@ class TranslationBenchmarkRunner(
         if (engine.cached) {
             val cat = withContext(Dispatchers.Default) { CatTranslate(File(dir, model.files.single().name)) }
             DebugLog.i(TAG, "Loaded ${model.label} (LiteRT-LM, ${CatTranslate.THREADS} threads)")
+            return object : Loaded(System.currentTimeMillis() - started) {
+                override suspend fun translate(text: String) = withContext(Dispatchers.Default) { cat.translate(text) }
+
+                override fun close() = cat.close()
+            }
+        }
+        if (engine == Engine.CAT_Q4) {
+            val cat = withContext(Dispatchers.Default) {
+                val (gguf, tokenizer) = model.files.map { File(dir, it.name) }
+                CatLlama(gguf, SentencePiece.parse(tokenizer.readBytes()))
+            }
+            DebugLog.i(TAG, "Loaded ${model.label} (llama.cpp, ${CatTranslate.THREADS} threads)")
             return object : Loaded(System.currentTimeMillis() - started) {
                 override suspend fun translate(text: String) = withContext(Dispatchers.Default) { cat.translate(text) }
 

@@ -199,6 +199,11 @@ The build downloads the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) And
 (Apache-2.0) from its GitHub release once and checks its SHA-256, since it isn't published to a
 Maven repository.
 
+Debug builds for arm64 also contain [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT), for the
+translation benchmark. The build downloads its source the same way and compiles it with the
+Android SDK's NDK and CMake, in the versions `app/build.gradle.kts` names; without them it leaves
+llama.cpp out and says so.
+
 ## Measuring accuracy
 
 `scripts/test-podcast/` generates a synthetic two-person podcast (piper TTS plus procedurally

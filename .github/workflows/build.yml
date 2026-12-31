@@ -111,8 +111,15 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      # For llama.cpp in the translation benchmark (buildLlamaCpp); the build leaves it out without them.
+      - name: NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "cmake;3.31.6" > /dev/null
+          test -d "$ANDROID_HOME/ndk/29.0.14206865" && test -d "$ANDROID_HOME/cmake/3.31.6"
+
+      # The build cache keeps llama.cpp's library between runs.
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleDebug --build-cache
 
       - name: Name the APK after the build
         id: apk

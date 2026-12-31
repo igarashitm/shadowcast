@@ -42,6 +42,38 @@ class SentencePieceTest {
     }
 
     @Test
+    fun aVerbatimModelKeepsLineBreaksAndWritesUnknownCharactersAsBytes() {
+        val bytes = (0..255).map { Piece("<0x%02X>".format(it), 0f, PieceType.BYTE) }
+        val words = listOf("Hi", "▁", "▁you", "。").map { Piece(it, -1f) }
+        val spm = SentencePiece(
+            listOf(Piece("<unk>", 0f, PieceType.UNKNOWN), Piece("</s>", 0f, PieceType.CONTROL)) + bytes + words,
+            ModelType.UNIGRAM,
+            addDummyPrefix = false,
+            verbatim = true,
+        )
+        val text = "Hi\n\nHi  you é。"
+        val ids = spm.ids(text)
+        val hi = spm.id("Hi")
+        val newline = spm.id("<0x0A>")
+        assertEquals(listOf(hi, newline, newline, hi, spm.id("▁"), spm.id("▁you"), spm.id("▁")), ids.take(7).toList())
+        assertEquals(listOf("<0xC3>", "<0xA9>", "。").map(spm::id), ids.drop(7).toList())
+        assertEquals(text, spm.decode(ids + spm.id("</s>")))
+    }
+
+    @Test
+    fun catsPromptIsItsChatTemplate() {
+        val names = listOf("<unk>", "</s>", "<|assistant|>", "<|user|>")
+        val spm = SentencePiece(
+            names.map { Piece(it, 0f, if (it == "<unk>") PieceType.UNKNOWN else PieceType.CONTROL) } +
+                Piece(CatPrompt.INSTRUCTION.replace(" ", "▁"), -1f) + Piece("Hello", -1f),
+            ModelType.UNIGRAM,
+            addDummyPrefix = false,
+            verbatim = true,
+        )
+        assertEquals(listOf(3, 4, 5, 1, 2), CatPrompt(spm).ids("Hello").toList())
+    }
+
+    @Test
     fun bpeMergesTheBestScoringPairFirst() {
         val bpe = SentencePiece(
             listOf(

@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.benchmark
 
+import java.io.ByteArrayOutputStream
 import java.text.Normalizer
 
 /**
@@ -9,9 +10,15 @@ import java.text.Normalizer
  *
  * Normalization is approximated: NFKC, extra whitespace removed, a "▁" prefix and "▁" for each
  * space. The models' own normalizer ("nmt_nfkc") is a precompiled character map that also drops
- * control characters; for the benchmark's plain sentences the two agree.
+ * control characters; for the benchmark's plain sentences the two agree. A [verbatim] model
+ * (CAT-Translate, #93) has no normalizer and keeps line breaks and repeated spaces.
  */
-class SentencePiece(val pieces: List<Piece>, val type: ModelType, private val addDummyPrefix: Boolean = true) {
+class SentencePiece(
+    val pieces: List<Piece>,
+    val type: ModelType,
+    private val addDummyPrefix: Boolean = true,
+    private val verbatim: Boolean = false,
+) {
     enum class ModelType { UNIGRAM, BPE }
 
     enum class PieceType { NORMAL, UNKNOWN, CONTROL, USER_DEFINED, UNUSED, BYTE }
@@ -23,6 +30,9 @@ class SentencePiece(val pieces: List<Piece>, val type: ModelType, private val ad
             if (p.type == PieceType.NORMAL || p.type == PieceType.USER_DEFINED) map.putIfAbsent(p.text, i)
         }
     }
+    private val bytes: Map<Int, Int> = pieces.withIndex().filter { it.value.type == PieceType.BYTE }
+        .associate { (id, piece) -> byteOf(piece.text) to id }
+    private val unknown = pieces.indexOfFirst { it.type == PieceType.UNKNOWN }.coerceAtLeast(0)
     private val longest = pieces.maxOfOrNull { it.text.length } ?: 1
     private val unknownScore = (pieces.minOfOrNull { it.score } ?: 0f) - UNKNOWN_PENALTY
 
@@ -39,7 +49,32 @@ class SentencePiece(val pieces: List<Piece>, val type: ModelType, private val ad
     /** Whether [piece] is in the model; [encode] can return characters that aren't. */
     fun contains(piece: String): Boolean = piece in index
 
+    /** The id of [piece], control pieces such as `</s>` included. */
+    fun id(piece: String): Int = pieces.indexOfFirst { it.text == piece }.also {
+        require(it >= 0) { "The tokenizer has no $piece" }
+    }
+
+    /** The ids of [text]'s pieces; a character without one becomes the pieces of its UTF-8 bytes. */
+    fun ids(text: String): IntArray = encode(text).flatMap { piece ->
+        index[piece]?.let(::listOf) ?: piece.toByteArray().map { bytes[it.toInt() and 0xff] ?: unknown }
+    }.toIntArray()
+
+    /** The text of [ids], without control pieces. */
+    fun decode(ids: IntArray): String {
+        val out = ByteArrayOutputStream()
+        for (id in ids) {
+            val piece = pieces.getOrNull(id) ?: continue
+            when (piece.type) {
+                PieceType.BYTE -> out.write(byteOf(piece.text))
+                PieceType.CONTROL, PieceType.UNKNOWN, PieceType.UNUSED -> Unit
+                else -> out.write(piece.text.replace(SPACE, " ").toByteArray())
+            }
+        }
+        return out.toByteArray().decodeToString()
+    }
+
     fun normalize(text: String): String {
+        if (verbatim) return (if (addDummyPrefix) SPACE else "") + text.replace(" ", SPACE)
         val collapsed = Normalizer.normalize(text, Normalizer.Form.NFKC).trim().replace(Regex("\\s+"), " ")
         if (collapsed.isEmpty()) return ""
         return (if (addDummyPrefix) SPACE else "") + collapsed.replace(" ", SPACE)
@@ -112,6 +147,9 @@ class SentencePiece(val pieces: List<Piece>, val type: ModelType, private val ad
         const val SPACE = "▁"
         private const val UNKNOWN_PENALTY = 10f
 
+        /** The byte of a byte piece, which is written `<0x0A>`. */
+        private fun byteOf(piece: String): Int = piece.removeSurrounding("<0x", ">").toInt(16)
+
         /** Joins output pieces into text: "▁" is a space, and the leading one is dropped. */
         fun detokenize(pieces: List<String>): String = pieces.joinToString("").replace(SPACE, " ").trim()
 
@@ -120,6 +158,8 @@ class SentencePiece(val pieces: List<Piece>, val type: ModelType, private val ad
             val pieces = ArrayList<Piece>()
             var type = ModelType.UNIGRAM
             var dummyPrefix = true
+            var normalizer = ""
+            var trims = true
             Proto(bytes).fields { field, value ->
                 when (field) {
                     1 -> pieces += piece(value as ByteArray)
@@ -128,10 +168,16 @@ class SentencePiece(val pieces: List<Piece>, val type: ModelType, private val ad
                         if (f == 3) type = if (v as Long == 2L) ModelType.BPE else ModelType.UNIGRAM
                     }
 
-                    3 -> Proto(value as ByteArray).fields { f, v -> if (f == 3) dummyPrefix = v as Long != 0L }
+                    3 -> Proto(value as ByteArray).fields { f, v ->
+                        when (f) {
+                            1 -> normalizer = String(v as ByteArray, Charsets.UTF_8)
+                            3 -> dummyPrefix = v as Long != 0L
+                            4 -> trims = v as Long != 0L
+                        }
+                    }
                 }
             }
-            return SentencePiece(pieces, type, dummyPrefix)
+            return SentencePiece(pieces, type, dummyPrefix, verbatim = normalizer == "identity" && !trims)
         }
 
         private fun piece(bytes: ByteArray): Piece {

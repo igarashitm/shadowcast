@@ -60,6 +60,7 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | What | Licence |
 |---|---|
 | [sherpa-onnx (Android AAR, fetched by the build with a pinned SHA-256; bundles ONNX Runtime, MIT)](https://github.com/k2-fsa/sherpa-onnx) | Apache-2.0 |
+| [llama.cpp (source, fetched with a pinned SHA-256 and built into debug builds only, for the translation benchmark)](https://github.com/ggml-org/llama.cpp) | MIT |
 | [Gradle wrapper](https://gradle.org/) | Apache-2.0 |
 
 ## Build plugins
