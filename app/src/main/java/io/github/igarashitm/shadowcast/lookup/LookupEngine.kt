@@ -167,16 +167,16 @@ class LookupEngine(
         geminiPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
         sensePick: SensePickSetting = SensePickSetting.DEFAULT,
     ): Flow<LookupUpdate> = flow {
-        val found = findEntry(request)
-        val chips = found?.let { chipsFor(request).ifEmpty { DictionaryChips.ofBases(it.hit) } }.orEmpty()
+        val found = findCard(request)
         val entry = found?.let {
+            val card = it.result
             listOf(
                 AnswerSection.Dictionary(
-                    it.pack,
-                    dictionaryLines(request, it),
-                    it.attribution,
-                    chips,
-                    DictionaryChips.default(chips, it.hit.matched, request.source.code),
+                    card.pack,
+                    dictionaryLines(request, card),
+                    card.attribution,
+                    it.chips,
+                    it.selected,
                 ),
             )
         }
@@ -201,14 +201,13 @@ class LookupEngine(
      */
     private suspend fun FlowCollector<LookupUpdate>.explain(
         request: LookupRequest,
-        found: DictionaryResult?,
+        found: CardEntry?,
         entry: List<AnswerSection>?,
         geminiPath: AnswerPath,
         geminiFailed: Boolean = false,
         untilGeminiFails: Boolean = false,
     ): Boolean {
-        val senses = found?.let { SensePick.number(it.hit, LookupPrompt.MAX_SENSES) }.orEmpty().map { it.text }
-        val part = found?.takeIf { !coversSelection(request, it) }?.hit?.matched
+        val senses = found?.let { SensePick.number(it.result.hit, LookupPrompt.MAX_SENSES) }.orEmpty().map { it.text }
         val explained = Explainer.LANGUAGE
         if (request.answer != explained) {
             for (from in listOf(explained, request.source).distinct()) {
@@ -229,7 +228,7 @@ class LookupEngine(
             request.source,
             request.answer,
             senses,
-            part,
+            found?.part,
             geminiPath = geminiPath,
             geminiFailed = geminiFailed,
         ).takeWhile {
@@ -290,10 +289,10 @@ class LookupEngine(
         request: LookupRequest,
         reason: LookupMessage,
         entry: List<AnswerSection>?,
-        found: DictionaryResult?,
+        found: CardEntry?,
     ) {
         if (reason.limits) emit(LookupUpdate.Limited(reason))
-        val fallback = withoutModel(request, reason, found?.glosses == request.answer)
+        val fallback = withoutModel(request, reason, found?.result?.glosses == request.answer)
         emit(if (entry == null) noEntry(request, reason, fallback) else withEntry(fallback, entry))
     }
 
@@ -308,18 +307,17 @@ class LookupEngine(
      * another language than the expression's, whose entry covers it and is bilingual, already in the
      * lookup language, unless [sensePick] turns it off for every model.
      */
-    private fun offersSenses(request: LookupRequest, found: DictionaryResult, sensePick: SensePickSetting): Boolean {
-        if (request.answer == request.source || found.glosses != request.answer) return false
-        if (found.hit.entries.isEmpty()) return false
+    private fun offersSenses(request: LookupRequest, found: CardEntry, sensePick: SensePickSetting): Boolean {
+        if (request.answer == request.source || found.result.glosses != request.answer) return false
+        if (found.result.hit.entries.isEmpty()) return false
         if (sensePick == SensePickSetting.OFF) {
             log.i("Sense pick turned off in Debug; explaining instead")
             return false
         }
-        val covers = coversSelection(request, found)
-        if (!covers) {
-            log.i("Dictionary entry covers only \"${found.hit.matched}\"; explaining the whole selection instead")
+        if (found.part != null) {
+            log.i("Dictionary entry covers only \"${found.part}\"; explaining the whole selection instead")
         }
-        return covers
+        return found.part == null
     }
 
     /** Whether [found] is an entry for the whole selection, not only for a word of it. */
@@ -337,11 +335,12 @@ class LookupEngine(
      */
     private suspend fun FlowCollector<LookupUpdate>.pickSense(
         request: LookupRequest,
-        found: DictionaryResult,
+        card: CardEntry,
         entry: List<AnswerSection>,
         geminiPicks: Boolean,
         geminiFailed: Boolean = false,
     ): Pick {
+        val found = card.result
         val senses = SensePick.number(found.hit)
         var text = ""
         var source: LookupSource = LookupSource.Other
@@ -381,7 +380,7 @@ class LookupEngine(
         }
         if (geminiExplains) return Pick(done = false)
         unavailable?.let { reason ->
-            if (reason.failure) standIn(request, reason, entry, found)
+            if (reason.failure) standIn(request, reason, entry, card)
             return Pick(done = reason.failure, failed)
         }
         val choice = SensePick.parse(text, senses.size)
@@ -448,6 +447,41 @@ class LookupEngine(
         null
     }
 
+    /**
+     * What the 📖 card shows first: [result], with the [chips] to switch it by, the [selected] one
+     * being whose entry it is. [part] is the word or phrase of the selection it is for, or null when
+     * it covers the whole selection.
+     */
+    private class CardEntry(
+        val result: DictionaryResult,
+        val chips: List<DictionaryChip>,
+        val selected: Int = 0,
+        val part: String? = null,
+    )
+
+    /**
+     * The card for [request]'s selection: the entry that covers it, else the one of the chip
+     * [DictionaryChips.first] names, found like [dictionaryCard] finds it when that chip is tapped.
+     * Looked up as a whole, a selection gives whichever of its words the first pack has, not that one.
+     */
+    private suspend fun findCard(request: LookupRequest): CardEntry? {
+        val whole = findEntry(request) ?: return null
+        if (coversSelection(request, whole)) return CardEntry(whole, DictionaryChips.ofBases(whole.hit))
+        val chips = chipsFor(request)
+        if (chips.isEmpty()) return CardEntry(whole, DictionaryChips.ofBases(whole.hit), part = whole.hit.matched)
+        val selected = DictionaryChips.first(chips) ?: return null
+        val chip = chips[selected]
+        val found = findEntry(chip.within(request)) ?: return null
+        return if (chips.size > 1) {
+            CardEntry(found, chips, selected, chip.text)
+        } else {
+            CardEntry(found, DictionaryChips.ofBases(found.hit), part = chip.text)
+        }
+    }
+
+    /** The lookup of this chip's word or phrase alone. */
+    private fun DictionaryChip.within(request: LookupRequest) = request.copy(expression = expression, forms = forms)
+
     /** The chips for [request]'s selection (#87), each looked up in the dictionary this lookup uses; off the main thread. */
     private suspend fun chipsFor(request: LookupRequest): List<DictionaryChip> = try {
         withContext(Dispatchers.Default) {
@@ -468,7 +502,7 @@ class LookupEngine(
      * Null when the chip has no entry.
      */
     suspend fun dictionaryCard(request: LookupRequest, chip: DictionaryChip): AnswerSection.Dictionary? {
-        val part = request.copy(expression = chip.expression, forms = chip.forms)
+        val part = chip.within(request)
         val found = findEntry(part) ?: return null
         return AnswerSection.Dictionary(found.pack, dictionaryLines(part, found), found.attribution)
     }

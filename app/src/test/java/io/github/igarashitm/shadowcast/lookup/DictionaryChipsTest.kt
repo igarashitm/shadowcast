@@ -37,13 +37,25 @@ class DictionaryChipsTest {
     fun twoContentWordsGetAChipEach() = runTest {
         val chips = chips("objective channeling", dictionary("objective", "channeling"))
         assertEquals(listOf("objective", "channeling"), chips.map { it.text })
-        assertEquals("today's match first", 0, DictionaryChips.default(chips, "objective", "en"))
+        assertEquals(0, DictionaryChips.first(chips))
     }
 
     @Test
     fun aPhraseInsideTheSelectionTakesThePlaceOfItsWords() = runTest {
         val chips = chips("pick up the phone", dictionary("pick up", "pick", "phone"))
         assertEquals(listOf("pick up", "phone"), chips.map { it.text })
+    }
+
+    @Test
+    fun aPhraseWithTwoContentWordsComesFirstElseTheFirstEntry() = runTest {
+        suspend fun first(text: String, vararg entries: String) = chips(text, dictionary(*entries)).let { chips ->
+            DictionaryChips.first(chips)?.let { chips[it].text }
+        }
+        assertEquals("pick up", first("gladly pick up phones", "gladly", "pick up", "phones"))
+        assertEquals("an article makes no phrase", "admire", first("admire the harbor", "admire", "the harbor"))
+        assertEquals("nor do two prepositions", "harbor", first("in that harbor", "in that", "harbor"))
+        assertEquals("harbor", first("zorple harbor boats", "harbor", "boats"))
+        assertEquals(null, first("zorple blargs", "of"))
     }
 
     @Test
@@ -54,8 +66,8 @@ class DictionaryChipsTest {
     @Test
     fun functionWordsGetNoChipAndWordsWithoutAnEntryAreMarked() = runTest {
         val chips = chips("the objective of channeling", dictionary("objective"))
-        assertEquals(listOf("objective", "of", "channeling"), chips.map { it.text })
-        assertEquals(listOf(true, false, false), chips.map { it.hasEntry })
+        assertEquals(listOf("objective", "channeling"), chips.map { it.text })
+        assertEquals(listOf(true, false), chips.map { it.hasEntry })
         assertEquals("a single content word gets none", emptyList<DictionaryChip>(), chips("to it", dictionary("it")))
     }
 
