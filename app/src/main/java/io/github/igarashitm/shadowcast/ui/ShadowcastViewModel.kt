@@ -331,6 +331,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             )
         },
         onOffer = ::offerParakeetModel,
+        pause = app.container.transcriptionPause,
     )
     private val gemini = GeminiNano()
 
@@ -460,6 +461,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { trackPlayback() }
         viewModelScope.launch { unloadWhenGone() }
         viewModelScope.launch { transcribeAhead() }
+        viewModelScope.launch { pauseForBenchmarks() }
         viewModelScope.launch { retranscribeCurrentFirst() }
         viewModelScope.launch {
             _state.map {
@@ -1441,7 +1443,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      * downloaded Up Next episodes (see [TranscribeAhead]), then the episodes queued for
      * re-transcription ([RetranscribeQueue]), which run even with transcribing ahead turned off
      * since the user asked for them. It stops as soon as the player needs the model, the app leaves
-     * the foreground, or the episode is opened; progress is saved per phrase, so the player
+     * the foreground, a benchmark runs, or the episode is opened; progress is saved per phrase, so the player
      * continues where it stopped.
      */
     private suspend fun transcribeAhead() {
@@ -1458,7 +1460,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         val player = _state.map { it.episode?.id to it.status.isWorking }.distinctUntilChanged()
         val enabled = getApplication<Application>().container.settings.settings
             .map { it.transcribeAhead }.distinctUntilChanged()
-        val allowed = combine(foreground, claimed) { isForeground, opening -> isForeground && opening == null }
+        val paused = getApplication<Application>().container.transcriptionPause.paused
+        val allowed = combine(foreground, claimed, paused) { isForeground, opening, benchmark ->
+            isForeground && opening == null && !benchmark
+        }
         val target = combine(queue, aheadFailed, player, enabled, retranscribeQueue.queue) {
                 candidates,
                 failed,
@@ -1480,6 +1485,30 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                     _transcribingAhead.value = null
                 }
             }
+    }
+
+    /**
+     * Stops the player's transcription or sync while a benchmark runs, and continues it afterwards
+     * from what was saved, unless something else was started or another episode opened meanwhile.
+     */
+    private suspend fun pauseForBenchmarks() {
+        var interrupted: String? = null
+        getApplication<Application>().container.transcriptionPause.paused.collect { paused ->
+            if (paused) {
+                val job = transcription?.takeIf { it.isActive } ?: return@collect
+                interrupted = _state.value.episode?.id
+                DebugLog.i("Transcription", "Paused the player's transcription for a benchmark")
+                job.cancelAndJoin()
+            } else {
+                val id = interrupted ?: return@collect
+                interrupted = null
+                if (_state.value.episode?.id != id || transcription?.isActive == true) return@collect
+                DebugLog.i("Transcription", "Continuing the player's transcription after the benchmark")
+                store.get(id)?.let { showTranscript(it) }
+                resumeTranscriptionIfNeeded()
+                syncIfNeeded()
+            }
+        }
     }
 
     /** The episode in the player goes first when it is queued for re-transcription. */

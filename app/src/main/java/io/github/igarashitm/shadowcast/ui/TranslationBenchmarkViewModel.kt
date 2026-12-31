@@ -111,10 +111,13 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
             val sets = TranslationBenchmark.sets(runner.fleurs(s.fleursCount), runner.script())
                 .filter { it.direction in s.directions }
             val status = { text: String -> _state.update { it.copy(status = text) } }
-            val runs = Direction.entries.filter { it in s.directions }.flatMap { direction ->
-                TranslationBenchmark.VARIANTS.filter {
-                    it in s.variants
-                }.map { runner.run(it, direction, sets, status) }
+            status("Pausing transcriptions…")
+            val runs = app.container.transcriptionPause.whilePaused {
+                Direction.entries.filter { it in s.directions }.flatMap { direction ->
+                    TranslationBenchmark.VARIANTS.filter {
+                        it in s.variants
+                    }.map { runner.run(it, direction, sets, status) }
+                }
             }
             val device = "${ProcessStats.device()}; ONNX Runtime on the CPU with ${runner.threads} threads; " +
                 "peak RSS sampled every 250 ms"

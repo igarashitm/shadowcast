@@ -119,8 +119,11 @@ class LlmBenchmarkViewModel(app: Application) : AndroidViewModel(app) {
             val questions = runner.items().filter { s.language == null || it.group == s.language }
                 .flatMap(LlmLookupBenchmark::questions)
             val status = { text: String -> _state.update { it.copy(status = text) } }
-            val runs = models.map { runner.run(it, s.gpu, questions, status) } +
-                listOfNotNull(if (withGemini) runner.runGemini(questions, status) else null)
+            status("Pausing transcriptions…")
+            val runs = getApplication<Application>().container.transcriptionPause.whilePaused {
+                models.map { runner.run(it, s.gpu, questions, status) } +
+                    listOfNotNull(if (withGemini) runner.runGemini(questions, status) else null)
+            }
             val report = LlmLookupBenchmark.formatComparison(runs, ProcessStats.device())
             DebugLog.i(TAG, report)
             _state.update { it.copy(report = report) }

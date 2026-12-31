@@ -45,6 +45,7 @@ import io.github.igarashitm.shadowcast.speaker.SpeakerModelStore
 import io.github.igarashitm.shadowcast.sync.DeviceSync
 import io.github.igarashitm.shadowcast.sync.SyncWorker
 import io.github.igarashitm.shadowcast.transcript.PublisherTranscripts
+import io.github.igarashitm.shadowcast.transcript.TranscriptionPause
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -70,6 +71,9 @@ class AppContainer(app: Application) {
 
     /** One on-device model at a time, for everything that uses it (transcription, lookups, benchmarks). */
     val modelGate = ModelGate()
+
+    /** Held by benchmarks, so no episode is transcribed meanwhile. */
+    val transcriptionPause = TranscriptionPause()
     val downloader: AudioDownloader by lazy {
         val storage = app.getSystemService(StorageManager::class.java)
         AudioDownloader(http) { folder ->

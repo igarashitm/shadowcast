@@ -8,6 +8,7 @@ import io.github.igarashitm.shadowcast.transcript.ResumePoint
 import io.github.igarashitm.shadowcast.transcript.Transcriber
 import io.github.igarashitm.shadowcast.transcript.TranscriptionError
 import io.github.igarashitm.shadowcast.transcript.TranscriptionException
+import io.github.igarashitm.shadowcast.transcript.TranscriptionPause
 import io.github.igarashitm.shadowcast.transcript.TranscriptionUpdate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -18,7 +19,7 @@ import kotlinx.coroutines.flow.flow
  * episode by the engine setting ([EngineChoice]) and hands the work to it, so ML Kit and Parakeet
  * stay interchangeable behind [Transcriber]. [onOffer] is called when the user should be asked to
  * download a Parakeet model, with the ML Kit engine that transcribes meanwhile: nothing waits for
- * the answer.
+ * the answer. Nothing starts during a [pause], and the engine is chosen after it.
  */
 class EngineTranscriber(
     private val engine: () -> Engine,
@@ -28,8 +29,17 @@ class EngineTranscriber(
     private val basic: Transcriber,
     private val parakeet: (AsrModel) -> Transcriber,
     private val onOffer: (EngineDecision) -> Unit,
+    private val pause: TranscriptionPause = TranscriptionPause(),
 ) : Transcriber {
     override fun transcribe(
+        audio: Uri,
+        resume: ResumePoint,
+        names: List<String>,
+        speakers: SpeakerLabeling?,
+        language: String,
+    ): Flow<TranscriptionUpdate> = pause.gated(chosen(audio, resume, names, speakers, language))
+
+    private fun chosen(
         audio: Uri,
         resume: ResumePoint,
         names: List<String>,

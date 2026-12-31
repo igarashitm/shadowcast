@@ -277,13 +277,18 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         val sourceId = s.sourceId ?: return
         launchBusy {
             val audio = audio(sourceId, s)
-            val result = runner.run(
-                audio,
-                model,
-                s.mlKit,
-                status = { status -> _state.update { it.copy(status = status) } },
-                mlKitAdvanced = s.mlKitAdvanced && audio.language in s.advancedLanguages,
-            )
+            _state.update { it.copy(status = "Pausing other transcriptions…") }
+            val result = container.transcriptionPause.whilePaused {
+                // An idle Parakeet of the app's own would count towards the peak memory.
+                container.parakeet.engine.unloadNow("the ASR benchmark needs the memory")
+                runner.run(
+                    audio,
+                    model,
+                    s.mlKit,
+                    status = { status -> _state.update { it.copy(status = status) } },
+                    mlKitAdvanced = s.mlKitAdvanced && audio.language in s.advancedLanguages,
+                )
+            }
             val report = result.format()
             DebugLog.i(TAG, report)
             lastRun = (audio to result).takeIf { audio.clips == null && sourceId != BenchmarkSources.TEST_PODCAST_ID }
