@@ -66,7 +66,10 @@ data class BenchmarkState(
     val referenceHasSpeakers: Boolean = false,
     /** The loaded reference has times, so it sets where the run starts and ends. */
     val referenceSetsSpan: Boolean = false,
-)
+) {
+    /** A run begins: nothing of an earlier one is left to copy or save, also if this one is cancelled or fails. */
+    fun started(): BenchmarkState = copy(report = null, draftEngines = emptyList())
+}
 
 /**
  * The Debug screen's ASR benchmark (#40), in debuggable builds only: compares candidate offline
@@ -211,6 +214,7 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         val sourceId = _state.value.sourceId ?: return
         val reference = userReference?.takeIf { it.first == sourceId }?.second ?: return
         launchBusy {
+            started()
             val episode = container.episodes.get(sourceId) ?: throw IllegalStateException("The episode is gone")
             val model = container.speakerModels.file(container.settings.current.speakerModel)
                 ?: throw IllegalStateException("Download the speaker model in Settings first")
@@ -275,6 +279,7 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         if (model != null && !runner.isDownloaded(model)) return
         val sourceId = s.sourceId ?: return
         launchBusy {
+            started()
             val audio = audio(sourceId, s)
             _state.update { it.copy(status = "Pausing other transcriptions…") }
             val result = container.transcriptionPause.whilePaused {
@@ -301,6 +306,11 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
             }
             "Finished; the report is also in the debug log"
         }
+    }
+
+    private fun started() {
+        lastRun = null
+        _state.update { it.started() }
     }
 
     fun cancel() {

@@ -116,6 +116,7 @@ class LlmBenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         val withGemini = GEMINI_ID in s.selected && s.geminiAvailable
         if (models.isEmpty() && !withGemini) return
         launchBusy {
+            _state.update { it.copy(report = null) }
             val questions = runner.items().filter { s.language == null || it.group == s.language }
                 .flatMap(LlmLookupBenchmark::questions)
             val status = { text: String -> _state.update { it.copy(status = text) } }
