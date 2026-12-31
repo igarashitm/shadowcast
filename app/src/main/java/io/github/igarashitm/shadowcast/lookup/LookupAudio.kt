@@ -24,7 +24,10 @@ object LookupAudio {
     /** How long "As said here" plays when it can't tell exactly where the words are. */
     const val WINDOW_MS = 4_000L
 
-    /** How much of [WINDOW_MS] is before the estimated start: little, as music makes estimates too early. */
+    /**
+     * How much of [WINDOW_MS] is before the estimated start. Provisional: too few estimates have been
+     * compared with measured times to say which way they are usually off, or by how much.
+     */
     const val WINDOW_LEAD_MS = 500L
 
     /** How far before a phrase's estimated first word its audio is searched. */

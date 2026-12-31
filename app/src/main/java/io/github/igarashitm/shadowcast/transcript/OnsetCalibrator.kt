@@ -5,7 +5,8 @@ package io.github.igarashitm.shadowcast.transcript
  *
  * On device this lag was ~1.1 s of audio, varying ±0.5 s. It is learned from phrases that start
  * with speech, where the energy-based voiced start is right. [WordTimingEstimator.checkpoints]
- * subtracts it before deciding whether a word follows music.
+ * subtracts it before deciding whether a word follows music. A phrase that came back as final text
+ * only (Gemini Nano) teaches nothing: [WordTimingEstimator.firstWordFromProgress] is null for it.
  */
 class OnsetCalibrator(private val defaultLagMs: Long = 1_200, private val window: Int = 15) {
     private val recentLags = ArrayDeque<Long>()

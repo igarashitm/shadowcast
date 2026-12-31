@@ -503,7 +503,7 @@ class PhraseTranscriber(
     }
 
     private fun segment(phrase: Phrase, result: RecognitionResult): TranscriptSegment {
-        // Words are spread over the voiced span; partial results that show music before a word move it later.
+        // Words are spread over the voiced span; partial results (Basic only) that show music before a word move it later.
         val timed = estimateWords(phrase, result)
         val segmentIndex = segments++
         if (timed.isEmpty()) {

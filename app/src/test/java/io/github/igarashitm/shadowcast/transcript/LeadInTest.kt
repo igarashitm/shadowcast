@@ -204,6 +204,24 @@ class LeadInTest {
     }
 
     @Test
+    fun finalTextsAloneDontTimeTheLeadIn() {
+        val points = progress(0L to 8, 600L to 15, 900L to 22).map { it.copy(final = true) }
+
+        assertEquals(null, LeadInTiming.wordsBefore(points, 1_000, 0, 9_000, boundaryMs = 3_000, lagMs = 0))
+        assertEquals(null, LeadInTiming.lastWordStart(points, 1_000, 0, 9_000, lagMs = 0))
+    }
+
+    @Test
+    fun wordsOnlyAFinalTextAddedAreNotCountedInTheLeadIn() {
+        val points = progress(500L to 1, 1_000L to 3)
+        val atTheEnd = points + RecognitionProgress(5_000, 8, final = true)
+        val inTheMiddle = points + RecognitionProgress(2_500, 5, final = true) + RecognitionProgress(4_000, 6)
+
+        assertEquals(3, LeadInTiming.wordsBefore(atTheEnd, 5_000, 0, 5_000, boundaryMs = 2_000, lagMs = 0))
+        assertEquals(3, LeadInTiming.wordsBefore(inTheMiddle, 5_000, 0, 5_000, boundaryMs = 2_000, lagMs = 0))
+    }
+
+    @Test
     fun lastWordStartIsTheLastRise() {
         val points = progress(1_300L to 1, 1_800L to 3, 2_400L to 5, 3_000L to 5)
 

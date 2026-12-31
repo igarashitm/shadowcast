@@ -106,16 +106,60 @@ class WordTimingEstimatorTest {
 
     @Test
     fun anchorLeavesRoomForTheRemainingWords() {
-        // weights 48 -> 5280 ms, voiced for 5000 ms: dense. A checkpoint at 4.9 s for word 1 is clamped.
+        // Voiced for 8 s; a checkpoint at 7.9 s for the last two words is moved back to leave them 800 ms.
         val estimate = WordTimingEstimator.estimate(
             "one two three four five six seven eight",
             0,
             0,
-            5_000,
-            listOf(Checkpoint(1, 4_900)),
+            8_000,
+            listOf(Checkpoint(6, 7_900)),
         )
-        assertEquals(4_200L, estimate.anchors.single().ms)
-        assertTrue(estimate.words.all { it.second < 5_000 })
+        assertEquals(Anchor(6, 7_200, 3_740), estimate.anchors.single())
+        assertTrue(estimate.words.all { it.second < 8_000 })
+    }
+
+    @Test
+    fun anchorWithTooLittleTimeForTheRemainingWordsIsRejected() {
+        // 20 words in 10 s; one arrives so late that 16 of them would be left for the last second.
+        val text = List(20) { "words" }.joinToString(" ")
+        val estimate = WordTimingEstimator.estimate(text, 0, 0, 10_000, listOf(Checkpoint(4, 9_000)))
+        assertTrue(estimate.anchors.isEmpty())
+        assertEquals(starts(text, 0, 0, 10_000), estimate.words.map { it.second })
+    }
+
+    @Test
+    fun rejectedAnchorDoesNotHideALaterPlausibleOne() {
+        // Three long words, then two short ones that arrive in the last second, as the second word does.
+        val text = "comfortable comfortable comfortable so yes"
+        val checkpoints = listOf(Checkpoint(1, 9_100), Checkpoint(3, 9_100))
+        val estimate = WordTimingEstimator.estimate(text, 0, 0, 10_000, checkpoints)
+        assertEquals(listOf(3), estimate.anchors.map { it.wordIndex })
+    }
+
+    @Test
+    fun finalTextsArrivingInBurstsGiveNoCheckpoints() {
+        // Gemini Nano's shape: the first text starts the clock, the rest arrive in chunks near the end.
+        val progress = listOf(
+            RecognitionProgress(0, 11, final = true),
+            RecognitionProgress(700, 25, final = true),
+            RecognitionProgress(980, 39, final = true),
+        )
+        assertTrue(WordTimingEstimator.checkpoints(progress, 1_000, 0, 15_000, lagMs = 0).isEmpty())
+        assertNull(WordTimingEstimator.firstWordFromProgress(progress, 1_000, 0, 15_000))
+    }
+
+    @Test
+    fun finalTextAmongPartialsCountsItsWordsWithoutACheckpoint() {
+        val progress = listOf(
+            RecognitionProgress(100, 1),
+            RecognitionProgress(300, 4, final = true),
+            RecognitionProgress(500, 6),
+            RecognitionProgress(1_000, 9, final = true),
+        )
+        assertEquals(
+            listOf(Checkpoint(0, 1_000), Checkpoint(4, 5_000)),
+            WordTimingEstimator.checkpoints(progress, 1_000, 0, 10_000, lagMs = 0),
+        )
     }
 
     @Test

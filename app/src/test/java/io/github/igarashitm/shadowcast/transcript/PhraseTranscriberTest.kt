@@ -254,6 +254,59 @@ class PhraseTranscriberTest {
         )
     }
 
+    /** Finished texts only, all late: what Gemini Nano sends for a phrase of speech. */
+    private fun bursts(text: String, vararg points: Pair<Long, Int>) = RecognitionResult(
+        text,
+        null,
+        "Final×${points.size}",
+        progress(*points).map { it.copy(final = true) },
+        1_000,
+        0,
+    )
+
+    @Test
+    fun finalTextsInBurstsMoveNoWordsAndTeachNoLag() = runTest {
+        val spoken = List(24) { "words" }.joinToString(" ")
+        val recognizer = FakeRecognizer { call ->
+            if (call.startMs < 20_000) {
+                bursts(spoken, 0L to 8, 600L to 14, 750L to 24)
+            } else {
+                // Partial results with 5 s of music before the second word.
+                val progress = progress(200L to 1, 740L to 4, 900L to 9, 1_000L to 15)
+                RecognitionResult("yeah " + List(14) { "words" }.joinToString(" "), null, "", progress, 1_000, 0)
+            }
+        }
+        val phrases = transcriber(recognizer)
+        val burst = phrases.transcribe(phrase(0, 10_000)).single()
+        phrases.transcribe(phrase(10_000, 20_000))
+
+        assertEquals(
+            WordTimingEstimator.estimate(spoken, 0, 0, 10_000).words.map { it.second },
+            burst.words.map { it.startMs },
+        )
+        assertTrue(log.lines.none { it.contains("gap before word") })
+
+        phrases.transcribe(phrase(20_000, 30_000))
+        assertTrue(log.lines.any { it.contains("gap before word 1") && it.contains("lag ~1200 ms") })
+    }
+
+    @Test
+    fun finalTextsInBurstsDontDropWordsAfterALeadIn() = runTest {
+        val recognizer = FakeRecognizer { call ->
+            when {
+                call.endMs == 3_000L -> text("we were talking about the weather")
+                call.startMs == 3_000L -> error("NO_SPEECH_DETECTED", call.padMs)
+                else -> bursts("about the weather and then we left", 0L to 5, 100L to 6, 200L to 7)
+            }
+        }
+        val phrases = transcriber(recognizer)
+        phrases.transcribe(phrase(0, 3_000))
+        val segment = phrases.transcribe(phrase(3_000, 5_000)).single()
+
+        assertEquals(listOf("and", "then", "we", "left"), segment.words.map { it.text })
+        assertTrue(log.lines.any { it.contains("[no timing]") })
+    }
+
     @Test
     fun leadInIsSkippedAfterAGap() = runTest {
         val recognizer = FakeRecognizer { call ->

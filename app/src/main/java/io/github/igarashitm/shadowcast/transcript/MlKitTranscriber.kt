@@ -258,7 +258,7 @@ class MlKitTranscriber(
                                 text.append(final).append(' ')
                                 currentPartial = ""
                                 finalizedWords += WordTimingEstimator.tokenize(final).size
-                                progress += RecognitionProgress(now - firstResponseAt, finalizedWords)
+                                progress += RecognitionProgress(now - firstResponseAt, finalizedWords, final = true)
                             }
 
                             is SpeechRecognizerResponse.ErrorResponse -> error = r.toString()

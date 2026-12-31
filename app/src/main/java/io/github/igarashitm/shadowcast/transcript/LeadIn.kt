@@ -201,7 +201,8 @@ object LeadInOverlap {
 /**
  * When words were heard, from the partial results: each rise in the word count marks where its
  * first new word starts ([WordTimingEstimator.checkpoints], corrected for the recognizer's lag).
- * Both functions return null when the result had too few partials to tell.
+ * Both functions return null when the result had too few partials to tell, as always with Gemini
+ * Nano, which sends final text only: the text alone then decides what repeats the lead-in.
  */
 object LeadInTiming {
     /**
@@ -210,7 +211,10 @@ object LeadInTiming {
      */
     const val MARGIN_MS = 300L
 
-    /** How many words started before [boundaryMs], the end of the lead-in. */
+    /**
+     * How many words started before [boundaryMs], the end of the lead-in. Words that only a final
+     * result added have no known time and aren't counted: a repeated word costs less than a lost one.
+     */
     fun wordsBefore(
         progress: List<RecognitionProgress>,
         processingMs: Long,
@@ -221,7 +225,8 @@ object LeadInTiming {
     ): Int? {
         val checkpoints = WordTimingEstimator.checkpoints(progress, processingMs, audioStartMs, audioEndMs, lagMs)
         if (checkpoints.isEmpty()) return null
-        return checkpoints.firstOrNull { it.ms > boundaryMs - MARGIN_MS }?.wordIndex ?: progress.maxOf { it.wordCount }
+        val last = checkpoints.lastOrNull { it.ms <= boundaryMs - MARGIN_MS } ?: return 0
+        return progress.filter { !it.final && it.wordCount > last.wordIndex }.minBy { it.atMs }.wordCount
     }
 
     /**
