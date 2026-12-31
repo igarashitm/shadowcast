@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withContext
@@ -208,19 +209,51 @@ class LookupEngine(
         untilGeminiFails: Boolean = false,
     ): Boolean {
         val senses = found?.let { SensePick.number(it.result.hit, LookupPrompt.MAX_SENSES) }.orEmpty().map { it.text }
-        val explained = Explainer.LANGUAGE
-        if (request.answer != explained) {
-            for (from in listOf(explained, request.source).distinct()) {
-                if (from != request.answer && !prepare(from, request.answer)) {
-                    if (entry != null) emit(LookupUpdate.Answer(entry, done = true))
-                    return true
-                }
-            }
-        }
         var handedOver = false
+        var untranslatable = false
         var explanation = ""
         var source: LookupSource = LookupSource.Other
-        val shownLines = ExplanationLines(request)
+        val shownLines = ExplanationLines(request) { from -> prepareAnswer(from, request) }
+
+        /** Shows [update]; false ends the explanation, when Gemini Nano hands over or nothing can translate it. */
+        suspend fun show(update: ExplainUpdate): Boolean {
+            when (update) {
+                ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)
+
+                is ExplainUpdate.Limited -> {
+                    handedOver = untilGeminiFails && update.reason == LookupMessage.GeminiNotResponding
+                    if (handedOver) return false
+                    explanation = ""
+                    limited(update.reason, entry)
+                }
+
+                is ExplainUpdate.Asking -> {
+                    source = update.source
+                    shownLines.askedIn(update.language)
+                    // Only an answer asked in another language is sure to need translating (AnswerPath).
+                    untranslatable = update.language != request.answer && !prepareAnswer(update.language, request)
+                    if (untranslatable) return false
+                    emit(LookupUpdate.Asking(update.source))
+                }
+
+                is ExplainUpdate.Text -> {
+                    explanation = update.text
+                    val shown = shownLines.streamed(explanation)
+                    if (shown != null) {
+                        val section = AnswerSection.Explanation(source, noted(request, shown))
+                        emit(LookupUpdate.Answer(entry.orEmpty() + section, done = false))
+                    }
+                }
+
+                is ExplainUpdate.Unavailable -> {
+                    explanation = ""
+                    standIn(request, update.reason, entry, found)
+                }
+
+                ExplainUpdate.GeminiExplains -> Unit
+            }
+            return true
+        }
         explainer.explain(
             request.expression,
             request.context,
@@ -231,48 +264,27 @@ class LookupEngine(
             found?.part,
             geminiPath = geminiPath,
             geminiFailed = geminiFailed,
-        ).takeWhile {
-            handedOver = untilGeminiFails && it == ExplainUpdate.Limited(LookupMessage.GeminiNotResponding)
-            !handedOver
-        }.collect {
-            when (it) {
-                ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)
-
-                is ExplainUpdate.Limited -> {
-                    explanation = ""
-                    limited(it.reason, entry)
-                }
-
-                is ExplainUpdate.Asking -> {
-                    source = it.source
-                    shownLines.askedIn(it.language)
-                    emit(LookupUpdate.Asking(it.source))
-                }
-
-                is ExplainUpdate.Text -> {
-                    explanation = it.text
-                    val shown = shownLines.streamed(explanation)
-                    if (shown != null) {
-                        val section = AnswerSection.Explanation(source, noted(request, shown))
-                        emit(LookupUpdate.Answer(entry.orEmpty() + section, done = false))
-                    }
-                }
-
-                is ExplainUpdate.Unavailable -> {
-                    explanation = ""
-                    standIn(request, it.reason, entry, found)
-                }
-
-                ExplainUpdate.GeminiExplains -> Unit
-            }
-        }
+        ).takeWhile { show(it) }.collect()
         if (handedOver) return false
-        if (explanation.isEmpty()) return true
-        val answer = shownLines.finished(explanation)
-        val section = AnswerSection.Explanation(source, noted(request, answer))
-        emit(LookupUpdate.Answer(entry.orEmpty() + section, done = true))
+        val answer = if (untranslatable || explanation.isEmpty()) null else shownLines.finished(explanation)
+        if (answer != null) {
+            val section = AnswerSection.Explanation(source, noted(request, answer))
+            emit(LookupUpdate.Answer(entry.orEmpty() + section, done = true))
+        } else if (entry != null && (untranslatable || explanation.isNotEmpty())) {
+            val note = AnswerLine.note(AnswerNote.NotTranslated(request.answer))
+            emit(LookupUpdate.Answer(entry + AnswerSection.Explanation(source, listOf(note)), done = true))
+        }
         return true
     }
+
+    /**
+     * Makes sure an answer to [request] written in [from] can be shown translated, with the expression
+     * itself above it. When it can't, the card has been told why ([prepare]).
+     */
+    private suspend fun FlowCollector<LookupUpdate>.prepareAnswer(
+        from: LookupLanguage,
+        request: LookupRequest,
+    ): Boolean = listOf(from, request.source).distinct().all { it == request.answer || prepare(it, request.answer) }
 
     /**
      * Says on the card that Gemini Nano isn't the one answering. After it failed, the card also goes
@@ -539,7 +551,7 @@ class LookupEngine(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        log.w("Translation models ${source.code} → ${target.code} failed to download; showing the entry as written", e)
+        log.w("Translation models ${source.code} → ${target.code} failed to download; showing the text as written", e)
         false
     }
 
@@ -577,10 +589,14 @@ class LookupEngine(
      * An answer asked in the lookup language (an [AnswerPath] other than English with ML Kit) waits
      * until its meaning is complete, which is
      * checked with [AnswerLanguage]: in the language, it's shown as written, with the example's
-     * translation added at the end; not, it's translated like Gemini Nano's, from the language it
-     * seems to be in. English lookups are shown as written, as before.
+     * translation added at the end; not, it's translated from the language it seems to be in.
+     * Translation models are only downloaded for that ([prepare]), and then at the end, when the
+     * model and its memory are free for others. English lookups are shown as written, as before.
      */
-    private inner class ExplanationLines(private val request: LookupRequest) {
+    private inner class ExplanationLines(
+        private val request: LookupRequest,
+        private val prepare: suspend (LookupLanguage) -> Boolean,
+    ) {
         private var asked: LookupLanguage = Explainer.LANGUAGE
         private var translating: Progressive? = null
         private var decided = false
@@ -600,18 +616,22 @@ class LookupEngine(
             return progressive.completed(text)
         }
 
-        suspend fun finished(text: String): List<AnswerLine> {
+        /** The complete lines, or null when the answer is in another language and can't be translated. */
+        suspend fun finished(text: String): List<AnswerLine>? {
             val dropped = LookupAnswer.read(text).dropped
             if (dropped.isNotEmpty()) {
                 log.i(
                     "The model repeated fields; kept the first of each, dropped ${dropped.joinToString()}",
                 )
             }
-            decide(text, final = true)
+            if (!decide(text, final = true)) return null
             return translating?.finished(text) ?: asWritten(text, final = true)
         }
 
-        /** Chooses between showing and translating once it can; false while the meaning is still streaming. */
+        /**
+         * Chooses between showing and translating once it can; false while the meaning is still
+         * streaming or can't be translated yet, or, once [final], at all.
+         */
         private suspend fun decide(text: String, final: Boolean): Boolean {
             if (decided) return true
             if (asked != request.answer) {
@@ -621,28 +641,35 @@ class LookupEngine(
                 val meaning = fields.indexOfFirst { it.label == MEANING }.takeIf { it >= 0 } ?: 0
                 if (!final && meaning >= fields.size - 1) return false
                 val verdict = answerLanguage.check(fields.getOrNull(meaning)?.value.orEmpty(), request.answer)
-                if (!verdict.matches) translating = fallback(verdict.language)
+                if (!verdict.matches) translating = fallback(verdict.language, final) ?: return false
             }
             decided = true
             return true
         }
 
-        private suspend fun fallback(language: String?): Progressive? {
+        private suspend fun fallback(language: String?, final: Boolean): Progressive? {
             val from = LookupLanguage.ALL.firstOrNull { it.code == language } ?: Explainer.LANGUAGE
+            val ready = listOf(from, request.source).all { it == request.answer || isReady(it) }
+            if (!ready && !final) return null
             log.i(
                 "The model answered in ${language ?: "an unknown language"}, not ${request.answer.englishName}; " +
                     "translating it from ${from.englishName}",
             )
-            val ready = translator.isReady(from.code, request.answer.code) || prepareQuietly(from, request.answer)
-            return if (ready) Progressive(request, from) else null
+            return if (ready || prepare(from)) Progressive(request, from) else null
         }
+
+        private suspend fun isReady(from: LookupLanguage) = translator.isReady(from.code, request.answer.code)
+
+        /** [text] translated into the lookup language, or null when the models can't be downloaded. */
+        private suspend fun translated(text: String, from: LookupLanguage): String? =
+            if (isReady(from) || prepareQuietly(from, request.answer)) translate(text, from, request.answer) else null
 
         private suspend fun asWritten(text: String, final: Boolean): List<AnswerLine> =
             shownFields(request, text, final).map { field ->
                 val label = shownLabel(field)?.let { label(it) }
                 if (field.label == EXAMPLE) {
                     val support = if (final && request.source != request.answer) {
-                        translate(field.value, request.source, request.answer)
+                        translated(field.value, request.source)
                     } else {
                         null
                     }
@@ -656,7 +683,7 @@ class LookupEngine(
             val answer = request.answer
             if (answer == Explainer.LANGUAGE) return label
             answer.labels?.get(label)?.let { return it }
-            return labels[label] ?: translate(label, Explainer.LANGUAGE, answer).also { labels[label] = it }
+            return labels.getOrPut(label) { translated(label, Explainer.LANGUAGE) ?: label }
         }
     }
 

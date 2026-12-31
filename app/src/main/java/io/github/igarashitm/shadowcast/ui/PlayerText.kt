@@ -162,6 +162,9 @@ fun AnswerNote.asString(): String = when (this) {
         PlayerText.languageName(language),
     )
 
+    is AnswerNote.NotTranslated ->
+        PlayerText.lookup(LookupMessage.TranslationDownloadFailed(language)).asString()
+
     AnswerNote.AskedGemini -> stringResource(R.string.player_lookup_asked_gemini)
 
     is AnswerNote.Pronunciations -> {

@@ -451,16 +451,19 @@ class LookupEngineTest {
     }
 
     @Test
-    fun aWrongLanguageAnswerStaysAsWrittenWhenItsTranslationModelsCantDownload() = runTest {
+    fun aWrongLanguageAnswerWithoutItsOwnTranslationModelSaysSo() = runTest {
         val translator = object : Translator by FakeTranslator() {
             override suspend fun isReady(source: String, target: String) = source != "zh"
 
             override suspend fun download(source: String, target: String) = throw IOException("offline")
         }
         val (engine, _) = onDeviceEngine(listOf("Meaning: 非常容易的事情。\nNuance: 习语。"), translator)
-        val last = engine.lookUp(request(LookupLanguage.JAPANESE)).toList().last() as LookupUpdate.Answer
+        val last = engine.lookUp(request(LookupLanguage.JAPANESE)).toList().last()
 
-        assertEquals("非常容易的事情。", last.shown().first())
+        assertEquals(
+            LookupUpdate.Unavailable(LookupMessage.TranslationDownloadFailed(LookupLanguage.JAPANESE)),
+            last,
+        )
         assertTrue(log.lines.any { it.startsWith("W Translation models zh → ja failed to download") })
     }
 
@@ -1054,8 +1057,69 @@ class LookupEngineTest {
         )
         assertTrue(
             log.lines.toString(),
-            log.lines.any { it.startsWith("W Translation models ja → en failed to download; showing the entry") },
+            log.lines.any { it.startsWith("W Translation models ja → en failed to download; showing the text") },
         )
+    }
+
+    private val chineseAnswer = listOf("Meaning: 非常简单的事。\n", "Nuance: 口语。")
+
+    @Test
+    fun aDirectAnswerNeedsNoTranslationModels() = runTest {
+        val translator = FakeTranslator(ready = false, failDownload = true)
+        val model = FakeModel(chunks = japaneseAnswer)
+        for (path in listOf(AnswerPath.DIRECT, AnswerPath.ENGLISH_SELF)) {
+            val updates = lookUp(engine(model, translator), LookupLanguage.JAPANESE, path)
+            val last = updates.last() as LookupUpdate.Answer
+            assertTrue(last.done)
+            assertEquals("とても簡単なこと。", last.lines.first().text)
+        }
+        assertEquals("nothing downloaded", emptyList<String>(), translator.downloads)
+    }
+
+    @Test
+    fun aDirectAnswerInAnotherLanguageIsNotShownWhenItCannotBeTranslated() = runTest {
+        for (found in listOf(null, bilingual)) {
+            val translator = FakeTranslator(ready = false, failDownload = true)
+            val engine = dictionaryEngine(FakeModel(chunks = chineseAnswer), translator, found)
+            val updates = engine.lookUp(cakeRequest(), AnswerPath.DIRECT).toList()
+
+            assertTrue(LookupUpdate.DownloadingTranslation(LookupLanguage.JAPANESE) in updates)
+            val shown = updates.filterIsInstance<LookupUpdate.Answer>()
+            assertTrue(shown.none { answer -> answer.lines.any { "非常" in it.text } })
+            if (found == null) {
+                val reason = LookupMessage.TranslationDownloadFailed(LookupLanguage.JAPANESE)
+                assertEquals(LookupUpdate.Unavailable(reason), updates.last())
+            } else {
+                val last = shown.last()
+                assertTrue(last.done)
+                assertTrue(last.sections.first() is AnswerSection.Dictionary)
+                assertEquals(
+                    AnswerNote.NotTranslated(LookupLanguage.JAPANESE),
+                    last.sections.last().lines.single().note,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun aDirectAnswerInAnotherLanguageDownloadsTheModelsAndIsTranslated() = runTest {
+        val translator = FakeTranslator(ready = false)
+        val updates =
+            lookUp(engine(FakeModel(chunks = chineseAnswer), translator), LookupLanguage.JAPANESE, AnswerPath.DIRECT)
+        assertEquals(1, translator.downloads.size)
+        assertEquals("[ja] 非常简单的事。", updates.last().shown()[1])
+    }
+
+    @Test
+    fun theModelTakingOverDecidesWhetherTranslationModelsAreNeeded() = runTest {
+        for (path in AnswerPath.entries) {
+            val translator = FakeTranslator(ready = false)
+            val local = FakeModel(chunks = japaneseAnswer, answerPath = path, modelName = "Qwen")
+            val explainer = Explainer(FailingModel(), ModelGate(), log, clock = { 0L }, local = { local })
+            val updates = lookUp(LookupEngine(explainer, translator, log), LookupLanguage.JAPANESE, AnswerPath.DIRECT)
+            assertTrue((updates.last() as LookupUpdate.Answer).done)
+            assertEquals(path.name, if (path == AnswerPath.ENGLISH_ML_KIT) 1 else 0, translator.downloads.size)
+        }
     }
 
     @Test
