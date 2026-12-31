@@ -1,13 +1,10 @@
 package io.github.igarashitm.shadowcast.asr
 
 import com.k2fsa.sherpa.onnx.OfflineModelConfig
-import com.k2fsa.sherpa.onnx.OfflineMoonshineModelConfig
 import com.k2fsa.sherpa.onnx.OfflineNemoEncDecCtcModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OfflineSenseVoiceModelConfig
 import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig
-import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
 import java.io.File
 
 /**
@@ -53,20 +50,6 @@ class SherpaOfflineAsr(model: AsrModel, dir: File, threads: Int = 2) : AutoClose
                 tokens = path(AsrModel.Role.TOKENS)
                 numThreads = threads
                 when (model.family) {
-                    AsrModel.Family.WHISPER -> whisper = OfflineWhisperModelConfig().apply {
-                        encoder = path(AsrModel.Role.ENCODER)
-                        decoder = path(AsrModel.Role.DECODER)
-                        language = "en"
-                        task = "transcribe"
-                    }
-
-                    AsrModel.Family.MOONSHINE -> moonshine = OfflineMoonshineModelConfig().apply {
-                        preprocessor = path(AsrModel.Role.PREPROCESSOR)
-                        encoder = path(AsrModel.Role.ENCODER)
-                        uncachedDecoder = path(AsrModel.Role.UNCACHED_DECODER)
-                        cachedDecoder = path(AsrModel.Role.CACHED_DECODER)
-                    }
-
                     AsrModel.Family.TRANSDUCER, AsrModel.Family.NEMO_TRANSDUCER -> {
                         transducer = OfflineTransducerModelConfig().apply {
                             encoder = path(AsrModel.Role.ENCODER)
@@ -79,12 +62,6 @@ class SherpaOfflineAsr(model: AsrModel, dir: File, threads: Int = 2) : AutoClose
                     AsrModel.Family.NEMO_CTC ->
                         nemo =
                             OfflineNemoEncDecCtcModelConfig(model = path(AsrModel.Role.MODEL))
-
-                    AsrModel.Family.SENSE_VOICE -> senseVoice = OfflineSenseVoiceModelConfig().apply {
-                        this.model = path(AsrModel.Role.MODEL)
-                        language = "en"
-                        useInverseTextNormalization = true
-                    }
                 }
             }
             return OfflineRecognizerConfig().apply { modelConfig = models }

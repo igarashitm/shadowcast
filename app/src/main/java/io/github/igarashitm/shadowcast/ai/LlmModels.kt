@@ -47,7 +47,7 @@ data class LlmModel(
 }
 
 /**
- * The models (#43 research): Apache-2.0 models from 0.6B to 2B parameters, as converted for
+ * The models (#43 research): Apache-2.0 models from 0.8B to 2B parameters, as converted for
  * LiteRT-LM by litert-community, so their sizes are what the runtime loads. Gemma 4 E2B is the
  * default for every language, with Qwen3.5 0.8B as the light model for devices it is too heavy for;
  * the owner settles both after the benchmark on the TB336FU. The others are benchmark candidates.
@@ -72,16 +72,6 @@ object LlmModels {
             "61c65dbcaa86461184df1b60a82941c5d3e65fb535411d1b2192ccf222e98b35",
             "Apache-2.0",
             role = LlmModel.Role.LIGHT,
-        ),
-        LlmModel(
-            "qwen3-0.6b",
-            "Qwen3 0.6B (4-bit)",
-            "litert-community/Qwen3-0.6B",
-            "8d42ab5f1db14cad987fac57aeb17d070f9e180d",
-            "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
-            343_490_560,
-            "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0",
-            "Apache-2.0",
         ),
         LlmModel(
             "qwen3-1.7b",
@@ -115,6 +105,12 @@ object LlmModels {
             role = LlmModel.Role.DEFAULT,
         ),
     )
+
+    /**
+     * Files of former benchmark models, which [LlmModelStore.deleteRemoved] clears; never one in [ALL].
+     * Qwen3 0.6B isn't in the comparison of #73.
+     */
+    val REMOVED_FILES = listOf("Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm")
 
     fun of(id: String): LlmModel? = ALL.firstOrNull { it.id == id }
 

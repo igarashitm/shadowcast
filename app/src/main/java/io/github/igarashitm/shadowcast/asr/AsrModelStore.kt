@@ -75,6 +75,17 @@ class AsrModelStore(private val dir: File, private val downloader: AudioDownload
         DebugLog.i("Asr", "Deleted ${model.name}")
     }
 
+    /**
+     * Deletes what was downloaded for models the app no longer has ([AsrModels.REMOVED]), as nothing
+     * else can. Only those folders: anything else in [dir] is left alone.
+     */
+    fun deleteRemoved() {
+        for (id in AsrModels.REMOVED) {
+            val folder = File(dir, id)
+            if (folder.exists() && folder.deleteRecursively()) DebugLog.i("Asr", "Deleted the removed model $id")
+        }
+    }
+
     private fun stateOnDisk(model: AsrModel): ModelState =
         if (isDownloaded(model)) ModelState.Ready(modelDir(model)) else ModelState.Missing
 

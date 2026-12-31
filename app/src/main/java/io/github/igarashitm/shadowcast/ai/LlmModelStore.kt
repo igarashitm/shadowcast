@@ -63,6 +63,18 @@ class LlmModelStore(private val dir: File, private val downloader: AudioDownload
         DebugLog.i(TAG, "Deleted ${model.name}")
     }
 
+    /**
+     * Deletes what was downloaded, also in part, for models the app no longer has
+     * ([LlmModels.REMOVED_FILES]), as nothing else can. Anything else in [dir] is left alone.
+     */
+    fun deleteRemoved() {
+        for (name in LlmModels.REMOVED_FILES) {
+            val file = File(dir, name)
+            val deleted = listOf(file, AudioDownloader.partFile(file)).count { it.delete() }
+            if (deleted > 0) DebugLog.i(TAG, "Deleted the removed model $name")
+        }
+    }
+
     private fun stateOnDisk(model: LlmModel): ModelState =
         if (isDownloaded(model)) ModelState.Ready(file(model)) else ModelState.Missing
 

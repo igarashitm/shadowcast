@@ -9,12 +9,8 @@ import org.junit.Test
 
 class AsrModelsTest {
     private val required = mapOf(
-        Family.WHISPER to setOf(Role.ENCODER, Role.DECODER, Role.TOKENS),
-        Family.MOONSHINE to
-            setOf(Role.PREPROCESSOR, Role.ENCODER, Role.UNCACHED_DECODER, Role.CACHED_DECODER, Role.TOKENS),
         Family.TRANSDUCER to setOf(Role.ENCODER, Role.DECODER, Role.JOINER, Role.TOKENS),
         Family.NEMO_TRANSDUCER to setOf(Role.ENCODER, Role.DECODER, Role.JOINER, Role.TOKENS),
-        Family.SENSE_VOICE to setOf(Role.MODEL, Role.TOKENS),
         Family.NEMO_CTC to setOf(Role.MODEL, Role.TOKENS),
     )
 
@@ -34,28 +30,36 @@ class AsrModelsTest {
 
     @Test
     fun noModelUnderANonCommercialLicence() {
-        val allowed = setOf("Apache-2.0", "MIT", "CC-BY-4.0 (NVIDIA)", "FunASR Model License 1.1")
+        val allowed = setOf("Apache-2.0", "CC-BY-4.0 (NVIDIA)")
         assertTrue(AsrModels.ALL.all { it.licence in allowed })
     }
 
     @Test
     fun urlsPointAtThePinnedRevision() {
-        val model = AsrModels.of("whisper-tiny-en")!!
+        val model = AsrModels.of("parakeet-tdt-0.6b-v2")!!
         assertEquals(
-            "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/" +
-                "d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-encoder.int8.onnx",
+            "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8/resolve/" +
+                "84b478d541cdbf0c296a7ab5f1e20a6f8f998114/encoder.int8.onnx",
             model.url(model.file(Role.ENCODER)),
         )
-        assertEquals("103 MB, MIT", model.summary)
+        assertEquals("661 MB, CC-BY-4.0 (NVIDIA)", model.summary)
         assertNull(AsrModels.of("nope"))
     }
 
     @Test
     fun japaneseModelsAreMarkedAndOnlyThem() {
         val japanese = AsrModels.ALL.filter { it.supports("ja") }.map { it.id }
-        assertEquals(listOf("sense-voice-2025-09-09", "reazonspeech-k2-v2-ja", "parakeet-tdt-ctc-0.6b-ja"), japanese)
+        assertEquals(listOf("reazonspeech-k2-v2-ja", "parakeet-tdt-ctc-0.6b-ja"), japanese)
         assertTrue(AsrModels.PARAKEET.none { it.supports("ja") })
         assertTrue(AsrModels.of("reazonspeech-k2-v2-ja")!!.supports("ja"))
+    }
+
+    @Test
+    fun theBenchmarkComparesOnlyWhatIsStillOpen() {
+        assertEquals(
+            listOf("parakeet-tdt-0.6b-v2", "parakeet-tdt-110m", "reazonspeech-k2-v2-ja", "parakeet-tdt-ctc-0.6b-ja"),
+            AsrModels.ALL.map { it.id },
+        )
     }
 
     @Test

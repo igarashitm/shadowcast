@@ -51,6 +51,7 @@ import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -158,6 +159,10 @@ class ShadowcastApplication :
         RefreshWorker.schedule(this, settings)
         RefreshWorker.refreshIfStale(this, settings)
         container.parakeet
+        container.appScope.launch(Dispatchers.IO) {
+            container.asrModels.deleteRemoved()
+            container.llmModels.deleteRemoved()
+        }
         DictionaryUpdateWorker.schedule(this, settings.dictionaryAutoUpdate)
         SyncWorker.schedule(this, enabled = settings.syncFile.isNotEmpty())
     }

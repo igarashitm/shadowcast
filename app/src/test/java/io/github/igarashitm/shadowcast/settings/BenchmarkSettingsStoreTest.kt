@@ -60,12 +60,12 @@ class BenchmarkSettingsStoreTest {
     @Test
     fun whatTheAppNoLongerOffersFallsBackToTheDefault() {
         prefs.edit {
-            putString("asrModel", "gone")
+            putString("asrModel", "moonshine-tiny-en")
             putInt("asrMinutes", 7)
             putInt("asrStart", 7)
             putInt("asrClips", 7)
-            putString("llmModel", "gone")
-            putStringSet("llmSelected", setOf("gone"))
+            putString("llmModel", "qwen3-0.6b")
+            putStringSet("llmSelected", setOf("qwen3-0.6b"))
             putString("llmLanguage", "xx")
             putStringSet("translationVariants", setOf("gone"))
             putStringSet("translationDirections", setOf("gone"))
