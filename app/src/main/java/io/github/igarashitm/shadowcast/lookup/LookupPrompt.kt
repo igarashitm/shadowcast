@@ -4,7 +4,8 @@ package io.github.igarashitm.shadowcast.lookup
  * Prompt for explaining an expression to a language learner.
  *
  * Gemini Nano's Prompt API is only validated for English (and Korean), so the explanation is in
- * simple English; other languages are translated on-device afterwards (see [LookupEngine]). The
+ * simple English, translated on-device afterwards (see [LookupEngine]), unless the [AnswerPath] asks
+ * for it in the lookup language, as Gemini Nano's does for Japanese. The
  * expression can be in any language, which the prompt names; for English expressions the prompt
  * stays the wording that was checked on devices.
  *

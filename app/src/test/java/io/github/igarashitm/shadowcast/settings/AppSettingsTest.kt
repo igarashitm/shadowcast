@@ -140,6 +140,21 @@ class AppSettingsTest {
     }
 
     @Test
+    fun geminiNanosOldEnglishPathBecomesTheDefaultOnce() {
+        fun stored(path: String) = MemoryPreferences().apply { edit().putString("debugGeminiPath", path).commit() }
+        assertEquals("never chosen", "", AppSettings(stored("")).current.debugGeminiPath)
+        for (chosen in listOf("DIRECT", "ENGLISH_SELF")) {
+            assertEquals(chosen, AppSettings(stored(chosen)).current.debugGeminiPath)
+        }
+
+        val prefs = stored("ENGLISH_ML_KIT")
+        assertEquals("", AppSettings(prefs).current.debugGeminiPath)
+        AppSettings(prefs).update { it.copy(debugGeminiPath = "ENGLISH_ML_KIT") }
+        assertEquals("chosen since", "ENGLISH_ML_KIT", AppSettings(prefs).current.debugGeminiPath)
+        assertFalse(prefs.contains("debugGeminiPath"))
+    }
+
+    @Test
     fun theSensePickIsOnUntilTurnedOff() {
         val prefs = MemoryPreferences()
         assertTrue(AppSettings(prefs).current.debugSensePick)

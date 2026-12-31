@@ -28,7 +28,7 @@
     <string name="settings_gemini_lookups_title">Gemini Nano（使える端末で）</string>
     <string name="settings_gemini_lookups_summary">オフにすると、Gemini Nano のない端末と同じ方法で説明します。</string>
     <string name="settings_lookup_language_title">説明の言語</string>
-    <string name="settings_lookup_language_summary">説明は英語で書かれ、端末内でこの言語に翻訳されます。各言語の翻訳モデル（約30 MB）は、初回に Google からダウンロードされます。辞書の項目は、この言語の辞書を入れていればこの言語で表示し、入れていなければ翻訳します。</string>
+    <string name="settings_lookup_language_summary">説明はこの言語で表示されます。英語で書かれた説明は端末内で翻訳されます。各言語の翻訳モデル（約30 MB）は、初回に Google からダウンロードされます。辞書の項目は、この言語の辞書を入れていればこの言語で表示し、入れていなければ翻訳します。</string>
 
     <string name="settings_section_dictionaries">辞書</string>
     <string name="settings_dictionaries_summary">単語検索に使う辞書は、エピソードの言語と説明の言語からアプリが自動で選びます。ここでは、オフラインで使うために前もってダウンロードしたり、容量を空けるために削除したりできます。検索は端末内で行われます。</string>

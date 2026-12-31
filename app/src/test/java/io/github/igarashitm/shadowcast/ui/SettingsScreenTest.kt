@@ -169,6 +169,6 @@ class SettingsScreenTest {
             compose.onNodeWithText(title).fetchSemanticsNode().positionInRoot.y
         }
         assertEquals(tops.toString(), tops.sorted(), tops)
-        compose.onNodeWithText("translated into this language on your device", substring = true).assertExists()
+        compose.onNodeWithText("Explanations are in this language", substring = true).assertExists()
     }
 }

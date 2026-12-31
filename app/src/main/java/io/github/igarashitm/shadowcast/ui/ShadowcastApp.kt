@@ -30,7 +30,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.debug.DebugLog
-import io.github.igarashitm.shadowcast.lookup.AnswerPath
 import io.github.igarashitm.shadowcast.lookup.GeminiStyle
 import io.github.igarashitm.shadowcast.lookup.QuestionStyle
 import io.github.igarashitm.shadowcast.sync.SyncError
@@ -178,8 +177,8 @@ fun ShadowcastApp(
                         onTimingReport = vm::timingReport,
                         onSpeakerReport = vm::speakerReport,
                         onTranslationInputReport = vm::translationInputReport,
-                        geminiPath = AnswerPath.forGemini(settings.debugGeminiPath),
-                        onGeminiPath = { path -> settingsVm.update { it.copy(debugGeminiPath = path.name) } },
+                        geminiPath = settings.debugGeminiPath,
+                        onGeminiPath = { path -> settingsVm.update { it.copy(debugGeminiPath = path) } },
                         answerPath = settings.debugAnswerPath,
                         onAnswerPath = { path -> settingsVm.update { it.copy(debugAnswerPath = path) } },
                         sensePick = settings.debugSensePick,

@@ -81,8 +81,8 @@ data class Settings(
     /** Language lookups are shown in (BCP-47 code, see `LookupLanguage`). */
     val lookupLanguage: String = "en",
     /**
-     * Debug experiment (#73): Gemini Nano's answer path (an `AnswerPath` name), or empty for English
-     * translated by ML Kit. Replaces the "answer directly" switch, whose stored value is still read.
+     * Debug experiment (#73): Gemini Nano's answer path (an `AnswerPath` name), or empty for its
+     * default, which depends on the lookup language (`AnswerPath.forGemini`).
      */
     val debugGeminiPath: String = "",
     /**
@@ -191,7 +191,8 @@ class AppSettings(private val prefs: SharedPreferences) {
             putStringSet(KEY_DECLINED_LLM_OFFERS, next.declinedLlmOffers)
             putBoolean(KEY_TRANSCRIBE_AHEAD, next.transcribeAhead)
             putString(KEY_LOOKUP_LANGUAGE, next.lookupLanguage)
-            putString(KEY_DEBUG_GEMINI_PATH, next.debugGeminiPath)
+            putString(KEY_GEMINI_ANSWER_PATH, next.debugGeminiPath)
+            remove(KEY_DEBUG_GEMINI_PATH)
             remove(KEY_LOOKUP_DIRECT)
             putString(KEY_DEBUG_ANSWER_PATH, next.debugAnswerPath)
             putBoolean(KEY_DEBUG_SENSE_PICK, next.debugSensePick)
@@ -252,8 +253,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             )?.toSet() ?: defaults.declinedLlmOffers,
             transcribeAhead = prefs.getBoolean(KEY_TRANSCRIBE_AHEAD, defaults.transcribeAhead),
             lookupLanguage = prefs.getString(KEY_LOOKUP_LANGUAGE, null) ?: defaults.lookupLanguage,
-            debugGeminiPath = prefs.getString(KEY_DEBUG_GEMINI_PATH, null)
-                ?: if (prefs.getBoolean(KEY_LOOKUP_DIRECT, false)) "DIRECT" else defaults.debugGeminiPath,
+            debugGeminiPath = prefs.getString(KEY_GEMINI_ANSWER_PATH, null) ?: migratedGeminiPath(),
             debugAnswerPath = prefs.getString(KEY_DEBUG_ANSWER_PATH, null) ?: defaults.debugAnswerPath,
             debugSensePick = prefs.getBoolean(KEY_DEBUG_SENSE_PICK, defaults.debugSensePick),
             debugGeminiStyle = prefs.getString(KEY_DEBUG_GEMINI_STYLE, null) ?: defaults.debugGeminiStyle,
@@ -281,6 +281,17 @@ class AppSettings(private val prefs: SharedPreferences) {
             chartsRegion = prefs.getString(KEY_CHARTS_REGION, null) ?: defaults.chartsRegion,
             podcastAscending = prefs.getBoolean(KEY_PODCAST_ASCENDING, defaults.podcastAscending),
         ).consistent()
+    }
+
+    /**
+     * Gemini Nano's answer path from the settings [KEY_GEMINI_ANSWER_PATH] replaced. The first had no
+     * "Default" to go back to, so its English + ML Kit may only mean the default of the time: it
+     * becomes the default once. The other paths were chosen, and stay.
+     */
+    private fun migratedGeminiPath(): String {
+        val old = prefs.getString(KEY_DEBUG_GEMINI_PATH, null)
+            ?: if (prefs.getBoolean(KEY_LOOKUP_DIRECT, false)) "DIRECT" else ""
+        return if (old == "ENGLISH_ML_KIT") "" else old
     }
 
     private companion object {
@@ -312,7 +323,10 @@ class AppSettings(private val prefs: SharedPreferences) {
 
         /** The "answer directly" switch [KEY_DEBUG_GEMINI_PATH] replaced. */
         const val KEY_LOOKUP_DIRECT = "lookupAnswerDirectly"
+
+        /** Gemini Nano's answer path without a "Default" choice, which [KEY_GEMINI_ANSWER_PATH] replaced. */
         const val KEY_DEBUG_GEMINI_PATH = "debugGeminiPath"
+        const val KEY_GEMINI_ANSWER_PATH = "geminiAnswerPath"
         const val KEY_DEBUG_ANSWER_PATH = "debugAnswerPath"
         const val KEY_DEBUG_SENSE_PICK = "debugSensePick"
         const val KEY_DEBUG_GEMINI_STYLE = "debugGeminiStyle"

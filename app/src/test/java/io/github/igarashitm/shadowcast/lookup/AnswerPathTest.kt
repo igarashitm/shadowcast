@@ -6,10 +6,20 @@ import org.junit.Test
 
 class AnswerPathTest {
     @Test
-    fun geminiNanoGoesThroughMlKitUnlessSetOtherwise() {
-        assertEquals(AnswerPath.ENGLISH_ML_KIT, AnswerPath.forGemini(""))
-        assertEquals(AnswerPath.ENGLISH_ML_KIT, AnswerPath.forGemini("SIDEWAYS"))
-        assertEquals(AnswerPath.ENGLISH_SELF, AnswerPath.forGemini("ENGLISH_SELF"))
+    fun geminiNanoAnswersInJapaneseItselfAndOtherLanguagesGoThroughMlKit() {
+        for (language in LookupLanguage.ALL) {
+            val expected = if (language.code == "ja") AnswerPath.DIRECT else AnswerPath.ENGLISH_ML_KIT
+            assertEquals(language.code, expected, AnswerPath.forGemini("", language))
+            assertEquals("unknown setting", expected, AnswerPath.forGemini("SIDEWAYS", language))
+        }
+    }
+
+    @Test
+    fun theDebugSettingOverridesGeminiNanosDefault() {
+        for (path in AnswerPath.entries) {
+            assertEquals(path, AnswerPath.forGemini(path.name, LookupLanguage.JAPANESE))
+            assertEquals(path, AnswerPath.forGemini(path.name, LookupLanguage.ALL.first { it.code == "ko" }))
+        }
     }
 
     @Test

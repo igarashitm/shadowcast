@@ -490,7 +490,7 @@ class LookupEngineTest {
     }
 
     @Test
-    fun geminiNanoStillAnswersInEnglishForOtherLanguages() = runTest {
+    fun geminiNanoAnswersInEnglishOnTheMlKitPath() = runTest {
         val model = FakeModel()
         lookUp(engine(model), LookupLanguage.JAPANESE)
 
@@ -500,7 +500,15 @@ class LookupEngineTest {
     }
 
     @Test
-    fun theDebugSwitchAsksGeminiNanoDirectlyWithTheSameCheck() = runTest {
+    fun theDirectPathStillFallsBackToATranslationWithoutAModel() = runTest {
+        fun engine() = engine(FakeModel(LanguageModel.Availability.UNAVAILABLE))
+        val direct = lookUp(engine(), LookupLanguage.JAPANESE, AnswerPath.DIRECT)
+        assertEquals(lookUp(engine(), LookupLanguage.JAPANESE), direct)
+        assertTrue(direct.toString(), (direct.last() as LookupUpdate.NoEntry).translation.isNotEmpty())
+    }
+
+    @Test
+    fun geminiNanoAsksDirectlyWithTheSameCheck() = runTest {
         val model = FakeModel()
         val last = lookUp(engine(model), LookupLanguage.JAPANESE, AnswerPath.DIRECT).last() as LookupUpdate.Answer
 

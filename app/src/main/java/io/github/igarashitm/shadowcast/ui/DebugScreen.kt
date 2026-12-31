@@ -59,9 +59,9 @@ fun DebugScreen(
     onSpeakerReport: () -> Unit,
     /** Logs how the open episode's phrases are cleaned for the translator (#86), on the device only. */
     onTranslationInputReport: () -> Unit = {},
-    /** How Gemini Nano's answers reach another lookup language (#73). */
-    geminiPath: AnswerPath,
-    onGeminiPath: (AnswerPath) -> Unit,
+    /** How Gemini Nano's answers reach another lookup language ([AnswerPath] name), or empty for its default (#73). */
+    geminiPath: String,
+    onGeminiPath: (String) -> Unit,
     /** The answer path every downloadable model uses ([AnswerPath] name), or empty for the catalogue's. */
     answerPath: String = "",
     onAnswerPath: (String) -> Unit = {},
@@ -129,14 +129,13 @@ fun DebugScreen(
                 Text("Show diagnostics on player screen", Modifier.weight(1f))
                 Switch(checked = enabled, onCheckedChange = { DebugLog.setEnabled(context, it) })
             }
-            ChoiceRow(
-                "Lookups: answer path for Gemini Nano",
-                AnswerPath.entries,
-                geminiPath,
-                { PATH_LABELS.getValue(it) },
-                onGeminiPath,
+            AnswerPathRow("Lookups: answer path for Gemini Nano", "Default (by language)", geminiPath, onGeminiPath)
+            AnswerPathRow(
+                "Lookups: answer path for on-device models",
+                "Default (the catalogue's)",
+                answerPath,
+                onAnswerPath,
             )
-            AnswerPathRow(answerPath, onAnswerPath)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Lookups: pick a dictionary sense in context (#85)", Modifier.weight(1f))
                 Switch(checked = sensePick, onCheckedChange = onSensePick)
@@ -267,18 +266,17 @@ private val PATH_LABELS = mapOf(
     AnswerPath.DIRECT to "Direct",
 )
 
-/** The answer paths the downloadable models' setting offers, by setting value: empty for each model's own. */
-private val ANSWER_PATHS =
-    listOf("" to "Default (the catalogue's)") + PATH_LABELS.map { (path, label) -> path.name to label }
-
-/** Overrides the answer path of every downloadable model, for comparing them in real use (#73). */
+/**
+ * Overrides an answer path, for comparing them in real use (#73). [value] is an [AnswerPath] name,
+ * or empty for the default, listed first as [default].
+ */
 @Composable
-private fun AnswerPathRow(value: String, onChoose: (String) -> Unit) = ChoiceRow(
-    "Lookups: answer path for on-device models",
-    ANSWER_PATHS,
-    ANSWER_PATHS.firstOrNull { it.first == value } ?: (value to value),
-    { it.second },
-) { onChoose(it.first) }
+private fun AnswerPathRow(title: String, default: String, value: String, onChoose: (String) -> Unit) {
+    val choices = listOf("" to default) + PATH_LABELS.map { (path, label) -> path.name to label }
+    ChoiceRow(title, choices, choices.firstOrNull { it.first == value } ?: (value to value), { it.second }) {
+        onChoose(it.first)
+    }
+}
 
 /** A setting with a few [choices], each shown as its [label]: the chosen one opens a menu of them all. */
 @Composable

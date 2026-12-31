@@ -2155,7 +2155,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             if (request != original) updateLookup { it.withRequest(original, request) }
             try {
                 val current = settings.current
-                val geminiPath = AnswerPath.forGemini(current.debugGeminiPath)
+                val geminiPath = AnswerPath.forGemini(current.debugGeminiPath, request.answer)
                 lookups.lookUp(request, geminiPath, current.debugSensePick).collect { update ->
                     updateLookup(lookupUpdates.change(request, update))
                 }

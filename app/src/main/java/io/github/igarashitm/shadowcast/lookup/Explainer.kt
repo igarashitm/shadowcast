@@ -53,13 +53,13 @@ sealed interface LookupSource {
  * Gemini Nano stays the first choice where it works. When the on-device model fails too, the lookup
  * ends there.
  *
- * Gemini Nano explains in [LANGUAGE], the only language its Prompt API is validated for, and the
- * lookup translates that. How an on-device model's answer reaches `answerIn`, the lookup language,
+ * Gemini Nano explains in [LANGUAGE], which its Prompt API is validated for, and the lookup
+ * translates that, or in Japanese directly: `geminiPath` says which ([AnswerPath.forGemini], which a
+ * debug setting overrides). How an on-device model's answer reaches `answerIn`, the lookup language,
  * is the model's own [AnswerPath], from device tests (#73): in English translated by the model
  * itself (the default), in English with ML Kit translating, or in the lookup language directly (#83).
  * For the last two the lookup checks the answer's language and translates it only when the model
- * didn't follow ([AnswerLanguage]). `geminiPath`, a debug setting, gives Gemini Nano one of the
- * other paths, to compare them on a device.
+ * didn't follow ([AnswerLanguage]).
  *
  * With `pickFrom`, the model doesn't explain: it picks which of the bilingual dictionary's senses
  * fits the passage ([SensePick], #85), in English, whatever the lookup language.
@@ -248,8 +248,9 @@ class Explainer(
 
     companion object {
         /**
-         * The language Gemini Nano explains in: its Prompt API is validated for English (and
-         * Korean) only, so other answer languages are translated from it ([LookupEngine]).
+         * The language models explain in unless their [AnswerPath] is direct: Gemini Nano's Prompt
+         * API is validated for English (and Korean) only. Other answer languages are translated
+         * from it ([LookupEngine]).
          */
         val LANGUAGE = LookupLanguage.ENGLISH
 

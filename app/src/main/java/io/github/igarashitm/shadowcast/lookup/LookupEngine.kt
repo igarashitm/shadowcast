@@ -139,13 +139,13 @@ sealed interface LookupUpdate {
 /**
  * Explains a selected expression in the answer language. Gemini Nano explains in
  * [Explainer.LANGUAGE] (told which language the expression is in), and the explanation is
- * translated on-device field by field into any other answer language. Without Gemini Nano, a
+ * translated on-device field by field into any other answer language, except Japanese, which it
+ * answers in directly ([AnswerPath.forGemini], given to [lookUp] as `geminiPath`). Without Gemini Nano, a
  * translation of the expression and its sentence is shown instead, when the two languages differ.
  *
  * On-device models explain in English too, but translate their own answer by default ([AnswerPath];
  * some may answer in the lookup language directly, #83). Such an answer is checked and translated
- * with ML Kit only when it isn't in the lookup language ([AnswerLanguage]). With
- * [lookUp]'s `geminiPath` (a debug experiment), Gemini Nano takes one of those paths too.
+ * with ML Kit only when it isn't in the lookup language ([AnswerLanguage]), Gemini Nano's too.
  */
 class LookupEngine(
     private val explainer: Explainer,
@@ -179,7 +179,6 @@ class LookupEngine(
             )
         }
         if (entry != null) emit(LookupUpdate.Answer(entry, done = false))
-        val direct = geminiPath == AnswerPath.DIRECT && request.answer != Explainer.LANGUAGE
         var geminiFailed = false
         if (found != null && entry != null && picksSense(request, found)) {
             if (!sensePick) {
@@ -192,7 +191,7 @@ class LookupEngine(
                 val pick = pickSense(request, found, entry)
                 if (pick.shown) return@flow
                 if (pick.failure != null) {
-                    standIn(request, pick.failure, entry, found, direct)
+                    standIn(request, pick.failure, entry, found)
                     return@flow
                 }
                 geminiFailed = pick.geminiFailed
@@ -246,7 +245,7 @@ class LookupEngine(
 
                 is ExplainUpdate.Unavailable -> {
                     explanation = ""
-                    standIn(request, it.reason, entry, found, direct)
+                    standIn(request, it.reason, entry, found)
                 }
             }
         }
@@ -272,11 +271,10 @@ class LookupEngine(
         reason: LookupMessage,
         entry: List<AnswerSection>?,
         found: DictionaryResult?,
-        direct: Boolean,
     ) {
         if (reason.limits) emit(LookupUpdate.Limited(reason))
-        val fallback = withoutModel(request, reason, direct, found?.glosses == request.answer)
-        emit(if (entry == null && !direct) noEntry(request, reason, fallback) else withEntry(fallback, entry))
+        val fallback = withoutModel(request, reason, found?.glosses == request.answer)
+        emit(if (entry == null) noEntry(request, reason, fallback) else withEntry(fallback, entry))
     }
 
     /**
@@ -680,8 +678,8 @@ class LookupEngine(
     /**
      * Without Gemini Nano: a translation of the expression and its sentence into the answer
      * language. Nothing can be offered when they are in the same language (the answer always stays
-     * in the chosen language), or in the debug experiment of answering directly: then it's
-     * unavailable for [reason], which says what to do about the model. When a dictionary
+     * in the chosen language): then it's unavailable for [reason], which says what to do about the
+     * model. When a dictionary
      * written in the answer language has the expression ([entryInAnswer], e.g. en-ja, #82), the
      * expression's word-for-word translation ("piece of cake" → 「ケーキの片」 under 朝飯前) is left
      * out; the sentence's stays.
@@ -689,10 +687,9 @@ class LookupEngine(
     private suspend fun FlowCollector<LookupUpdate>.withoutModel(
         request: LookupRequest,
         reason: LookupMessage,
-        direct: Boolean,
         entryInAnswer: Boolean,
     ): LookupUpdate {
-        if (direct || request.source == request.answer) return LookupUpdate.Unavailable(reason)
+        if (request.source == request.answer) return LookupUpdate.Unavailable(reason)
         if (!prepare(request.source, request.answer)) {
             return LookupUpdate.Unavailable(LookupMessage.TranslationDownloadFailed(request.answer))
         }

@@ -1,8 +1,8 @@
 package io.github.igarashitm.shadowcast.lookup
 
 /**
- * A language lookups can be shown in. Gemini Nano always answers in English (its Prompt API is only
- * validated for English and Korean); other languages are translated on-device. [labels] replace the
+ * A language lookups can be shown in. Gemini Nano answers in Japanese itself; for the others it
+ * answers in English, which is translated on-device ([AnswerPath.forGemini]). [labels] replace the
  * answer's English field names; without them the names are translated too.
  */
 data class LookupLanguage(
