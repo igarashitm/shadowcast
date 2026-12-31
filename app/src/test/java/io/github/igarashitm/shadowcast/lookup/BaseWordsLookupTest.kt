@@ -122,7 +122,7 @@ class BaseWordsLookupTest {
     private fun request(word: String, context: String) =
         LookupRequest(word, context, null, LookupLanguage.ENGLISH, LookupLanguage.JAPANESE)
 
-    private suspend fun LookupEngine.last(request: LookupRequest, sensePick: Boolean = true) =
+    private suspend fun LookupEngine.last(request: LookupRequest, sensePick: SensePickSetting = SensePickSetting.ON) =
         (lookUp(request, sensePick = sensePick).toList().last() as LookupUpdate.Answer).sections
 
     private suspend fun card(word: String): AnswerSection.Dictionary =
@@ -277,7 +277,7 @@ class BaseWordsLookupTest {
     @Test
     fun anExplanationIsGroundedInTheBaseWordsSensesToo() = runTest {
         val model = FakeModel("Meaning: noticed.")
-        engine(model).last(request("saw", "I saw him."), sensePick = false)
+        engine(model).last(request("saw", "I saw him."), sensePick = SensePickSetting.OFF)
         val prompt = model.prompts.single()
         assertTrue(prompt, "saw: 鋸。" in prompt && "see: 見る0。" in prompt)
         assertFalse(prompt, "seeの過去形" in prompt)

@@ -32,6 +32,7 @@ import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.lookup.GeminiStyle
 import io.github.igarashitm.shadowcast.lookup.QuestionStyle
+import io.github.igarashitm.shadowcast.lookup.SensePickSetting
 import io.github.igarashitm.shadowcast.sync.SyncError
 import kotlinx.coroutines.flow.flowOf
 
@@ -181,8 +182,8 @@ fun ShadowcastApp(
                         onGeminiPath = { path -> settingsVm.update { it.copy(debugGeminiPath = path) } },
                         answerPath = settings.debugAnswerPath,
                         onAnswerPath = { path -> settingsVm.update { it.copy(debugAnswerPath = path) } },
-                        sensePick = settings.debugSensePick,
-                        onSensePick = { on -> settingsVm.update { it.copy(debugSensePick = on) } },
+                        sensePick = SensePickSetting.of(settings.debugSensePick),
+                        onSensePick = { pick -> settingsVm.update { it.copy(debugSensePick = pick.name) } },
                         askGemini = AskGeminiDebug(
                             style = GeminiStyle.fromSetting(settings.debugGeminiStyle),
                             onStyle = { style -> settingsVm.update { it.copy(debugGeminiStyle = style.name) } },

@@ -90,8 +90,8 @@ data class Settings(
      * empty for each model's own from the catalogue.
      */
     val debugAnswerPath: String = "",
-    /** Debug: let the model pick the dictionary sense in context (#85); off explains every lookup as before. */
-    val debugSensePick: Boolean = true,
+    /** Debug: which models pick the dictionary sense in context (#85), a `SensePickSetting` name or empty for its default. */
+    val debugSensePick: String = "",
     /** Debug test (#89): how "Ask Gemini (test)" opens the Gemini app (a `GeminiStyle` name), or empty for Plain. */
     val debugGeminiStyle: String = "",
     /** Debug test (#89): what "Ask Gemini (test)" asks (a `QuestionStyle` name), or empty for Plain. */
@@ -195,7 +195,8 @@ class AppSettings(private val prefs: SharedPreferences) {
             remove(KEY_DEBUG_GEMINI_PATH)
             remove(KEY_LOOKUP_DIRECT)
             putString(KEY_DEBUG_ANSWER_PATH, next.debugAnswerPath)
-            putBoolean(KEY_DEBUG_SENSE_PICK, next.debugSensePick)
+            putString(KEY_SENSE_PICK, next.debugSensePick)
+            remove(KEY_DEBUG_SENSE_PICK)
             putString(KEY_DEBUG_GEMINI_STYLE, next.debugGeminiStyle)
             putString(KEY_DEBUG_GEMINI_QUESTION, next.debugGeminiQuestion)
             putBoolean(KEY_DEBUG_PAUSE_FOR_GEMINI, next.debugPauseForGemini)
@@ -255,7 +256,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             lookupLanguage = prefs.getString(KEY_LOOKUP_LANGUAGE, null) ?: defaults.lookupLanguage,
             debugGeminiPath = prefs.getString(KEY_GEMINI_ANSWER_PATH, null) ?: migratedGeminiPath(),
             debugAnswerPath = prefs.getString(KEY_DEBUG_ANSWER_PATH, null) ?: defaults.debugAnswerPath,
-            debugSensePick = prefs.getBoolean(KEY_DEBUG_SENSE_PICK, defaults.debugSensePick),
+            debugSensePick = prefs.getString(KEY_SENSE_PICK, null) ?: defaults.debugSensePick,
             debugGeminiStyle = prefs.getString(KEY_DEBUG_GEMINI_STYLE, null) ?: defaults.debugGeminiStyle,
             debugGeminiQuestion = prefs.getString(KEY_DEBUG_GEMINI_QUESTION, null) ?: defaults.debugGeminiQuestion,
             debugPauseForGemini = prefs.getBoolean(KEY_DEBUG_PAUSE_FOR_GEMINI, defaults.debugPauseForGemini),
@@ -328,7 +329,10 @@ class AppSettings(private val prefs: SharedPreferences) {
         const val KEY_DEBUG_GEMINI_PATH = "debugGeminiPath"
         const val KEY_GEMINI_ANSWER_PATH = "geminiAnswerPath"
         const val KEY_DEBUG_ANSWER_PATH = "debugAnswerPath"
+
+        /** The on/off switch [KEY_SENSE_PICK] replaced. Not read: it was saved as on without being chosen. */
         const val KEY_DEBUG_SENSE_PICK = "debugSensePick"
+        const val KEY_SENSE_PICK = "sensePick"
         const val KEY_DEBUG_GEMINI_STYLE = "debugGeminiStyle"
         const val KEY_DEBUG_GEMINI_QUESTION = "debugGeminiQuestion"
         const val KEY_DEBUG_PAUSE_FOR_GEMINI = "debugPauseForGemini"

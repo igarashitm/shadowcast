@@ -67,6 +67,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupStack
 import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.LookupUpdates
 import io.github.igarashitm.shadowcast.lookup.SelectionLookup
+import io.github.igarashitm.shadowcast.lookup.SensePickSetting
 import io.github.igarashitm.shadowcast.lookup.StandardVoice
 import io.github.igarashitm.shadowcast.lookup.WordBreaker
 import io.github.igarashitm.shadowcast.lookup.sectionsWithWords
@@ -2156,7 +2157,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val current = settings.current
                 val geminiPath = AnswerPath.forGemini(current.debugGeminiPath, request.answer)
-                lookups.lookUp(request, geminiPath, current.debugSensePick).collect { update ->
+                lookups.lookUp(request, geminiPath, SensePickSetting.of(current.debugSensePick)).collect { update ->
                     updateLookup(lookupUpdates.change(request, update))
                 }
             } catch (e: CancellationException) {

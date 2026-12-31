@@ -155,11 +155,15 @@ class AppSettingsTest {
     }
 
     @Test
-    fun theSensePickIsOnUntilTurnedOff() {
-        val prefs = MemoryPreferences()
-        assertTrue(AppSettings(prefs).current.debugSensePick)
-        AppSettings(prefs).update { it.copy(debugSensePick = false) }
-        assertFalse(AppSettings(prefs).current.debugSensePick)
+    fun theSensePickStartsOnItsDefaultWhateverTheOldSwitchSaid() {
+        for (old in listOf(true, false)) {
+            val prefs = MemoryPreferences()
+            prefs.edit().putBoolean("debugSensePick", old).commit()
+            assertEquals("", AppSettings(prefs).current.debugSensePick)
+            AppSettings(prefs).update { it.copy(debugSensePick = "OFF") }
+            assertEquals("OFF", AppSettings(prefs).current.debugSensePick)
+            assertFalse(prefs.contains("debugSensePick"))
+        }
     }
 
     @Test

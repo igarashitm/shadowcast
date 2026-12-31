@@ -629,7 +629,7 @@ class LookupEngineTest {
     fun theModelPicksTheBilingualSenseInContextInsteadOfExplaining() = runTest {
         val model = FakeModel(chunks = listOf("Sense: 2\nReason: The exam was easy."))
         val engine = dictionaryEngine(model, result = bilingual)
-        val updates = engine.lookUp(cakeRequest()).toList()
+        val updates = engine.lookUp(cakeRequest(), sensePick = SensePickSetting.ON).toList()
 
         assertTrue(model.prompts.single().contains("Which dictionary sense"))
         val last = updates.last() as LookupUpdate.Answer
@@ -778,7 +778,10 @@ class LookupEngineTest {
     @Test
     fun theDebugSwitchExplainsInsteadOfPicking() = runTest {
         val model = FakeModel(chunks = englishAnswerChunks)
-        val updates = dictionaryEngine(model, result = bilingual).lookUp(cakeRequest(), sensePick = false).toList()
+        val updates = dictionaryEngine(
+            model,
+            result = bilingual,
+        ).lookUp(cakeRequest(), sensePick = SensePickSetting.OFF).toList()
 
         assertFalse(model.prompts.single().contains("Which dictionary sense"))
         assertTrue((updates.last() as LookupUpdate.Answer).sections.any { it is AnswerSection.Explanation })
@@ -788,7 +791,10 @@ class LookupEngineTest {
     @Test
     fun noSenseFittingFallsBackToTheExplanation() = runTest {
         val model = FakeModel(chunks = listOf("Sense: none\nReason: A bakery."), then = englishAnswerChunks)
-        val updates = dictionaryEngine(model, result = bilingual).lookUp(cakeRequest()).toList()
+        val updates = dictionaryEngine(
+            model,
+            result = bilingual,
+        ).lookUp(cakeRequest(), sensePick = SensePickSetting.ON).toList()
 
         assertEquals(2, model.prompts.size)
         assertTrue(model.prompts[1].contains("Answer in exactly this format, briefly"))
@@ -799,7 +805,7 @@ class LookupEngineTest {
     @Test
     fun anUnreadablePickFallsBackToo() = runTest {
         val model = FakeModel(chunks = listOf("Sense: 9"), then = englishAnswerChunks)
-        dictionaryEngine(model, result = bilingual).lookUp(cakeRequest()).toList()
+        dictionaryEngine(model, result = bilingual).lookUp(cakeRequest(), sensePick = SensePickSetting.ON).toList()
         assertEquals(2, model.prompts.size)
     }
 
@@ -1086,6 +1092,7 @@ class LookupEngineTest {
         local: LanguageModel?,
         request: LookupRequest,
         result: DictionaryResult? = null,
+        sensePick: SensePickSetting = SensePickSetting.DEFAULT,
     ): List<LookupCard> {
         val engine = LookupEngine(
             Explainer(gemini, ModelGate(), log, clock = { 0L }, local = { local }),
@@ -1094,7 +1101,7 @@ class LookupEngineTest {
         ) { result }
         val updates = LookupUpdates({ text, _ -> listOf(0 until text.length) })
         var stack = LookupStack.of(LookupCard(request, LookupStatus.Loading))
-        return engine.lookUp(request).toList().map { update ->
+        return engine.lookUp(request, sensePick = sensePick).toList().map { update ->
             stack = updates.change(request, update)(stack)
             stack.top
         }
@@ -1149,38 +1156,82 @@ class LookupEngineTest {
 
     @Test
     fun theOnDeviceModelPicksTheSenseWhenGeminiNanoFails() = runTest {
-        val gemini = FailingModel()
-        val local = FakeModel(chunks = listOf("Sense: 2\nReason: Easy."), modelName = "Qwen")
-        val last = cards(gemini, local, cakeRequest(), bilingual).last()
+        for (setting in listOf(SensePickSetting.DEFAULT, SensePickSetting.ON)) {
+            val gemini = FailingModel()
+            val local = FakeModel(chunks = listOf("Sense: 2\nReason: Easy."), modelName = "Qwen")
+            val last = cards(gemini, local, cakeRequest(), bilingual, setting).last()
 
-        assertEquals(LookupSource.OnDevice("Qwen"), (last.sections.last() as AnswerSection.InContext).source)
-        assertEquals(LookupMessage.GeminiNotResponding, last.limited)
-        assertEquals(1, gemini.asked)
+            assertEquals(LookupSource.OnDevice("Qwen"), (last.sections.last() as AnswerSection.InContext).source)
+            assertEquals(LookupMessage.GeminiNotResponding, last.limited)
+            assertEquals(1, gemini.asked)
+        }
     }
 
     @Test
     fun explainingAfterAFailedPickDoesNotAskGeminiNanoAgain() = runTest {
-        val gemini = FailingModel()
-        val local = FakeModel(chunks = listOf("Sense: none"), then = englishAnswerChunks, modelName = "Qwen")
-        val last = cards(gemini, local, cakeRequest(), bilingual).last()
+        for (setting in listOf(SensePickSetting.DEFAULT, SensePickSetting.ON)) {
+            val gemini = FailingModel()
+            val local = FakeModel(chunks = listOf("Sense: none"), then = englishAnswerChunks, modelName = "Qwen")
+            val last = cards(gemini, local, cakeRequest(), bilingual, setting).last()
 
-        assertEquals(1, gemini.asked)
-        assertEquals(2, local.prompts.size)
-        assertEquals(LookupSource.OnDevice("Qwen"), (last.sections.last() as AnswerSection.Explanation).source)
+            assertEquals(1, gemini.asked)
+            assertEquals(2, local.prompts.size)
+            assertEquals(LookupSource.OnDevice("Qwen"), (last.sections.last() as AnswerSection.Explanation).source)
+        }
     }
 
     @Test
     fun whenNoModelCanPickASenseNoneIsAskedToExplain() = runTest {
-        val gemini = FailingModel()
-        val local = FailingModel()
+        for (setting in listOf(SensePickSetting.DEFAULT, SensePickSetting.ON)) {
+            val gemini = FailingModel()
+            val local = FailingModel()
+            val last = cards(gemini, local, cakeRequest(), bilingual, setting).last()
+
+            assertEquals(1, gemini.asked)
+            assertEquals(1, local.asked)
+            assertEquals(LookupMessage.OnDeviceModelFailed, last.limited)
+            assertTrue(last.sections.first() is AnswerSection.Dictionary)
+            assertTrue("the sentence's translation", last.sections.last() is AnswerSection.Translation)
+            assertTrue((last.status as LookupStatus.Answer).done)
+        }
+    }
+
+    @Test
+    fun byDefaultGeminiNanoExplainsGroundedInTheSenses() = runTest {
+        val gemini = FakeModel(chunks = englishAnswerChunks)
+        val local = FakeModel(chunks = listOf("Sense: 2"), modelName = "Qwen")
         val last = cards(gemini, local, cakeRequest(), bilingual).last()
 
-        assertEquals(1, gemini.asked)
-        assertEquals(1, local.asked)
-        assertEquals(LookupMessage.OnDeviceModelFailed, last.limited)
         assertTrue(last.sections.first() is AnswerSection.Dictionary)
-        assertTrue("the sentence's translation", last.sections.last() is AnswerSection.Translation)
+        assertEquals(LookupSource.GeminiNano, (last.sections.last() as AnswerSection.Explanation).source)
+        val prompt = gemini.prompts.single()
+        assertFalse(prompt.contains("Which dictionary sense"))
+        assertTrue("the senses ground it", prompt.contains("お茶の子"))
+        assertTrue(local.prompts.isEmpty())
+        assertTrue(log.lines.toString(), log.lines.none { "dictionary senses" in it || "Sense pick" in it })
+    }
+
+    @Test
+    fun byDefaultTheOnDeviceModelPicksWithoutGeminiNanoUnlessTurnedOff() = runTest {
+        val gemini = FakeModel(LanguageModel.Availability.UNAVAILABLE)
+        val picking = FakeModel(chunks = listOf("Sense: 2"), modelName = "Qwen")
+        val picked = cards(gemini, picking, cakeRequest(), bilingual).last()
+        assertEquals(LookupSource.OnDevice("Qwen"), (picked.sections.last() as AnswerSection.InContext).source)
+
+        val explaining = FakeModel(chunks = englishAnswerChunks, modelName = "Qwen")
+        val explained = cards(gemini, explaining, cakeRequest(), bilingual, SensePickSetting.OFF).last()
+        assertTrue(explained.sections.last() is AnswerSection.Explanation)
+    }
+
+    @Test
+    fun byDefaultAFailingGeminiNanoWithNoOtherModelLeavesTheEntryAndSaysWhy() = runTest {
+        val gemini = FailingModel()
+        val last = cards(gemini, null, cakeRequest(), bilingual).last()
+        assertEquals(1, gemini.asked)
+        assertEquals(LookupMessage.GeminiNotResponding, last.limited)
+        assertTrue(last.sections.first() is AnswerSection.Dictionary)
         assertTrue((last.status as LookupStatus.Answer).done)
+        assertTrue(last.sections.lines.none { "half an answer" in it.text })
     }
 
     /** Gemini Nano that can't be asked now: its download fails, or it stays busy through every retry. */

@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withContext
 
 /**
@@ -157,13 +158,14 @@ class LookupEngine(
     /**
      * Answers [request]. A dictionary entry (#50) comes first, at once, and stays on top of the
      * card: the explanation in context (Gemini Nano's, or an on-device model's, #43) streams in
-     * under it, and the entry stands in place of "unavailable" when there is none. [sensePick] off (a
-     * debug switch) explains even where the model would pick the dictionary sense (#85).
+     * under it, and the entry stands in place of "unavailable" when there is none. [sensePick]
+     * says which models pick a dictionary sense (#85) instead of explaining. It goes by the model that
+     * answers: when Gemini Nano fails while explaining, an on-device model that takes over may pick.
      */
     fun lookUp(
         request: LookupRequest,
         geminiPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
-        sensePick: Boolean = true,
+        sensePick: SensePickSetting = SensePickSetting.DEFAULT,
     ): Flow<LookupUpdate> = flow {
         val found = findEntry(request)
         val chips = found?.let { chipsFor(request).ifEmpty { DictionaryChips.ofBases(it.hit) } }.orEmpty()
@@ -179,34 +181,43 @@ class LookupEngine(
             )
         }
         if (entry != null) emit(LookupUpdate.Answer(entry, done = false))
-        var geminiFailed = false
-        if (found != null && entry != null && picksSense(request, found)) {
-            if (!sensePick) {
-                log.i("Sense pick turned off in Debug; explaining instead")
-            } else if (
-                !DictionaryLookup.covers(found.hit.matched, request.expression, request.source.code, request.forms)
-            ) {
-                log.i("Dictionary entry covers only \"${found.hit.matched}\"; explaining the whole selection instead")
-            } else {
-                val pick = pickSense(request, found, entry)
-                if (pick.shown) return@flow
-                if (pick.failure != null) {
-                    standIn(request, pick.failure, entry, found)
-                    return@flow
-                }
-                geminiFailed = pick.geminiFailed
-            }
+        if (found == null || entry == null || !offersSenses(request, found, sensePick)) {
+            explain(request, found, entry, geminiPath)
+            return@flow
         }
+        val geminiPicks = sensePick.picks(gemini = true)
+        var pick = pickSense(request, found, entry, geminiPicks)
+        if (!pick.done && !geminiPicks && !pick.geminiFailed) {
+            if (explain(request, found, entry, geminiPath, untilGeminiFails = true)) return@flow
+            pick = pickSense(request, found, entry, geminiPicks, geminiFailed = true)
+        }
+        if (!pick.done) explain(request, found, entry, geminiPath, pick.geminiFailed)
+    }
+
+    /**
+     * Has a model explain the expression, grounded in the senses [found], below the [entry]. Returns
+     * whether the lookup is done: with [untilGeminiFails] it isn't when Gemini Nano fails and an
+     * on-device model is there to take over, which hasn't been asked yet then.
+     */
+    private suspend fun FlowCollector<LookupUpdate>.explain(
+        request: LookupRequest,
+        found: DictionaryResult?,
+        entry: List<AnswerSection>?,
+        geminiPath: AnswerPath,
+        geminiFailed: Boolean = false,
+        untilGeminiFails: Boolean = false,
+    ): Boolean {
         val senses = found?.let { SensePick.number(it.hit, LookupPrompt.MAX_SENSES) }.orEmpty().map { it.text }
         val explained = Explainer.LANGUAGE
         if (request.answer != explained) {
             for (from in listOf(explained, request.source).distinct()) {
                 if (from != request.answer && !prepare(from, request.answer)) {
                     if (entry != null) emit(LookupUpdate.Answer(entry, done = true))
-                    return@flow
+                    return true
                 }
             }
         }
+        var handedOver = false
         var explanation = ""
         var source: LookupSource = LookupSource.Other
         val shownLines = ExplanationLines(request)
@@ -219,7 +230,10 @@ class LookupEngine(
             senses,
             geminiPath = geminiPath,
             geminiFailed = geminiFailed,
-        ).collect {
+        ).takeWhile {
+            handedOver = untilGeminiFails && it == ExplainUpdate.Limited(LookupMessage.GeminiNotResponding)
+            !handedOver
+        }.collect {
             when (it) {
                 ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)
 
@@ -247,12 +261,16 @@ class LookupEngine(
                     explanation = ""
                     standIn(request, it.reason, entry, found)
                 }
+
+                ExplainUpdate.GeminiExplains -> Unit
             }
         }
-        if (explanation.isEmpty()) return@flow
+        if (handedOver) return false
+        if (explanation.isEmpty()) return true
         val answer = shownLines.finished(explanation)
         val section = AnswerSection.Explanation(source, noted(request, answer))
         emit(LookupUpdate.Answer(entry.orEmpty() + section, done = true))
+        return true
     }
 
     /**
@@ -278,37 +296,53 @@ class LookupEngine(
     }
 
     /**
-     * How asking for a dictionary sense went: [shown] on the card, or else the lookup explains,
-     * without asking Gemini Nano again if it failed ([geminiFailed]). With a [failure] no model is
-     * left to explain either.
+     * How asking for a dictionary sense went: with it, the lookup is [done], or else it explains,
+     * without asking Gemini Nano again if it failed ([geminiFailed]).
      */
-    private class Pick(val shown: Boolean, val geminiFailed: Boolean = false, val failure: LookupMessage? = null)
+    private class Pick(val done: Boolean, val geminiFailed: Boolean = false)
 
     /**
-     * Whether the model picks the dictionary sense (#85) rather than explaining: a lookup in
-     * another language than the expression's, whose entry is bilingual, already in the lookup
-     * language.
+     * Whether a model may pick the dictionary sense (#85) rather than explaining: a lookup in
+     * another language than the expression's, whose entry covers it and is bilingual, already in the
+     * lookup language, unless [sensePick] turns it off for every model.
      */
-    private fun picksSense(request: LookupRequest, found: DictionaryResult): Boolean =
-        request.answer != request.source && found.glosses == request.answer && found.hit.entries.isNotEmpty()
+    private fun offersSenses(request: LookupRequest, found: DictionaryResult, sensePick: SensePickSetting): Boolean {
+        if (request.answer == request.source || found.glosses != request.answer) return false
+        if (found.hit.entries.isEmpty()) return false
+        if (sensePick == SensePickSetting.OFF) {
+            log.i("Sense pick turned off in Debug; explaining instead")
+            return false
+        }
+        val covers =
+            DictionaryLookup.covers(found.hit.matched, request.expression, request.source.code, request.forms)
+        if (!covers) {
+            log.i("Dictionary entry covers only \"${found.hit.matched}\"; explaining the whole selection instead")
+        }
+        return covers
+    }
 
     /**
      * Asks the explaining model which sense of [found] fits the passage ([SensePick]), and shows it
      * below the [entry], where the explanation goes: the dictionary is the answer, the model's pick
      * supporting information. Its one-line reason goes only to the local debug log: translated, it
      * didn't make sense on the card. Not shown, after logging why, when it
-     * answered "none", couldn't be read, or no model answered.
+     * answered "none", couldn't be read, or no model answered. When none is left to explain either,
+     * a stand-in ends the lookup. Without [geminiPicks], Gemini Nano isn't asked, only an on-device
+     * model in its place.
      */
     private suspend fun FlowCollector<LookupUpdate>.pickSense(
         request: LookupRequest,
         found: DictionaryResult,
         entry: List<AnswerSection>,
+        geminiPicks: Boolean,
+        geminiFailed: Boolean = false,
     ): Pick {
         val senses = SensePick.number(found.hit)
         var text = ""
         var source: LookupSource = LookupSource.Other
         var unavailable: LookupMessage? = null
-        var geminiFailed = false
+        var geminiExplains = false
+        var failed = geminiFailed
         explainer.explain(
             request.expression,
             request.context,
@@ -316,13 +350,15 @@ class LookupEngine(
             request.source,
             request.answer,
             pickFrom = senses,
+            geminiPicks = geminiPicks,
+            geminiFailed = geminiFailed,
         ).collect {
             when (it) {
                 ExplainUpdate.DownloadingModel -> emit(LookupUpdate.DownloadingModel)
 
                 is ExplainUpdate.Limited -> {
                     text = ""
-                    geminiFailed = it.reason == LookupMessage.GeminiNotResponding
+                    failed = it.reason == LookupMessage.GeminiNotResponding
                     limited(it.reason, entry)
                 }
 
@@ -334,15 +370,21 @@ class LookupEngine(
                 is ExplainUpdate.Text -> text = it.text
 
                 is ExplainUpdate.Unavailable -> unavailable = it.reason
+
+                ExplainUpdate.GeminiExplains -> geminiExplains = true
             }
         }
-        unavailable?.let { reason -> return Pick(shown = false, geminiFailed, reason.takeIf { it.failure }) }
+        if (geminiExplains) return Pick(done = false)
+        unavailable?.let { reason ->
+            if (reason.failure) standIn(request, reason, entry, found)
+            return Pick(done = reason.failure, failed)
+        }
         val choice = SensePick.parse(text, senses.size)
         if (choice !is SensePick.Choice.Sense) {
             log.i(
                 "The model picked no sense (${if (choice == SensePick.Choice.None) "none" else "no readable answer"}); explaining instead",
             )
-            return Pick(shown = false, geminiFailed)
+            return Pick(done = false, failed)
         }
         val picked = senses[choice.number - 1]
         log.i(
@@ -354,7 +396,7 @@ class LookupEngine(
         val credit = fromBase?.let { DictionaryAnswer.attribution(listOf(it), found.attribution) }
             ?.takeIf { it !in found.attribution }.orEmpty()
         emit(LookupUpdate.Answer(entry + AnswerSection.InContext(source, lines, credit), done = true))
-        return Pick(shown = true)
+        return Pick(done = true)
     }
 
     /**

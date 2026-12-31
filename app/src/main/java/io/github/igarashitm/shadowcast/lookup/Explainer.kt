@@ -23,6 +23,9 @@ sealed interface ExplainUpdate {
      */
     data class Limited(val reason: LookupMessage) : ExplainUpdate
 
+    /** Gemini Nano is there to answer, but explains rather than picking a sense: nothing was asked. */
+    data object GeminiExplains : ExplainUpdate
+
     /**
      * [source] is being asked now, so the card can say who it is waiting for, to answer in
      * [language]: the lookup language when the answer comes in it (an on-device model whose
@@ -62,7 +65,8 @@ sealed interface LookupSource {
  * didn't follow ([AnswerLanguage]).
  *
  * With `pickFrom`, the model doesn't explain: it picks which of the bilingual dictionary's senses
- * fits the passage ([SensePick], #85), in English, whatever the lookup language.
+ * fits the passage ([SensePick], #85), in English, whatever the lookup language. With `geminiPicks`
+ * off, only the on-device model is asked to, when it takes over from Gemini Nano.
  */
 class Explainer(
     private val model: LanguageModel,
@@ -85,11 +89,16 @@ class Explainer(
         senses: List<String> = emptyList(),
         geminiPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
         pickFrom: List<SensePick.Numbered>? = null,
+        geminiPicks: Boolean = true,
         geminiFailed: Boolean = false,
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
         val question = Question(expression, context, about, source, answerIn, senses, pickFrom)
-        val limited = if (geminiFailed) LookupMessage.GeminiNotResponding else askGemini(question, geminiPath)
+        val limited = if (geminiFailed) {
+            LookupMessage.GeminiNotResponding
+        } else {
+            askGemini(question, geminiPath, explains = pickFrom != null && !geminiPicks)
+        }
         if (limited == null) return@flow
         val onDevice = local(source)
         if (onDevice == null) {
@@ -121,11 +130,21 @@ class Explainer(
      * Asks Gemini Nano, if it's on and here. Returns null when it is done with the lookup, or why
      * the on-device model has to take over. An error other than busy isn't retried: in the device
      * report every request failed at once for over an hour, while the status stayed available.
+     * With [explains], the question isn't one for Gemini Nano: it only says so, if it could answer.
      */
-    private suspend fun FlowCollector<ExplainUpdate>.askGemini(question: Question, path: AnswerPath): LookupMessage? {
+    private suspend fun FlowCollector<ExplainUpdate>.askGemini(
+        question: Question,
+        path: AnswerPath,
+        explains: Boolean,
+    ): LookupMessage? {
         if (!enabled()) return LookupMessage.GeminiOff
         try {
-            when (fromModel { model.availability() }) {
+            val availability = fromModel { model.availability() }
+            if (explains && availability != LanguageModel.Availability.UNAVAILABLE) {
+                emit(ExplainUpdate.GeminiExplains)
+                return null
+            }
+            when (availability) {
                 LanguageModel.Availability.AVAILABLE -> Unit
 
                 LanguageModel.Availability.DOWNLOADABLE -> {
