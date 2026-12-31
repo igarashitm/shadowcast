@@ -365,9 +365,21 @@ class ExplainerTest {
     }
 
     @Test
-    fun aSelfTranslatingModelIsAskedTwiceWhileHoldingTheGate() = runTest {
+    fun anOnDeviceModelThatCannotLoadEndsTheLookup() = runTest {
+        val broken = object : LanguageModel by FakeModel(modelName = "Qwen") {
+            override suspend fun answering(block: suspend ((String) -> Flow<String>) -> Unit) =
+                throw IllegalStateException("can't load")
+        }
+        val updates = explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), broken)
+            .explain("get it", "I got it.").toList()
+        assertEquals(ExplainUpdate.Unavailable(LookupMessage.OnDeviceModelFailed), updates.last())
+    }
+
+    @Test
+    fun aSelfTranslatingModelIsAskedTwiceInOneAnswerWhileHoldingTheGate() = runTest {
         val gate = ModelGate()
         var holds = 0
+        var answers = 0
         val local = FakeModel(
             answer = { n ->
                 if (n == 1) {
@@ -386,6 +398,11 @@ class ExplainerTest {
             override fun generate(prompt: String): Flow<String> {
                 if (gate.mutex.isLocked) holds++
                 return local.generate(prompt)
+            }
+
+            override suspend fun answering(block: suspend ((String) -> Flow<String>) -> Unit) {
+                answers++
+                block(::generate)
             }
         }
         val updates = Explainer(FakeModel(LanguageModel.Availability.UNAVAILABLE), gate, log, local = { counting })
@@ -411,6 +428,7 @@ class ExplainerTest {
         )
         assertEquals(2, holds)
         assertTrue(log.lines.toString(), "I Answer path for Qwen: ENGLISH_SELF" in log.lines)
+        assertEquals("the memory is kept in between", 1, answers)
     }
 
     @Test

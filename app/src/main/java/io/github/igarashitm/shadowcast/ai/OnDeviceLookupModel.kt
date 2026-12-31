@@ -23,7 +23,8 @@ import kotlinx.coroutines.withContext
  * [LanguageModel] for the lookup's explainer, which holds the [ModelGate] while it answers.
  *
  * Memory: Parakeet (up to 1 GB) and the model (0.5–1.5 GB) can't share a 4 GB device, so each
- * answer runs inside [ParakeetEngine.withoutModel], and transcription waits for it. The model stays
+ * answer, with all its prompts, runs inside [ParakeetEngine.withoutModel], and transcription waits
+ * for it: swapping the models between an answer and its translation cost 7 of 28 s (#73). The model stays
  * loaded for [IDLE_MS] for the next lookup (loading takes seconds), and is closed first whenever
  * Parakeet is about to load again ([ParakeetEngine.beforeLoad]) or the app leaves the screen.
  */
@@ -66,7 +67,14 @@ class OnDeviceLookupModel(
 
             override suspend fun download(): String? = null
 
-            override fun generate(prompt: String): Flow<String> = answer(model, prompt)
+            override fun generate(prompt: String): Flow<String> = flow {
+                answering { generate -> emitAll(generate(prompt)) }
+            }
+
+            override suspend fun answering(block: suspend ((String) -> Flow<String>) -> Unit) =
+                withLoaded(model) { llm ->
+                    block { prompt -> flow { generating.withLock { emitAll(llm.answer(prompt)) } } }
+                }
 
             override val modelName: String = model.name
 
@@ -85,7 +93,8 @@ class OnDeviceLookupModel(
      */
     suspend fun release(why: String): String? = close(why)
 
-    private fun answer(model: LlmModel, prompt: String): Flow<String> = flow {
+    /** Runs [block] with [model] loaded and Parakeet out of memory, until it ends, fails or is cancelled. */
+    private suspend fun withLoaded(model: LlmModel, block: suspend (LoadedLlm) -> Unit) {
         parakeet.withoutModel("an on-device lookup with ${model.name}") {
             val llm = lock.withLock {
                 idle?.cancel()
@@ -98,7 +107,7 @@ class OnDeviceLookupModel(
                 }
             }
             try {
-                generating.withLock { emitAll(llm.answer(prompt)) }
+                block(llm)
             } finally {
                 withContext(NonCancellable) { lock.withLock { answering-- } }
             }

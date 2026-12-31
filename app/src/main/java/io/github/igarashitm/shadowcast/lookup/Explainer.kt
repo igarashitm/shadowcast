@@ -210,24 +210,24 @@ class Explainer(
         var english: String? = null
         for (attempt in 1..MAX_ATTEMPTS) {
             try {
-                gate.withModel {
+                answering(chosen) { answer ->
                     if (path == AnswerPath.ENGLISH_SELF) {
-                        val answer = english ?: buildString { answer(chosen, prompt).collect { append(it) } }.also {
+                        val written = english ?: buildString { answer(prompt).collect { append(it) } }.also {
                             english = it
                             log.i("Answered in English in ${clock() - started} ms; the model translates it")
                         }
-                        val fields = LookupPrompt.answerFields(answer)
+                        val fields = LookupPrompt.answerFields(written)
                         if (fields == null) {
-                            emit(ExplainUpdate.Text(answer))
+                            emit(ExplainUpdate.Text(written))
                         } else {
                             val translating = clock()
                             val translation =
                                 LookupPrompt.translation(question.expression, fields, asked, question.source)
-                            stream(answer(chosen, translation))
+                            stream(answer(translation))
                             log.i("Translated by the model in ${clock() - translating} ms")
                         }
                     } else {
-                        stream(answer(chosen, prompt))
+                        stream(answer(prompt))
                     }
                 }
                 log.i("Answered in ${clock() - started} ms")
@@ -256,8 +256,22 @@ class Explainer(
      */
     private class ModelFailure(override val cause: Exception) : Exception(cause)
 
-    private fun answer(chosen: LanguageModel, prompt: String): Flow<String> =
-        flow { emitAll(chosen.generate(prompt)) }.catch { e -> throw failure(e) }
+    /**
+     * Runs [block] as one answer of [chosen]'s ([LanguageModel.answering]), holding the [gate]. The
+     * model's own errors, while it gets ready or answers, become [ModelFailure]s; [block]'s don't.
+     */
+    private suspend fun answering(chosen: LanguageModel, block: suspend ((String) -> Flow<String>) -> Unit) =
+        gate.withModel {
+            var ready = false
+            try {
+                chosen.answering { generate ->
+                    ready = true
+                    block { prompt -> flow { emitAll(generate(prompt)) }.catch { e -> throw failure(e) } }
+                }
+            } catch (e: Exception) {
+                throw if (ready) e else failure(e)
+            }
+        }
 
     private inline fun <T> fromModel(block: () -> T): T = try {
         block()

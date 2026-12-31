@@ -12,6 +12,13 @@ interface LanguageModel {
     /** Streams the answer to [prompt] as it grows; each item is the next chunk of text. */
     fun generate(prompt: String): Flow<String>
 
+    /**
+     * Runs [block], which makes up one answer from one or more prompts through the function it is
+     * given, like [generate]. A model that takes memory from others keeps it until [block] ends, in
+     * any way, so nothing gets in between the prompts.
+     */
+    suspend fun answering(block: suspend (generate: (String) -> Flow<String>) -> Unit) = block(::generate)
+
     /** A downloaded on-device model's own name (e.g. "Gemma 4 E2B"), shown as it is; null for Gemini Nano. */
     val modelName: String? get() = null
 

@@ -10,8 +10,10 @@ import io.github.igarashitm.shadowcast.download.AudioDownloader
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.Collections
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
@@ -28,6 +30,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -77,11 +80,9 @@ class OnDeviceLookupModelTest {
         }
     }
 
-    private val lookups: OnDeviceLookupModel by lazy {
-        val downloader = AudioDownloader(OkHttpClient()) { Long.MAX_VALUE }
-        val modelDir = folder.newFolder("llm")
-        val model = LlmModels.OFFERED.first { it.role == LlmModel.Role.DEFAULT }
-        RandomAccessFile(File(modelDir, model.file), "rw").use { it.setLength(model.bytes) }
+    private val downloader = AudioDownloader(OkHttpClient()) { Long.MAX_VALUE }
+
+    private val parakeet: ParakeetEngine by lazy {
         val marks = object : MarkStore {
             private val values = mutableMapOf<String, Any?>()
 
@@ -102,7 +103,13 @@ class OnDeviceLookupModelTest {
 
             override fun w(message: String, error: Throwable?) = Unit
         }
-        val parakeet = ParakeetEngine(AsrModelStore(folder.newFolder("asr"), downloader), CrashGuard(marks, log), scope)
+        ParakeetEngine(AsrModelStore(folder.newFolder("asr"), downloader), CrashGuard(marks, log), scope)
+    }
+
+    private val lookups: OnDeviceLookupModel by lazy {
+        val modelDir = folder.newFolder("llm")
+        val model = LlmModels.OFFERED.first { it.role == LlmModel.Role.DEFAULT }
+        RandomAccessFile(File(modelDir, model.file), "rw").use { it.setLength(model.bytes) }
         OnDeviceLookupModel(LlmModelStore(modelDir, downloader), runtime, parakeet, folder.newFolder("cache"), scope)
     }
 
@@ -161,6 +168,63 @@ class OnDeviceLookupModelTest {
         assertEquals(LlmModels.OFFERED.first { it.role == LlmModel.Role.DEFAULT }.name, released)
         assertEquals(listOf("start slow", "end slow", "closed"), events.toList())
         assertEquals("nothing left to release", null, lookups.release("asked Gemini"))
+    }
+
+    /**
+     * Stands in for a transcription's next phrase: it waits for the same turn at the memory
+     * ([ParakeetEngine.withoutModel]); recognizing itself needs native code.
+     */
+    private fun CoroutineScope.transcribe() = launch(Dispatchers.Default) {
+        parakeet.withoutModel("test") { events += "transcribed" }
+    }
+
+    @Test
+    fun aWaitingTranscriptionRunsOnlyAfterBothStepsOfAnAnswer() = runBlocking {
+        var waiting: Job? = null
+        withTimeout(TIMEOUT_MS) {
+            model().answering { generate ->
+                generate("english").toList()
+                waiting = transcribe()
+                delay(STOP_MS)
+                generate("translation").toList()
+            }
+            waiting?.join()
+        }
+        assertEquals(
+            listOf("start english", "end english", "start translation", "end translation", "transcribed"),
+            events.toList(),
+        )
+    }
+
+    @Test
+    fun anAnswerStoppedBetweenItsStepsLetsTheTranscriptionGoOn() = runBlocking {
+        for (fails in listOf(false, true)) {
+            events.clear()
+            val between = CompletableDeferred<Unit>()
+            val stop = CompletableDeferred<Unit>()
+            val answer = launch(Dispatchers.Default) {
+                try {
+                    model().answering { generate ->
+                        generate("english").toList()
+                        between.complete(Unit)
+                        stop.await()
+                        throw IllegalStateException("failed")
+                    }
+                } catch (e: IllegalStateException) {
+                    if (!fails) throw e
+                }
+            }
+            withTimeout(TIMEOUT_MS) {
+                between.await()
+                val waiting = transcribe()
+                delay(STOP_MS)
+                assertFalse("transcribed" in events)
+                if (fails) stop.complete(Unit) else answer.cancel()
+                waiting.join()
+                assertEquals("the next lookup works", 2, model().generate("next").toList().size)
+            }
+            answer.join()
+        }
     }
 
     private companion object {
