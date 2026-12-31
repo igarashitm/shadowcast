@@ -47,10 +47,10 @@ data class AsrModel(
  * ([REMOVED]).
  */
 object AsrModels {
-    /** Parakeet TDT 0.6B v2: the most accurate (names, numbers, punctuation), 661 MB, about 1 GB of memory. */
+    /** Parakeet TDT 0.6B v2, "High accuracy": better with names and numbers, 661 MB, about 1 GB of memory. */
     val PARAKEET_LARGE: AsrModel get() = of("parakeet-tdt-0.6b-v2")!!
 
-    /** Parakeet TDT 110M: for devices with less memory or speed, 137 MB. */
+    /** Parakeet TDT 110M, "Standard": what [ModelAdvisor] recommends, 136 MB. */
     val PARAKEET_SMALL: AsrModel get() = of("parakeet-tdt-110m")!!
 
     /** What the transcription engine offers, larger first. */

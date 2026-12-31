@@ -23,11 +23,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.asr.AsrModel
+import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 
-/** The first-use prompt (#40): download a Parakeet model, with this device's recommendation. */
+/** The first-use prompt (#40): download a Parakeet model, the recommended one chosen at first. */
 @Composable
 fun ModelOfferDialog(offer: ModelOffer, onChoose: (AsrModel) -> Unit, onDecline: () -> Unit) {
-    var selected by remember(offer) { mutableStateOf(offer.recommended) }
+    var selected by remember(offer) { mutableStateOf(ModelAdvisor.RECOMMENDED) }
     AlertDialog(
         onDismissRequest = onDecline,
         title = { Text(stringResource(R.string.player_model_offer_title)) },
@@ -53,7 +54,7 @@ fun ModelOfferDialog(offer: ModelOffer, onChoose: (AsrModel) -> Unit, onDecline:
                         Column(Modifier.padding(start = 8.dp)) {
                             val title = modelTitle(model)
                             Text(
-                                if (model == offer.recommended) {
+                                if (model == ModelAdvisor.RECOMMENDED) {
                                     stringResource(R.string.player_model_recommended, title)
                                 } else {
                                     title
@@ -69,7 +70,7 @@ fun ModelOfferDialog(offer: ModelOffer, onChoose: (AsrModel) -> Unit, onDecline:
                     }
                 }
                 Text(
-                    stringResource(R.string.player_model_offer_footer, adviceReason(offer.reason)),
+                    stringResource(R.string.player_model_offer_footer, modelAdvice(offer.caution)),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 8.dp),
                 )

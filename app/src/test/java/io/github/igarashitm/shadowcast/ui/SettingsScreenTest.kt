@@ -40,6 +40,7 @@ class SettingsScreenTest {
         offers: List<DictionaryPackInfo> = emptyList(),
         chooseLanguage: ((String) -> Unit)? = null,
         contentLanguages: Set<String> = setOf("en"),
+        caution: ModelAdvisor.Caution? = null,
     ) {
         compose.setContent {
             MaterialTheme {
@@ -51,7 +52,7 @@ class SettingsScreenTest {
                     speakerModels = SpeakerModelsState(ModelState.Missing, ModelState.Missing, {}, {}, {}),
                     parakeetModels = ParakeetModelsState(
                         emptyMap(),
-                        ModelAdvisor.advise(8_000_000_000, null, null),
+                        caution,
                         {},
                         {},
                         {},
@@ -87,6 +88,14 @@ class SettingsScreenTest {
         chooseLookupLanguage(LookupLanguage.JAPANESE)
         assertEquals(listOf("language ja"), calls)
         assertEquals("the owner saves it", "en", settings.lookupLanguage)
+    }
+
+    @Test
+    fun standardIsTheRecommendedParakeetModelAndHighAccuracyCanCarryAWarning() {
+        show(caution = ModelAdvisor.Caution.LowMemory(2_800_000_000))
+        compose.onNodeWithText("Parakeet: Standard (recommended)").assertExists()
+        compose.onNodeWithText("Parakeet: High accuracy").assertExists()
+        compose.onNodeWithText("High accuracy needs about 1 GB", substring = true).assertExists()
     }
 
     @Test

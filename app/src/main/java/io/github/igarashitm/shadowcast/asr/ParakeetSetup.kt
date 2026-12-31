@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 /**
  * The app's Parakeet state (#40), shared by the player and Settings: which model is chosen and
- * installed, the recommendation for this device, downloads, measured speeds and the crash
+ * installed, what speaks against the larger one on this device, downloads, measured speeds and the crash
  * fallback. Glue over [ModelAdvisor], [CrashGuard] and [EngineChoice], which hold the logic.
  */
 class ParakeetSetup(
@@ -84,22 +84,23 @@ class ParakeetSetup(
     /** The model Parakeet transcribes with, or null when none is downloaded. */
     fun installed(): AsrModel? = EngineChoice.installed(chosen, models::isDownloaded)
 
-    /** The recommendation for this device; logs what it was based on. */
-    fun advice(): ModelAdvisor.Advice {
+    /** What speaks against High accuracy on this device, or null; logs what that was based on. */
+    fun highAccuracyCaution(): ModelAdvisor.Caution? {
         val memory = ActivityManager.MemoryInfo().also {
             context.getSystemService(ActivityManager::class.java).getMemoryInfo(it)
         }
         val small = measured(AsrModels.PARAKEET_SMALL)
         val large = measured(AsrModels.PARAKEET_LARGE)
-        val advice = ModelAdvisor.advise(memory.totalMem, small, large)
+        val caution = ModelAdvisor.caution(memory.totalMem, small, large)
         DebugLog.i(
             TAG,
-            "Recommend ${advice.model.name}: totalMem ${memory.totalMem} bytes, measured RTF 110M $small, 0.6B $large",
+            "Recommend ${ModelAdvisor.RECOMMENDED.name}, caution about 0.6B: ${caution ?: "none"}; " +
+                "totalMem ${memory.totalMem} bytes, measured RTF 110M $small, 0.6B $large",
         )
-        return advice
+        return caution
     }
 
-    /** Saves the real-time factor [model] just ran at, for the next [advice]. */
+    /** Saves the real-time factor [model] just ran at, for the next [highAccuracyCaution]. */
     fun recordSpeed(model: AsrModel, rtf: Double) {
         prefs.edit { putFloat(speedKey(model), rtf.toFloat()) }
         DebugLog.i(TAG, "Measured ${model.name} at RTF %.2f".format(rtf))

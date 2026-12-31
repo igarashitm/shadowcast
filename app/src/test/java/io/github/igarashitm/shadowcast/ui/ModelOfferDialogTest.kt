@@ -20,11 +20,10 @@ class ModelOfferDialogTest {
 
     private val calls = mutableListOf<String>()
 
-    private fun show(withGeminiNano: Boolean) = compose.setContent {
-        val advice = ModelAdvisor.advise(8_000_000_000, null, null)
+    private fun show(withGeminiNano: Boolean, caution: ModelAdvisor.Caution? = null) = compose.setContent {
         MaterialTheme {
             ModelOfferDialog(
-                ModelOffer(advice.model, advice.reason, withGeminiNano),
+                ModelOffer(caution, withGeminiNano),
                 onChoose = { calls += it.id },
                 onDecline = { calls += "not now" },
             )
@@ -35,11 +34,25 @@ class ModelOfferDialogTest {
     fun onAGeminiNanoDeviceItSaysWhatTranscribesMeanwhileAndOffersBothSizes() {
         show(withGeminiNano = true)
         compose.onNodeWithText("English episodes are transcribed with Gemini Nano", substring = true).assertExists()
-        compose.onNodeWithText("High accuracy (recommended)").assertExists()
-        compose.onNodeWithText("Standard").performClick()
+        compose.onNodeWithText("Standard (recommended)").assertExists()
+        compose.onNodeWithText("High accuracy").performClick()
         compose.onNodeWithText("Download").performClick()
         compose.onNodeWithText("Not now").performClick()
-        assertEquals(listOf(AsrModels.PARAKEET_SMALL.id, "not now"), calls)
+        assertEquals(listOf(AsrModels.PARAKEET_LARGE.id, "not now"), calls)
+    }
+
+    @Test
+    fun standardIsChosenAtFirstAndTheReasonGiven() {
+        show(withGeminiNano = false)
+        compose.onNodeWithText("136 MB instead of 661 MB", substring = true).assertExists()
+        compose.onNodeWithText("Download").performClick()
+        assertEquals(listOf(AsrModels.PARAKEET_SMALL.id), calls)
+    }
+
+    @Test
+    fun aPoorFitForHighAccuracyIsSaid() {
+        show(withGeminiNano = false, caution = ModelAdvisor.Caution.Slow(0.9, measured = false))
+        compose.onNodeWithText("High accuracy would take about 0.9 s", substring = true).assertExists()
     }
 
     @Test

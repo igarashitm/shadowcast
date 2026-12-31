@@ -149,28 +149,32 @@ class ParakeetLogicTest {
     }
 
     @Test
-    fun theAdvisorRecommendsHighAccuracyOnTheBenchmarkDevice() {
+    fun standardIsRecommendedAndHighAccuracyGetsNoWarningWhereItFits() {
         val tb336fu = 3_800_000_000L
-        assertEquals(AsrModels.PARAKEET_LARGE, ModelAdvisor.advise(tb336fu, null, null).model)
-        assertEquals(AsrModels.PARAKEET_LARGE, ModelAdvisor.advise(tb336fu, 0.07, 0.22).model)
-        assertEquals(AsrModels.PARAKEET_LARGE, ModelAdvisor.advise(tb336fu, 0.07, null).model)
-        val fits = ModelAdvisor.advise(tb336fu, 0.07, null).reason as ModelAdvisor.Reason.Fits
-        assertEquals(tb336fu, fits.memoryBytes)
-        assertEquals(0.07 * ModelAdvisor.LARGE_TO_SMALL_SPEED, fits.rtf ?: 0.0, 1e-9)
-        assertEquals(ModelAdvisor.Reason.Fits(tb336fu, null), ModelAdvisor.advise(tb336fu, null, null).reason)
+        assertEquals(AsrModels.PARAKEET_SMALL, ModelAdvisor.RECOMMENDED)
+        assertNull("nothing measured yet", ModelAdvisor.caution(tb336fu, null, null))
+        assertNull(ModelAdvisor.caution(tb336fu, 0.07, 0.22))
+        assertNull(ModelAdvisor.caution(tb336fu, 0.07, null))
+        assertNull("measured beats predicted", ModelAdvisor.caution(tb336fu, 0.25, 0.4))
     }
 
     @Test
-    fun theAdvisorRecommendsStandardWhenMemoryOrSpeedIsShort() {
-        val small = ModelAdvisor.advise(2_800_000_000L, null, null)
-        assertEquals(AsrModels.PARAKEET_SMALL, small.model)
-        assertEquals(ModelAdvisor.Reason.LowMemory(2_800_000_000L), small.reason)
-        assertEquals(AsrModels.PARAKEET_SMALL, ModelAdvisor.advise(8_000_000_000L, 0.25, null).model)
-        val slow = ModelAdvisor.advise(8_000_000_000L, 0.07, 0.9)
-        assertEquals(AsrModels.PARAKEET_SMALL, slow.model)
-        assertEquals(ModelAdvisor.Reason.Slow(0.9, measured = true), slow.reason)
-        val predicted = ModelAdvisor.advise(8_000_000_000L, 0.25, null).reason as ModelAdvisor.Reason.Slow
+    fun highAccuracyGetsAWarningWhenMemoryOrSpeedIsShort() {
+        assertEquals(
+            ModelAdvisor.Caution.LowMemory(2_800_000_000L),
+            ModelAdvisor.caution(2_800_000_000L, null, null),
+        )
+        assertEquals(ModelAdvisor.Caution.Slow(0.9, measured = true), ModelAdvisor.caution(8_000_000_000L, 0.07, 0.9))
+        val predicted = ModelAdvisor.caution(8_000_000_000L, 0.25, null) as ModelAdvisor.Caution.Slow
         assertFalse(predicted.measured)
+        assertEquals(0.25 * ModelAdvisor.LARGE_TO_SMALL_SPEED, predicted.rtf, 1e-9)
+    }
+
+    @Test
+    fun aDownloadedHighAccuracyModelIsStillUsed() {
+        val onlyLarge = { model: AsrModel -> model == AsrModels.PARAKEET_LARGE }
+        assertEquals(AsrModels.PARAKEET_LARGE, EngineChoice.installed(AsrModels.PARAKEET_LARGE) { true })
+        assertEquals(AsrModels.PARAKEET_LARGE, EngineChoice.installed(null, onlyLarge))
     }
 
     @Test

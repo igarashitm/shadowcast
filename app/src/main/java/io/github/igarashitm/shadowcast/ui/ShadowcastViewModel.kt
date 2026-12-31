@@ -259,12 +259,11 @@ data class PlayerState(
 }
 
 /**
- * The models the first-use prompt offers, with this device's recommendation. [withGeminiNano] when
- * Gemini Nano transcribes until then, rather than ML Kit Basic.
+ * The models the first-use prompt offers. [caution] is what speaks against the larger one on this
+ * device; [withGeminiNano] when Gemini Nano transcribes until then, rather than ML Kit Basic.
  */
 data class ModelOffer(
-    val recommended: AsrModel,
-    val reason: ModelAdvisor.Reason,
+    val caution: ModelAdvisor.Caution? = null,
     val withGeminiNano: Boolean = false,
     val models: List<AsrModel> = AsrModels.PARAKEET,
 )
@@ -1234,12 +1233,11 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     /** Opens the first-use prompt for a Parakeet model, unless it was answered before or is open. */
     private fun offerParakeetModel(meanwhile: EngineDecision) {
         if (settings.current.askedParakeetModel || _state.value.modelOffer != null) return
-        val advice = parakeet.advice()
+        val caution = parakeet.highAccuracyCaution()
         _state.update {
             it.copy(
                 modelOffer = ModelOffer(
-                    advice.model,
-                    advice.reason,
+                    caution,
                     withGeminiNano = meanwhile is EngineDecision.Advanced,
                 ),
             )

@@ -156,7 +156,7 @@ fun SettingsScreen(
             )
             for (model in AsrModels.PARAKEET) {
                 val state = parakeetModels.states[model.id] ?: ModelState.Missing
-                val titleRes = if (model == parakeetModels.advice.model) {
+                val titleRes = if (model == ModelAdvisor.RECOMMENDED) {
                     R.string.settings_parakeet_model_recommended
                 } else {
                     R.string.settings_parakeet_model
@@ -177,7 +177,7 @@ fun SettingsScreen(
                 )
             }
             Text(
-                adviceReason(parakeetModels.advice.reason),
+                modelAdvice(parakeetModels.caution),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -671,10 +671,10 @@ private fun OnDeviceModels(
     )
 }
 
-/** Parakeet model status, this device's recommendation and actions, from `SettingsViewModel`. */
+/** Parakeet model status, a caution about the larger one and actions, from `SettingsViewModel`. */
 class ParakeetModelsState(
     val states: Map<String, ModelState>,
-    val advice: ModelAdvisor.Advice,
+    val caution: ModelAdvisor.Caution?,
     val onChoose: (AsrModel) -> Unit,
     val onDownload: (AsrModel) -> Unit,
     val onDelete: (AsrModel) -> Unit,

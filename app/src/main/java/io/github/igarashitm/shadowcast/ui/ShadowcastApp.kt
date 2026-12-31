@@ -273,7 +273,7 @@ fun ShadowcastApp(
                         ),
                         parakeetModels = ParakeetModelsState(
                             states = asrModelStates,
-                            advice = settingsVm.advice,
+                            caution = settingsVm.parakeetCaution,
                             onChoose = settingsVm::chooseParakeetModel,
                             onDownload = settingsVm::downloadParakeetModel,
                             onDelete = settingsVm::deleteParakeetModel,

@@ -85,17 +85,21 @@ internal object PlayerText {
         is LookupMessage.Failed -> UiText.of(R.string.player_lookup_failed, message.detail)
     }
 
-    fun advice(reason: ModelAdvisor.Reason): UiText = when (reason) {
-        is ModelAdvisor.Reason.LowMemory -> UiText.of(R.string.player_advice_low_memory, gigabytes(reason.memoryBytes))
+    /** Why Standard is the recommended model; the same on every device. */
+    fun recommendation(): UiText = UiText.of(
+        R.string.player_advice_standard,
+        Formats.megabytes(AsrModels.PARAKEET_SMALL.bytes),
+        Formats.megabytes(AsrModels.PARAKEET_LARGE.bytes),
+    )
 
-        is ModelAdvisor.Reason.Slow -> UiText.of(
-            if (reason.measured) R.string.player_advice_slow_measured else R.string.player_advice_slow_predicted,
-            oneDecimal(reason.rtf),
+    fun caution(caution: ModelAdvisor.Caution): UiText = when (caution) {
+        is ModelAdvisor.Caution.LowMemory ->
+            UiText.of(R.string.player_advice_low_memory, gigabytes(caution.memoryBytes))
+
+        is ModelAdvisor.Caution.Slow -> UiText.of(
+            if (caution.measured) R.string.player_advice_slow_measured else R.string.player_advice_slow_predicted,
+            oneDecimal(caution.rtf),
         )
-
-        is ModelAdvisor.Reason.Fits -> reason.rtf?.let {
-            UiText.of(R.string.player_advice_fits_speed, gigabytes(reason.memoryBytes), oneDecimal(it))
-        } ?: UiText.of(R.string.player_advice_fits, gigabytes(reason.memoryBytes))
     }
 
     fun pronunciation(item: PronunciationItem): UiText {
@@ -130,9 +134,16 @@ fun modelDetail(model: AsrModel): String = stringResource(R.string.common_megaby
         },
     )
 
-/** Why this device is recommended a model, for the prompt and Settings. */
+/** Why Standard is recommended, and what speaks against High accuracy on this device, for the prompt and Settings. */
 @Composable
-fun adviceReason(reason: ModelAdvisor.Reason): String = PlayerText.advice(reason).asString()
+fun modelAdvice(caution: ModelAdvisor.Caution?): String {
+    val recommendation = PlayerText.recommendation().asString()
+    return if (caution == null) {
+        recommendation
+    } else {
+        stringResource(R.string.player_advice_with_caution, recommendation, PlayerText.caution(caution).asString())
+    }
+}
 
 /** A saved transcript label, e.g. "Publisher (WebVTT)", with our own words in the device's language. */
 @Composable

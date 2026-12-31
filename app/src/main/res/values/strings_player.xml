@@ -128,25 +128,26 @@
     <string name="player_model_standard">Standard</string>
     <string name="player_model_detail_large">best with names, numbers and punctuation; uses about 1 GB of memory while transcribing</string>
     <string name="player_model_detail_small">about three times faster and needs less memory; writes numbers as words</string>
-    <!-- A model choice this device is recommended; the argument is the model, e.g. "High accuracy". -->
+    <!-- The recommended model choice; the argument is the model, e.g. "Standard". -->
     <string name="player_model_recommended">%1$s (recommended)</string>
     <string name="player_model_offer_title">Better transcripts on this device</string>
     <string name="player_model_offer_text">Parakeet recognizes speech much more accurately than the built-in recognizer, and it runs on your device too. Its model is downloaded once from Hugging Face; your audio never leaves the device. This episode is transcribed with the built-in recognizer meanwhile.</string>
     <!-- The same prompt on a device that has Gemini Nano. -->
     <string name="player_model_offer_text_gemini">Parakeet measures when each word is spoken, so the highlight follows the audio more closely than with Gemini Nano, and it transcribes faster. It runs on your device too. Its model is downloaded once from Hugging Face; your audio never leaves the device. Until you download one, English episodes are transcribed with Gemini Nano.</string>
-    <!-- The argument is why a model is recommended (one of the player_advice_ sentences). -->
+    <!-- The argument is why Standard is recommended (the player_advice_ sentences). -->
     <string name="player_model_offer_footer">%1$s You can switch models in Settings › Transcription.</string>
     <string name="player_use_standard">Use Standard</string>
     <!-- A memory size, e.g. "3.8 GB". -->
     <string name="player_gigabytes">%1$s GB</string>
+    <!-- Why the Standard model is recommended. %1$s and %2$s are download sizes in MB, e.g. "136" and "661". -->
+    <string name="player_advice_standard">Standard was about as accurate as High accuracy in our tests. It\'s a much smaller download (%1$s MB instead of %2$s MB), faster, and uses less memory. High accuracy is better with names and numbers.</string>
+    <!-- The recommendation, then what speaks against High accuracy on this device (two sentences). -->
+    <string name="player_advice_with_caution">%1$s %2$s</string>
     <!-- %1$s is the memory size, e.g. "2.8 GB". -->
     <string name="player_advice_low_memory">This device has %1$s of memory; High accuracy needs about 1 GB of it while transcribing.</string>
     <!-- %1$s is seconds of work per second of audio, e.g. "0.9". -->
     <string name="player_advice_slow_measured">High accuracy took %1$s s per 1 s of audio here; Standard keeps transcription ahead of playback.</string>
     <string name="player_advice_slow_predicted">High accuracy would take about %1$s s per 1 s of audio here; Standard keeps transcription ahead of playback.</string>
-    <string name="player_advice_fits">This device has %1$s of memory.</string>
-    <!-- %1$s is the memory size; %2$s seconds of work per second of audio, e.g. "0.2". -->
-    <string name="player_advice_fits_speed">This device has %1$s of memory and should transcribe at about %2$s s per 1 s of audio.</string>
     <!-- %1$s is seconds of work per second of audio, e.g. "1.4". -->
     <string name="player_slow_note">Transcribing takes about %1$s s per 1 s of audio on this device, so it may fall behind playback.</string>
     <string name="player_slow_note_large">Transcribing takes about %1$s s per 1 s of audio on this device, so it may fall behind playback. The Standard model is about three times faster.</string>

@@ -89,8 +89,8 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Each speech recognition model's download state, by id. */
     val asrModels: StateFlow<Map<String, ModelState>> = app.container.asrModels.states
 
-    /** This device's Parakeet recommendation, worked out when Settings opens. */
-    val advice: ModelAdvisor.Advice by lazy { parakeet.advice() }
+    /** What speaks against the larger Parakeet model on this device, worked out when Settings opens. */
+    val parakeetCaution: ModelAdvisor.Caution? by lazy { parakeet.highAccuracyCaution() }
 
     fun chooseParakeetModel(model: AsrModel) = parakeet.choose(model)
 

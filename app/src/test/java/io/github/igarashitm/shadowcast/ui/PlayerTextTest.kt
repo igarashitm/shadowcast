@@ -34,19 +34,18 @@ class PlayerTextTest {
         LookupMessage.Failed("boom"),
     )
 
-    private val advice = listOf(
-        ModelAdvisor.Reason.LowMemory(3_000_000_000),
-        ModelAdvisor.Reason.Slow(1.25, measured = true),
-        ModelAdvisor.Reason.Slow(1.25, measured = false),
-        ModelAdvisor.Reason.Fits(8_000_000_000, 0.4),
-        ModelAdvisor.Reason.Fits(8_000_000_000, null),
+    private val cautions = listOf(
+        ModelAdvisor.Caution.LowMemory(3_000_000_000),
+        ModelAdvisor.Caution.Slow(1.25, measured = true),
+        ModelAdvisor.Caution.Slow(1.25, measured = false),
     )
 
     @Test
     fun everyMessageGetsTheArgumentsItsTranslationsShow() {
         for (error in transcriptionErrors) StringResources.assertFits(PlayerText.error(error))
         for (message in lookupMessages) StringResources.assertFits(PlayerText.lookup(message))
-        for (reason in advice) StringResources.assertFits(PlayerText.advice(reason))
+        for (caution in cautions) StringResources.assertFits(PlayerText.caution(caution))
+        StringResources.assertFits(PlayerText.recommendation())
         StringResources.assertFits(PlayerText.pronunciation(PronunciationItem(null, "0", listOf("Tokyo"))))
     }
 
@@ -67,13 +66,11 @@ class PlayerTextTest {
     }
 
     @Test
-    fun theAdviceSaysWhetherTheSpeedWasMeasuredOrPredicted() {
-        fun name(reason: ModelAdvisor.Reason) = StringResources.name((PlayerText.advice(reason) as UiText.Res).id)
+    fun theCautionSaysWhetherTheSpeedWasMeasuredOrPredicted() {
+        fun name(caution: ModelAdvisor.Caution) = StringResources.name((PlayerText.caution(caution) as UiText.Res).id)
 
-        assertEquals("player_advice_slow_measured", name(ModelAdvisor.Reason.Slow(1.5, measured = true)))
-        assertEquals("player_advice_slow_predicted", name(ModelAdvisor.Reason.Slow(1.5, measured = false)))
-        assertEquals("player_advice_fits_speed", name(ModelAdvisor.Reason.Fits(8_000_000_000, 0.4)))
-        assertEquals("player_advice_fits", name(ModelAdvisor.Reason.Fits(8_000_000_000, null)))
+        assertEquals("player_advice_slow_measured", name(ModelAdvisor.Caution.Slow(1.5, measured = true)))
+        assertEquals("player_advice_slow_predicted", name(ModelAdvisor.Caution.Slow(1.5, measured = false)))
     }
 
     @Test
