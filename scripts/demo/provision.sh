@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Resets the installed debug app to a clean state for a flow or a recording, with the debug menu off
 # (a debug build's default is on; setting it here saves the flows a scroll through Settings that a
-# slow emulator often misses). With --ondevice it also gives the app the Parakeet TDT 110M model and
+# slow emulator often misses) and downloads allowed on mobile data: CI's emulator sometimes comes up
+# without Wi-Fi, and the app's own default waits for it. With --ondevice it also gives the app the Parakeet TDT 110M model and
 # Parakeet as its engine, as if the user had downloaded it in the app (the in-app download is
 # skipped).
 #
@@ -29,7 +30,10 @@ key() {
   [[ -n $value ]] || { echo "No $1 in AppSettings.kt" >&2; exit 1; }
   echo "$value"
 }
-settings=("<boolean name=\"$(key KEY_DEBUG_MENU)\" value=\"false\" />")
+settings=(
+  "<boolean name=\"$(key KEY_DEBUG_MENU)\" value=\"false\" />"
+  "<boolean name=\"$(key KEY_DOWNLOAD_UNMETERED)\" value=\"false\" />"
+)
 
 "$adb" shell pm clear "$app" >/dev/null
 
