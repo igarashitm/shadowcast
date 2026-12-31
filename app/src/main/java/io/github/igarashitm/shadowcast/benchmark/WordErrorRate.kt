@@ -16,6 +16,13 @@ data class WordErrorRate(val substitutions: Int, val deletions: Int, val inserti
     /** 0.0 for a perfect match; can exceed 1.0 with many insertions. Null without reference words. */
     val rate: Double? get() = if (referenceWords == 0) null else errors.toDouble() / referenceWords
 
+    /**
+     * The [rate] without [unmatched] insertions ([unmatchedWords] of the same texts): what's left
+     * when speech the reference lacks, like an ad, isn't held against the engine.
+     */
+    fun rateWithout(unmatched: Int): Double? =
+        if (referenceWords == 0) null else (errors - unmatched).toDouble() / referenceWords
+
     operator fun plus(other: WordErrorRate) = WordErrorRate(
         substitutions + other.substitutions,
         deletions + other.deletions,

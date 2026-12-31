@@ -80,6 +80,26 @@ class JapaneseBenchmarkTest {
     }
 
     @Test
+    fun aJapaneseRunShowsTheCharacterRateWithoutUnmatched() {
+        val transcript = "昨日の話の続きです。今日は東京の天気について話します。とても暑い一日でした。明日は雨が降るそうです。"
+        val ad = "新発売ビール工場直送限定販売中お買い求めください電話番号"
+        val report = AsrBenchmarkReport(
+            "episode",
+            20_000,
+            Reference.Untimed(listOf(transcript)),
+            listOf(run("Zipformer", ad, transcript)),
+            "device",
+            language = "ja",
+        )
+        val text = report.format()
+        assertTrue(text, text.contains("CER (S/D/I) | CER without unmatched"))
+        assertTrue(
+            text,
+            text.contains("Unmatched output (likely ads/intro): ${report.unmatchedOf(report.runs[0])} characters"),
+        )
+    }
+
+    @Test
     fun aUserReferenceSetsTheSpanSpeakersAndConventions() {
         val reference = UserReference.parse(
             "\uFEFF# Draft reference from Zipformer.\n" +

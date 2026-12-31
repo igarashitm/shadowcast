@@ -27,6 +27,7 @@ data class AsrBenchmarkReport(
     private val units = TextUnits.forLanguage(language)
     private val byCharacter = units == TextUnits.CHARACTERS
     private val rateName = if (byCharacter) "CER" else "WER"
+    private val unitName = if (byCharacter) "characters" else "words"
 
     /** A reference text. */
     sealed interface Reference {
@@ -205,12 +206,23 @@ data class AsrBenchmarkReport(
                     "(\"1990\" vs \"nineteen ninety\"). S/D/I: substitutions, deletions (missed words), insertions.",
             )
         }
+        val unmatched = runs.map { unmatchedOf(it) }
+        val showWithout = unmatched.any { it != null && it > 0 }
+        if (showWithout) {
+            appendLine(
+                "$rateName without unmatched: leaves out output in long runs the reference has nothing for. That is " +
+                    "likely ads or an intro, but can also be text the engine made up, so compare both rates.",
+            )
+        }
         appendLine()
-        appendLine("engine | load | RTF | phrase RTF p50/p90 | peak RSS | $rateName (S/D/I)")
-        for (run in runs) {
+        appendLine(
+            "engine | load | RTF | phrase RTF p50/p90 | peak RSS | $rateName (S/D/I)" +
+                if (showWithout) " | $rateName without unmatched" else "",
+        )
+        for ((i, run) in runs.withIndex()) {
             val wer = werOf(run)
             appendLine(
-                listOf(
+                listOfNotNull(
                     run.engine,
                     run.loadMs?.let { "$it ms" } ?: "-",
                     run.realTimeFactor?.let { fmt(it) } ?: "-",
@@ -220,6 +232,11 @@ data class AsrBenchmarkReport(
                     run.peakMemoryBytes?.let { "${it / (1024 * 1024)} MB" } ?: "-",
                     wer?.rate?.let { "${fmt(it * 100, 1)}% (${wer.substitutions}/${wer.deletions}/${wer.insertions})" }
                         ?: "-",
+                    if (showWithout) {
+                        unmatched[i]?.let { wer?.rateWithout(it) }?.let { "${fmt(it * 100, 1)}%" } ?: "-"
+                    } else {
+                        null
+                    },
                 ).joinToString(" | "),
             )
         }
@@ -234,7 +251,7 @@ data class AsrBenchmarkReport(
                 )
             }
         }
-        for (run in runs) {
+        for ((i, run) in runs.withIndex()) {
             appendLine()
             appendLine("== ${run.engine}" + (run.model?.let { " ($it)" } ?: ""))
             run.error?.let { appendLine("Failed: $it") }
@@ -246,14 +263,14 @@ data class AsrBenchmarkReport(
             for (phrase in run.phrases.filter { it.isSuspicious }.take(MAX_EXAMPLES)) {
                 appendLine("  suspicious (${phrase.audioMs} ms): \"${phrase.text}\"")
             }
-            unmatchedOf(run)?.let { appendLine("Unmatched output (likely ads/intro): $it words") }
+            unmatched[i]?.let { appendLine("Unmatched output (likely ads/intro): $it $unitName") }
             appendLine(run.text.ifBlank { "(no text)" })
         }
     }
 
     private fun describeReference(): String {
         val count = referenceText?.let { units.of(it).size }
-        val words = "$count " + if (byCharacter) "characters" else "words"
+        val words = "$count $unitName"
         return when (val ref = reference) {
             null -> "none (outputs only)"
 

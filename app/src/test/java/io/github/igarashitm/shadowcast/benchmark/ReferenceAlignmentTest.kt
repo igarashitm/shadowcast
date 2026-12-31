@@ -5,6 +5,7 @@ import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkReport.PhraseTiming
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkReport.Reference
 import io.github.igarashitm.shadowcast.transcript.TimedWord
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,6 +48,18 @@ class ReferenceAlignmentTest {
             text.contains("Reference: publisher transcript, aligned by text (span 0:00–0:59, offset -60 s), 120 words"),
         )
         assertTrue(text, text.contains("Unmatched output (likely ads/intro): 40 words"))
+    }
+
+    @Test
+    fun theRateWithoutUnmatchedIsShownOnlyWhenThereIsSome() {
+        val withAd = listOf(PhraseTiming(60_000, 3_000, ad, startMs = 0)) + phrases(spoken(0..119), startMs = 60_000)
+        val clean = phrases(spoken(0..119), startMs = 0)
+
+        val lines = report(run(withAd, "a"), run(clean, "b")).format().lines()
+        assertTrue(lines.any { it.endsWith("WER (S/D/I) | WER without unmatched") })
+        assertTrue(lines.any { it.startsWith("a | ") && it.endsWith("33.3% (0/0/40) | 0.0%") })
+        assertTrue(lines.any { it.startsWith("b | ") && it.endsWith("0.0% (0/0/0) | 0.0%") })
+        assertFalse(report(run(clean)).format().contains("without unmatched"))
     }
 
     @Test

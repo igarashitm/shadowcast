@@ -34,6 +34,15 @@ class WordErrorRateTest {
     }
 
     @Test
+    fun theRateWithoutUnmatchedLeavesOutOnlyThoseInsertions() {
+        val wer = WordErrorRate(substitutions = 15, deletions = 6, insertions = 190, referenceWords = 680)
+        assertEquals(0.310, wer.rate!!, 0.0005)
+        assertEquals(0.050, wer.rateWithout(177)!!, 0.0005)
+        assertEquals(wer.rate!!, wer.rateWithout(0)!!, 0.0)
+        assertNull(WordErrorRate(0, 0, 9, 0).rateWithout(9))
+    }
+
+    @Test
     fun ratesAddUp() {
         val total = WordErrorRate.ZERO + WordErrorRate(1, 0, 0, 4) + WordErrorRate(0, 1, 1, 6)
         assertEquals(WordErrorRate(1, 1, 1, 10), total)
