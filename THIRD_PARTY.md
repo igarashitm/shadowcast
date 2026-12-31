@@ -95,19 +95,11 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 
 | Model | Licence | Used in |
 |---|---|---|
-| [Zipformer small (LibriSpeech)](https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26) | Apache-2.0 | debug ASR benchmark |
-| [Zipformer (LibriSpeech)](https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-en-2023-06-26) | Apache-2.0 | debug ASR benchmark |
-| [Moonshine tiny (English)](https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-tiny-en-int8) | MIT | debug ASR benchmark |
-| [Moonshine base (English)](https://huggingface.co/csukuangfj/sherpa-onnx-moonshine-base-en-int8) | MIT | debug ASR benchmark |
-| [Whisper tiny.en](https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en) | MIT | debug ASR benchmark |
-| [Whisper base.en](https://huggingface.co/csukuangfj/sherpa-onnx-whisper-base.en) | MIT | debug ASR benchmark |
 | [Parakeet TDT 0.6B v2](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8) | CC-BY-4.0 (NVIDIA) | app (Parakeet engine) |
 | [Parakeet TDT 110M](https://huggingface.co/punitd/sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8) | CC-BY-4.0 (NVIDIA) | app (Parakeet engine) |
-| [SenseVoice small (zh/en/ja/ko/yue)](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09) | FunASR Model License 1.1 | debug ASR benchmark |
 | [ReazonSpeech k2 v2 Zipformer (ja)](https://huggingface.co/reazon-research/reazonspeech-k2-v2) | Apache-2.0 | debug ASR benchmark |
 | [Parakeet TDT-CTC 0.6B ja (CTC)](https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8) | CC-BY-4.0 (NVIDIA) | debug ASR benchmark |
 | [Qwen3.5 0.8B (4/8-bit)](https://huggingface.co/litert-community/Qwen3.5-0.8B) | Apache-2.0 | app (on-device lookups, beta) and debug benchmark |
-| [Qwen3 0.6B (4-bit)](https://huggingface.co/litert-community/Qwen3-0.6B) | Apache-2.0 | debug LLM lookup benchmark |
 | [Qwen3 1.7B (4-bit)](https://huggingface.co/litert-community/Qwen3-1.7B) | Apache-2.0 | debug LLM lookup benchmark |
 | [Qwen2.5 1.5B Instruct (8-bit)](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct) | Apache-2.0 | debug LLM lookup benchmark |
 | [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | Apache-2.0 | app (on-device lookups, beta) and debug benchmark |
