@@ -4,6 +4,8 @@ import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.transcript.TranscriptionError
 import io.github.igarashitm.shadowcast.transcript.TranscriptionException
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,7 +43,7 @@ class ParakeetEngine(
 
     /** Loads [model] if it isn't already, and keeps it while the caller transcribes; pair with [release]. */
     suspend fun acquire(model: AsrModel): TokenRecognizer {
-        runInterruptible(Dispatchers.IO) { turn.acquire() }
+        takeTurn()
         try {
             acquireLocked(model)
         } finally {
@@ -50,10 +52,43 @@ class ParakeetEngine(
         return TokenRecognizer { samples -> recognize(model, samples) }
     }
 
+    /**
+     * [acquire] for something the user waits for ("As said here"): null when the engine isn't free
+     * within [waitMs], because an on-device lookup model is answering, or when a transcription uses
+     * another model, which this would unload. Loading may still take longer than [waitMs].
+     */
+    suspend fun acquireSoon(model: AsrModel, waitMs: Long): TokenRecognizer? {
+        if (!takeTurn(waitMs)) return null
+        try {
+            if (lock.withLock { users > 0 && loaded != null && loaded?.first != model }) return null
+            acquireLocked(model)
+        } finally {
+            turn.release()
+        }
+        return TokenRecognizer { samples -> recognize(model, samples) }
+    }
+
+    /**
+     * Waits for the [turn], at most [waitMs] when given, and says whether it was taken. A caller
+     * cancelled just as it got the turn gives it back; otherwise nobody could recognize again.
+     */
+    private suspend fun takeTurn(waitMs: Long? = null): Boolean {
+        var taken = false
+        try {
+            runInterruptible(Dispatchers.IO) {
+                if (waitMs == null) turn.acquire()
+                taken = waitMs == null || turn.tryAcquire(waitMs, TimeUnit.MILLISECONDS)
+            }
+        } catch (e: CancellationException) {
+            if (taken) turn.release()
+            throw e
+        }
+        return taken
+    }
+
     private suspend fun acquireLocked(model: AsrModel) {
         lock.withLock {
             idle?.cancel()
-            users++
             if (loaded?.first != model) {
                 unloadLocked()
                 beforeLoad?.invoke()
@@ -62,7 +97,6 @@ class ParakeetEngine(
                 try {
                     loaded = model to SherpaOfflineAsr(model, models.modelDir(model))
                 } catch (e: Exception) {
-                    users--
                     guard.released()
                     throw TranscriptionException(
                         TranscriptionError.ModelLoadFailed(model.name, e.message ?: e.javaClass.simpleName),
@@ -72,6 +106,7 @@ class ParakeetEngine(
                 }
                 DebugLog.i(TAG, "Loaded ${model.name} in ${System.currentTimeMillis() - started} ms")
             }
+            users++
         }
     }
 
@@ -106,7 +141,7 @@ class ParakeetEngine(
      * is lost.
      */
     suspend fun <T> withoutModel(why: String, block: suspend () -> T): T {
-        runInterruptible(Dispatchers.IO) { turn.acquire() }
+        takeTurn()
         try {
             lock.withLock { unloadLocked(why) }
             return block()
@@ -122,9 +157,10 @@ class ParakeetEngine(
 
     /**
      * One phrase at a time, across all transcriptions, and none while [withoutModel] has the
-     * memory. A semaphore rather than a monitor, as [withoutModel] holds it across suspensions.
+     * memory. A semaphore rather than a monitor, as [withoutModel] holds it across suspensions; fair,
+     * so a transcription going from phrase to phrase lets a waiting lookup in between.
      */
-    private val turn = Semaphore(1)
+    private val turn = Semaphore(1, true)
 
     /**
      * Recognizes on the caller's (background) thread. After [withoutModel] the model is gone while

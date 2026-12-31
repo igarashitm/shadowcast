@@ -67,11 +67,10 @@ class SelectionLookupTest {
     fun onlyATimedTranscriptHasAClip() {
         assertNotNull(request(indexOf("piece")..indexOf("cake,")).clip)
         assertNull(request(indexOf("piece")..indexOf("cake,"), times = null).clip)
-        assertEquals(
-            "the whole phrase",
-            4_900L..9_100L,
-            request(indexOf("cake,")..indexOf("cake,"), WordTimes.ESTIMATED).clip,
-        )
+        assertNull("measured: nothing to look for", request(indexOf("piece")..indexOf("cake,")).search)
+        val estimated = request(indexOf("cake,")..indexOf("cake,"), WordTimes.ESTIMATED)
+        assertEquals("the 4 s phrase", 5_000L..9_000L, estimated.clip)
+        assertEquals("cake,", estimated.search?.let { it.words[it.selected.first] })
     }
 
     @Test

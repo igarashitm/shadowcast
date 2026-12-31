@@ -458,6 +458,7 @@ internal fun PlayerScreen(
             ),
             offer = state.dictionaryOffer,
             note = state.lookupNote,
+            findingHere = state.findingHere,
             llmOffer = state.llmOffer,
             llmState = state.llmOffer?.let { llmStates[it.model.id] },
             packStates = packStates,

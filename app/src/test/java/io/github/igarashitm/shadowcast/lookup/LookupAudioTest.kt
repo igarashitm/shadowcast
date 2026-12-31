@@ -65,27 +65,36 @@ class LookupAudioTest {
         LookupAudio.clip(segments.flatMap { it.words }.slice(words), segments, WordTimes.ESTIMATED)
 
     @Test
-    fun anEstimatedWordPlaysItsWholePhrase() {
-        val segments = listOf(phrase(0, 0, 0, 3), phrase(1, 3, 4_000, 8))
-        for (word in 3..10) assertEquals(3_900L..12_100L, estimated(segments, word..word))
-        assertEquals("not before the audio", 0L..3_100L, estimated(segments, 1..1))
+    fun anEstimatedWordPlaysAWindowThatLooksForward() {
+        val segments = listOf(phrase(0, 0, 0, 3), phrase(1, 3, 10_000, 12))
+        assertEquals("in the middle", 13_500L..17_500L, estimated(segments, 7..7))
+        assertEquals("not before its phrase", 10_000L..14_000L, estimated(segments, 3..3))
+        assertEquals("still 4 s at the phrase's end", 18_000L..22_000L, estimated(segments, 14..14))
+        assertEquals("a phrase shorter than the window plays whole", 0L..3_000L, estimated(segments, 1..1))
     }
 
     @Test
-    fun anEstimatedWordInALongPhrasePlaysTheAudioAroundIt() {
+    fun aLongEstimatedSelectionPlaysWholeUpToTheLongestClip() {
         val segments = listOf(phrase(0, 0, 10_000, 20))
-        assertEquals("near the start", 10_000L..18_000L, estimated(segments, 1..1))
-        assertEquals("in the middle", 16_500L..24_500L, estimated(segments, 10..10))
-        assertEquals("near the end", 22_000L..30_000L, estimated(segments, 18..18))
-        assertEquals("longer than a clip: from its start", 14_000L..22_000L, estimated(segments, 4..15))
+        assertEquals("6 words of a second", 11_500L..18_100L, estimated(segments, 2..7))
+        assertEquals("more than a clip", 13_500L..21_500L, estimated(segments, 4..15))
+        val two = listOf(phrase(0, 0, 0, 10), phrase(1, 10, 11_000, 10))
+        assertEquals("across phrases", 7_500L..13_100L, estimated(two, 8..11))
     }
 
     @Test
-    fun anEstimatedSelectionAcrossPhrasesPlaysThoseItCovers() {
-        val short = listOf(phrase(0, 0, 1_000, 3), phrase(1, 3, 5_000, 3))
-        assertEquals(900L..8_100L, estimated(short, 2..3))
-        val long = listOf(phrase(0, 0, 0, 10), phrase(1, 10, 11_000, 10))
-        assertEquals(6_500L..14_500L, estimated(long, 9..10))
+    fun aSearchHasThePhrasesOfTheSelectionAndAFewWordsAroundThem() {
+        val segments = listOf(phrase(0, 0, 0, 10), phrase(1, 10, 11_000, 3), phrase(2, 13, 15_000, 3))
+        val words = segments.flatMap { it.words }
+        val one = LookupAudio.search(11..11, words, segments, "en")!!
+        assertEquals(listOf("w6", "w7", "w8", "w9", "w0", "w1", "w2", "w0", "w1", "w2"), one.words)
+        assertEquals(5..5, one.selected)
+        assertEquals(4..6, one.phrase)
+        assertEquals("from the end of the phrase before", 10_000L..14_000L, one.fromMs..one.toMs)
+        assertEquals(12_000L, one.estimatedMs)
+        val across = LookupAudio.search(12..13, words, segments, "en")!!
+        assertEquals(10_000L..18_000L, across.fromMs..across.toMs)
+        assertEquals(4..9, across.phrase)
     }
 
     @Test

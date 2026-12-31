@@ -54,6 +54,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLayoutResult
@@ -124,6 +125,8 @@ fun LookupSheet(
     llmOffer: LlmChoice.Offer? = null,
     llmState: ModelState? = null,
     packStates: Map<String, ModelState> = emptyMap(),
+    /** "As said here" is looking for the words in the audio. */
+    findingHere: Boolean = false,
     /**
      * Debug test (#89): hands the top card's question to the Gemini app, or null where that isn't
      * offered (release builds, or Gemini can't be opened in the chosen style).
@@ -197,7 +200,7 @@ fun LookupSheet(
                     }
                 }
             }
-            Hearing(card.request, actions)
+            Hearing(card.request, findingHere, actions)
             when (note) {
                 null -> Unit
 
@@ -518,7 +521,7 @@ private fun SectionHeader(icon: String, title: String, progress: Boolean = false
  * text-to-speech voice of their language), #65.
  */
 @Composable
-private fun Hearing(request: LookupRequest, actions: LookupSheetActions) {
+private fun Hearing(request: LookupRequest, finding: Boolean, actions: LookupSheetActions) {
     val here = request.clip != null
     val standard = LookupAudio.speakable(
         if (request.wordCount >
@@ -531,16 +534,28 @@ private fun Hearing(request: LookupRequest, actions: LookupSheetActions) {
     )
     if (!here && !standard) return
     Row {
-        if (here) SpeakButton(stringResource(R.string.player_as_said_here), actions.onPlayHere)
+        if (here) SpeakButton(stringResource(R.string.player_as_said_here), actions.onPlayHere, working = finding)
         if (standard) SpeakButton(stringResource(R.string.player_standard_voice), actions.onSpeak)
     }
 }
 
-/** A pronunciation button: the speaker icon and its [label], which is also what TalkBack reads. */
+/**
+ * A pronunciation button: the speaker icon and its [label], which is also what TalkBack reads.
+ * While [working] it shows a spinner instead of the icon and takes no taps.
+ */
 @Composable
-private fun SpeakButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick) {
-        Icon(painterResource(R.drawable.ic_volume_up), contentDescription = null, modifier = Modifier.size(18.dp))
+private fun SpeakButton(label: String, onClick: () -> Unit, working: Boolean = false) {
+    val finding = stringResource(R.string.player_finding_words)
+    TextButton(
+        onClick = onClick,
+        enabled = !working,
+        modifier = if (working) Modifier.semantics { stateDescription = finding } else Modifier,
+    ) {
+        if (working) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+        } else {
+            Icon(painterResource(R.drawable.ic_volume_up), contentDescription = null, modifier = Modifier.size(18.dp))
+        }
         Text(label, modifier = Modifier.padding(start = 6.dp))
     }
 }

@@ -33,6 +33,8 @@ data class LookupRequest(
     val reading: String? = null,
     /** Where the selection is in the episode's audio, for "As said here" (#65); null for lookups from an answer. */
     val clip: LongRange? = null,
+    /** With [clip] only estimated, what [ClipFinder] needs to find the exact one. */
+    val search: ClipSearch? = null,
     /** How many transcript words were selected, to offer a standard voice for one or two (#65). */
     val wordCount: Int = 0,
 )

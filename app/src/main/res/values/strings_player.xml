@@ -170,6 +170,8 @@
     <string name="player_install_voice">Install voice</string>
     <string name="player_no_tts_engine">No text-to-speech engine is installed. Install one (e.g. Speech Services by Google) from the Play Store to hear a standard pronunciation.</string>
     <string name="player_as_said_here">As said here</string>
+    <!-- What TalkBack says about the "As said here" button while it searches. -->
+    <string name="player_finding_words">Finding the words in the audio</string>
     <!-- Plays the words in a standard text-to-speech voice. -->
     <string name="player_standard_voice">Standard</string>
     <!-- %1$s is the dictionary's name, %2$s its size, e.g. "12 MB". -->

@@ -80,7 +80,9 @@ under CC BY 4.0.
   in its own card, an explanation in context from Gemini Nano or, on devices without it, an
   optional on-device open model (beta).
 - Answers are in your lookup language, translated on the device; pronunciation from the
-  dictionary, the words as said in the episode, and a text-to-speech voice.
+  dictionary, the words as said in the episode, and a text-to-speech voice. Where the transcript's
+  word times are estimated and a Parakeet model is downloaded, it recognizes that phrase again to
+  find the words (English); otherwise about 4 s around the estimate plays.
 - Look up words inside an answer; lookups stack with Back and a trail.
 
 **Listening anywhere**

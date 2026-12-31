@@ -21,11 +21,23 @@ object LookupAudio {
     /** Words up to which a standard voice is offered (#65: one or two). */
     const val MAX_SPOKEN_WORDS = 2
 
+    /** How long "As said here" plays when it can't tell exactly where the words are. */
+    const val WINDOW_MS = 4_000L
+
+    /** How much of [WINDOW_MS] is before the estimated start: little, as music makes estimates too early. */
+    const val WINDOW_LEAD_MS = 500L
+
+    /** How far before a phrase's estimated first word its audio is searched. */
+    private const val MAX_EARLIER_MS = 3_000L
+
+    /** Words of the phrases next to the selection's that help to match it. */
+    private const val CONTEXT_WORDS = 4
+
     /**
      * The audio span to play for [words] (one selection, in order) in [segments]. With measured
-     * [times] it's the words themselves ([span]). Estimated ones can be off by seconds when the
-     * phrase has music in it, so the whole phrase plays, or all the phrases the selection covers;
-     * when that is longer than [MAX_CLIP_MS], the part of it around where the words should be.
+     * [times] it's the words themselves. Estimated ones can be off by seconds, so [ClipFinder]
+     * looks for the words first ([search]), and this is what plays when it can't find them:
+     * [WINDOW_MS] around the estimate, or a longer selection as a whole, within its phrases.
      */
     fun clip(words: List<TranscriptWord>, segments: List<TranscriptSegment>, times: WordTimes): LongRange? {
         val first = words.firstOrNull() ?: return null
@@ -33,17 +45,52 @@ object LookupAudio {
         val end = endOf(last, segments)
         val from = segmentOf(first, segments)
         val to = segmentOf(last, segments)
-        if (times == WordTimes.MEASURED || from == null || to == null) return span(first, end)
-        val start = from.startMs
-        if (to.endMs - start <= MAX_CLIP_MS) return (start - PADDING_MS).coerceAtLeast(0)..to.endMs + PADDING_MS
-        val centred = first.startMs - ((MAX_CLIP_MS - (end - first.startMs)) / 2).coerceAtLeast(0)
-        val clipStart = centred.coerceIn(start, to.endMs - MAX_CLIP_MS)
-        return clipStart..clipStart + MAX_CLIP_MS
+        if (times == WordTimes.MEASURED || from == null || to == null) return padded(first.startMs, end)
+        val whole = WINDOW_LEAD_MS + (end - first.startMs) + PADDING_MS
+        val length = whole.coerceIn(WINDOW_MS, MAX_CLIP_MS)
+        val start = minOf(first.startMs - WINDOW_LEAD_MS, to.endMs - length).coerceAtLeast(from.startMs)
+        return start..minOf(start + length, maxOf(to.endMs, start))
     }
 
-    /** From [first]'s start to [endMs], padded on both sides. */
-    private fun span(first: TranscriptWord, endMs: Long): LongRange {
-        val start = (first.startMs - PADDING_MS).coerceAtLeast(0)
+    /** What [ClipFinder] needs to find [selection] (word indexes into [words]); null when its phrases are unknown. */
+    fun search(
+        selection: IntRange,
+        words: List<TranscriptWord>,
+        segments: List<TranscriptSegment>,
+        language: String,
+    ): ClipSearch? {
+        val first = words[selection.first]
+        val from = segmentOf(first, segments) ?: return null
+        val to = segmentOf(words[selection.last], segments) ?: return null
+        var phraseFirst = selection.first
+        while (phraseFirst > 0 && words[phraseFirst - 1].segmentIndex == from.index) phraseFirst--
+        var phraseLast = selection.last
+        while (phraseLast < words.lastIndex && words[phraseLast + 1].segmentIndex == to.index) phraseLast++
+        val start = (phraseFirst - CONTEXT_WORDS).coerceAtLeast(0)
+        val end = (phraseLast + CONTEXT_WORDS).coerceAtMost(words.lastIndex)
+        return ClipSearch(
+            words.subList(start, end + 1).map { it.text },
+            selected = selection.first - start..selection.last - start,
+            phrase = phraseFirst - start..phraseLast - start,
+            fromMs = phraseStart(from, segments),
+            toMs = to.endMs,
+            estimatedMs = first.startMs,
+            language = language,
+        )
+    }
+
+    /**
+     * Where [segment]'s audio may start: a phrase is saved from its first word on, which is itself
+     * an estimate, so the pause before it, after the previous phrase, may already have its words.
+     */
+    private fun phraseStart(segment: TranscriptSegment, segments: List<TranscriptSegment>): Long {
+        val previousEnd = segments.getOrNull(segment.index - 1)?.endMs ?: 0L
+        return minOf(segment.startMs, maxOf(previousEnd, segment.startMs - MAX_EARLIER_MS))
+    }
+
+    /** The words from [startMs] to [endMs], padded on both sides. */
+    fun padded(startMs: Long, endMs: Long): LongRange {
+        val start = (startMs - PADDING_MS).coerceAtLeast(0)
         return start..minOf(endMs + PADDING_MS, start + MAX_CLIP_MS)
     }
 

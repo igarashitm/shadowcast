@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -57,7 +58,7 @@ class LookupSheetTest {
         onWordDrag = { _, _ -> },
         onLookUpSelection = { calls += "look up" },
         onClearSelection = {},
-        onPlayHere = {},
+        onPlayHere = { calls += "play here" },
         onSpeak = {},
         onAcceptOffer = {},
         onDismissOffer = {},
@@ -89,6 +90,19 @@ class LookupSheetTest {
         compose.setContent {
             MaterialTheme { LookupSheet(stack, actions, askGemini = askGemini, secondLanguage = { second }) }
         }
+    }
+
+    @Test
+    fun asSaidHereTakesNoTapsWhileItLooksForTheWords() {
+        var finding by mutableStateOf(true)
+        val card = card(answer(AnswerSection.Dictionary("English Wiktionary", listOf(meaning), "CC BY-SA")))
+        val stack = LookupStack.of(card.copy(request = card.request.copy(clip = 0L..1_000L)))
+        compose.setContent { MaterialTheme { LookupSheet(stack, actions, findingHere = finding) } }
+        compose.onNodeWithText("As said here").assertIsNotEnabled().performClick()
+        assertEquals(emptyList<String>(), calls)
+        finding = false
+        compose.onNodeWithText("As said here").assertIsEnabled().performClick()
+        assertEquals(listOf("play here"), calls)
     }
 
     @Test

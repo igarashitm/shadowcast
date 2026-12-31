@@ -20,7 +20,7 @@ object SelectionLookup {
      * The request for [selection] (word indexes into [words]) in an episode in [language] (a
      * code), answered in [answer]. [episode] is its title and description (HTML or text), null
      * without one. A transcript whose times are the audio's gets the selection's clip for "As said
-     * here", by how it got its word [times]; null for one shown as text only.
+     * here", by how it got its word [times], and with estimated ones what it takes to find the words; null for one shown as text only.
      */
     fun request(
         selection: IntRange,
@@ -50,6 +50,11 @@ object SelectionLookup {
             source = LookupLanguage.of(language),
             answer = answer,
             clip = times?.let { LookupAudio.clip(selected, segments, it) },
+            search = if (times == WordTimes.ESTIMATED) {
+                LookupAudio.search(selection, words, segments, language)
+            } else {
+                null
+            },
             wordCount = selected.size,
         )
     }

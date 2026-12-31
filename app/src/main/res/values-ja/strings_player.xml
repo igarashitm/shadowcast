@@ -121,6 +121,7 @@
     <string name="player_install_voice">音声をインストール</string>
     <string name="player_no_tts_engine">音声読み上げエンジンがインストールされていません。標準の発音を聞くには、Play ストアからエンジン（例: Google の音声サービス）をインストールしてください。</string>
     <string name="player_as_said_here">この場面の発音</string>
+    <string name="player_finding_words">音声の中から該当箇所を探しています</string>
     <string name="player_standard_voice">標準の発音</string>
     <string name="player_dictionary_offer">%1$s辞書（%2$s）を入手すると、定義と発音をオフラインですぐに表示できます。後から 設定 › 辞書 でも入手できます。</string>
     <string name="dictionary_pack_offer">%1$s→%2$sの辞書をダウンロードしますか？ (%3$s)</string>

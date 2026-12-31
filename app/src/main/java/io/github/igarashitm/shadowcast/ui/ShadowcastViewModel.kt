@@ -22,6 +22,7 @@ import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.asr.EngineTranscriber
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
+import io.github.igarashitm.shadowcast.asr.ParakeetRangeRecognizer
 import io.github.igarashitm.shadowcast.asr.ParakeetTranscriber
 import io.github.igarashitm.shadowcast.audio.AudioDecoder
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
@@ -49,6 +50,8 @@ import io.github.igarashitm.shadowcast.language.Words
 import io.github.igarashitm.shadowcast.lookup.AnswerLanguage
 import io.github.igarashitm.shadowcast.lookup.AnswerPath
 import io.github.igarashitm.shadowcast.lookup.AnswerSection
+import io.github.igarashitm.shadowcast.lookup.ClipFinder
+import io.github.igarashitm.shadowcast.lookup.ClipSearch
 import io.github.igarashitm.shadowcast.lookup.DictionaryOffer
 import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiHandoffPlan
@@ -228,6 +231,8 @@ data class PlayerState(
     val llmOffer: LlmChoice.Offer? = null,
     /** About hearing the word (#65): e.g. no voice installed for its language. */
     val lookupNote: LookupNote? = null,
+    /** "As said here" is looking for the words in the audio ([ClipFinder]). */
+    val findingHere: Boolean = false,
     /** Speaker names the app put on itself (publisher transcript, remembered voice), which the user can reject. */
     val autoSpeakers: Set<String> = emptySet(),
     /** The open episode's language (#59), e.g. "en" or "ja": what it is transcribed, looked up and translated from. */
@@ -585,6 +590,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Leaves the full player; the episode keeps playing in the mini player. */
     fun minimizePlayer() {
+        cancelFindingHere()
         clearSelection()
         _state.update { it.copy(expanded = false) }
         viewModelScope.launch { refreshLibrary() }
@@ -603,6 +609,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
         transcription?.cancel()
         lookupJob?.cancel()
+        cancelFindingHere()
+        clipFinder.forget()
         _state.value = PlayerState(speed = _state.value.speed)
         viewModelScope.launch { refreshLibrary() }
     }
@@ -888,6 +896,8 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         )
         transcription?.cancel()
         lookupJob?.cancel()
+        cancelFindingHere()
+        clipFinder.forget()
         wordSelection = null
         speakerNames = store.loadSpeakerNames(episode.id)
         podcastVoices = speakerPass.podcastVoices(episode)
@@ -1409,6 +1419,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setForeground(isForeground: Boolean) {
         foreground.value = isForeground
+        if (!isForeground) cancelFindingHere()
         if (isForeground) getApplication<Application>().container.deviceSync.request("app in the foreground")
     }
 
@@ -1648,15 +1659,19 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     private val voice = StandardVoice(app)
 
     /**
-     * Plays the looked-up words as said in the episode (#65), or the phrase around them where their
-     * times are estimated (`LookupAudio.clip`), then back to where playback was, playing or paused
-     * as before. The phrase loop is left alone.
+     * Plays the looked-up words as said in the episode (#65), then back to where playback was,
+     * playing or paused as before. The phrase loop is left alone. Where the transcript's times are
+     * estimated, the words are looked for first ([ClipFinder]), and what `LookupAudio.clip` guessed
+     * plays if they aren't found; playback goes on during the search, so where to return to is only
+     * read when the clip starts.
      */
     fun playAsSaidHere() {
-        val clip = _state.value.lookup?.top?.request?.clip ?: return
+        val request = _state.value.lookup?.top?.request ?: return
+        val estimated = request.clip ?: return
         val player = player ?: return
         if (clipJob?.isActive == true) return
         clipJob = viewModelScope.launch {
+            val clip = request.search?.let { findHere(it) } ?: estimated
             val wasPlaying = player.isPlaying
             val back = player.currentPosition
             clipPlaying = true
@@ -1672,6 +1687,26 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 clipPlaying = false
             }
         }
+    }
+
+    private val clipFinder = ClipFinder(viewModelScope, Logger.debugLog("Lookup")) {
+        val audio = _state.value.episode?.uri
+        val model = parakeet.installed()
+        if (audio == null || model == null) null else ParakeetRangeRecognizer(app, parakeet.engine, model, audio)
+    }
+
+    private suspend fun findHere(search: ClipSearch): LongRange? {
+        _state.update { it.copy(findingHere = true) }
+        val found = clipFinder.find(search)
+        _state.update { it.copy(findingHere = false) }
+        return found
+    }
+
+    /** Stops a running search, so nothing plays after its card is gone; a clip already playing finishes. */
+    private fun cancelFindingHere() {
+        if (!_state.value.findingHere) return
+        clipJob?.cancel()
+        _state.update { it.copy(findingHere = false) }
     }
 
     /** Speaks the looked-up words in a standard voice of their language (#65). */
@@ -1837,6 +1872,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      * released ([GeminiHandoffPlan]). A new lookup loads the model again as usual.
      */
     fun handOffLookup(then: () -> Unit) {
+        cancelFindingHere()
         val plan = GeminiHandoffPlan.of(_state.value.lookup?.top?.status)
         viewModelScope.launch {
             if (plan.stopAnswer) {
@@ -2027,6 +2063,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     fun lookupBack() {
         val back = _state.value.lookup?.back() ?: return
+        cancelFindingHere()
         lookupJob?.cancel()
         _state.update { it.copy(lookup = back) }
     }
@@ -2035,6 +2072,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     fun lookupBackTo(index: Int) {
         val stack = _state.value.lookup ?: return
         if (index >= stack.cards.lastIndex) return
+        cancelFindingHere()
         lookupJob?.cancel()
         _state.update { it.copy(lookup = stack.backTo(index)) }
     }
@@ -2060,6 +2098,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      * which runs off the main thread because its first use loads its dictionary for seconds.
      */
     private fun lookUp(original: LookupRequest, place: (LookupCard) -> LookupStack) {
+        cancelFindingHere()
         val installed = getApplication<Application>().container.dictionaries.installed()
         val missingPack = DictionaryOffer.packFor(original.source.code, original.answer.code, installed)
         if (!settings.current.offeredDictionary && missingPack != null) {
@@ -2294,6 +2333,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Closes the lookup sheet; the words it was opened for stop being selected. */
     fun dismissLookup() {
+        cancelFindingHere()
         lookupJob?.cancel()
         clearSelection()
         _state.update { it.copy(lookup = null) }
