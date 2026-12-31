@@ -54,6 +54,25 @@ data class BenchmarkSource(
     val isEpisode: Boolean get() = !isTestPodcast && !isFleurs
 }
 
+/** The part of an episode a run covers; [label] says which, for the dialog and the report. */
+data class BenchmarkSpan(val startMs: Long, val limitMs: Long, val label: String) {
+    companion object {
+        /** The span chosen in the dialog, unless the owner's reference [file] has times, which set it. */
+        fun of(startMinutes: Int, minutes: Int, file: UserReference? = null): BenchmarkSpan {
+            val chosenMs = startMinutes * 60_000L
+            val lengthMs = minutes * 60_000L
+            if (file == null) {
+                val label = if (startMinutes > 0) "$minutes min from $startMinutes:00" else "first $minutes min"
+                return BenchmarkSpan(chosenMs, lengthMs, label)
+            }
+            val start = file.startMs ?: chosenMs
+            val limit = file.spanEndMs?.let { it - start } ?: lengthMs
+            val label = "${UserReference.formatTime(start)}–${UserReference.formatTime(start + limit)}"
+            return BenchmarkSpan(start, limit, label)
+        }
+    }
+}
+
 object BenchmarkSources {
     const val TEST_PODCAST_ID = "test-podcast"
 
@@ -65,6 +84,13 @@ object BenchmarkSources {
 
     /** Where in the episode it starts, in minutes, so an intro can be skipped. */
     val START_MINUTES = listOf(0, 5, 10, 20, 30, 60)
+
+    /** What a run on [sourceId] covers, to show while it runs: [clips] of FLEURS, or [span] of an episode. */
+    fun running(sourceId: String, clips: Int, span: BenchmarkSpan): String = when (sourceId) {
+        TEST_PODCAST_ID -> "the whole test podcast"
+        FLEURS_ID -> "$clips FLEURS clips"
+        else -> span.label
+    }
 
     /**
      * Episodes with a publisher transcript first, since their WER means something on real

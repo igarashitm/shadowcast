@@ -13,6 +13,7 @@ import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkRunner
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkAudio
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSource
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSources
+import io.github.igarashitm.shadowcast.benchmark.BenchmarkSpan
 import io.github.igarashitm.shadowcast.benchmark.Fleurs
 import io.github.igarashitm.shadowcast.benchmark.FleursSet
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
@@ -66,9 +67,11 @@ data class BenchmarkState(
     val referenceHasSpeakers: Boolean = false,
     /** The loaded reference has times, so it sets where the run starts and ends. */
     val referenceSetsSpan: Boolean = false,
+    /** What the current run covers, e.g. "20 min from 10:00", as it was when the run started; null without a run. */
+    val running: String? = null,
 ) {
     /** A run begins: nothing of an earlier one is left to copy or save, also if this one is cancelled or fails. */
-    fun started(): BenchmarkState = copy(report = null, draftEngines = emptyList())
+    fun started(running: String): BenchmarkState = copy(report = null, draftEngines = emptyList(), running = running)
 }
 
 /**
@@ -213,20 +216,19 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
     fun speakerReport() {
         val sourceId = _state.value.sourceId ?: return
         val reference = userReference?.takeIf { it.first == sourceId }?.second ?: return
+        val span = BenchmarkSpan.of(_state.value.startMinutes, _state.value.minutes, reference)
         launchBusy {
-            started()
+            started(span.label)
             val episode = container.episodes.get(sourceId) ?: throw IllegalStateException("The episode is gone")
             val model = container.speakerModels.file(container.settings.current.speakerModel)
                 ?: throw IllegalStateException("Download the speaker model in Settings first")
-            val start = reference.startMs ?: 0L
-            val end = reference.spanEndMs ?: (start + _state.value.minutes * 60_000L)
             _state.update { it.copy(status = "Embedding the reference span…") }
             val report = SpeakerReportRunner(getApplication()).run(
                 episode,
                 model,
                 reference.speakerSegments(),
-                end - start,
-                start,
+                span.limitMs,
+                span.startMs,
             )
             DebugLog.i("Speakers", report)
             _state.update { it.copy(report = report) }
@@ -278,9 +280,11 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         val model = selectedModel()
         if (model != null && !runner.isDownloaded(model)) return
         val sourceId = s.sourceId ?: return
+        val file = userReference?.takeIf { it.first == sourceId }?.second
+        val span = BenchmarkSpan.of(s.startMinutes, s.minutes, file)
         launchBusy {
-            started()
-            val audio = audio(sourceId, s)
+            started(BenchmarkSources.running(sourceId, s.clips, span))
+            val audio = audio(sourceId, s.clips, span, file)
             _state.update { it.copy(status = "Pausing other transcriptions…") }
             val result = container.transcriptionPause.whilePaused {
                 // An idle Parakeet of the app's own would count towards the peak memory.
@@ -308,9 +312,9 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun started() {
+    private fun started(running: String) {
         lastRun = null
-        _state.update { it.started() }
+        _state.update { it.started(running) }
     }
 
     fun cancel() {
@@ -319,10 +323,14 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun selectedModel(): AsrModel? = _state.value.modelId?.let(AsrModels::of)
 
-    private suspend fun audio(sourceId: String, s: BenchmarkState): BenchmarkAudio {
-        val minutes = s.minutes
+    private suspend fun audio(
+        sourceId: String,
+        clipCount: Int,
+        span: BenchmarkSpan,
+        file: UserReference?,
+    ): BenchmarkAudio {
         if (sourceId == BenchmarkSources.FLEURS_ID) {
-            val clips = fleurs.prepare(s.clips) { status -> _state.update { it.copy(status = status) } }
+            val clips = fleurs.prepare(clipCount) { status -> _state.update { it.copy(status = status) } }
             require(clips.isNotEmpty()) { "No FLEURS clips could be prepared" }
             return BenchmarkAudio(
                 "FLEURS ja test, ${clips.size} clips",
@@ -362,26 +370,23 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
             podcast?.language,
             container.settings.current.studyLanguage,
         )
-        userReference?.takeIf { it.first == sourceId }?.second?.let { file ->
-            val start = file.startMs ?: (s.startMinutes * 60_000L)
-            val limit = file.spanEndMs?.let { it - start } ?: (minutes * 60_000L)
+        val label = "\"${episode.title}\", ${span.label}"
+        if (file != null) {
             val reference = if (file.startMs != null) {
                 AsrBenchmarkReport.Reference.Exact("the owner's reference file", file.text)
             } else {
                 AsrBenchmarkReport.Reference.Untimed(listOf(file.text))
             }
             return BenchmarkAudio(
-                "\"${episode.title}\", ${UserReference.formatTime(start)}–${UserReference.formatTime(start + limit)}",
+                label,
                 uri,
-                limit,
+                span.limitMs,
                 reference,
-                startMs = start,
+                startMs = span.startMs,
                 language = language,
                 notes = file.conventions + "Reference: the owner's own file, read on the device only",
             )
         }
-        val startMs = s.startMinutes * 60_000L
-        val limitMs = minutes * 60_000L
         val url = episode.transcriptUrl
         val type = episode.transcriptType
         val textUrl = episode.textTranscriptUrl
@@ -407,13 +412,12 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
 
             else -> null
         }
-        val from = if (startMs > 0) "$minutes min from ${UserReference.formatTime(startMs)}" else "first $minutes min"
         return BenchmarkAudio(
-            "\"${episode.title}\", $from",
+            label,
             uri,
-            limitMs,
+            span.limitMs,
             reference,
-            startMs = startMs,
+            startMs = span.startMs,
             language = language,
         )
     }
@@ -425,13 +429,13 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
             val status = try {
                 block()
             } catch (e: CancellationException) {
-                _state.update { it.copy(busy = false, status = "Cancelled") }
+                _state.update { it.copy(busy = false, status = "Cancelled", running = null) }
                 throw e
             } catch (e: Exception) {
                 DebugLog.e(TAG, "ASR benchmark failed", e)
                 "Failed: ${e.message ?: e.javaClass.simpleName}. Check the connection or free space, then try again."
             }
-            _state.update { it.copy(busy = false, status = status) }
+            _state.update { it.copy(busy = false, status = status, running = null) }
             refresh()
         }
     }

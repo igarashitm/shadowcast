@@ -86,12 +86,14 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                                 "${it.model.name} (${it.model.summary})" + if (it.downloaded) " ✓" else ""
                         },
                     onSelect = actions.onModel,
+                    enabled = !state.busy,
                 )
                 Choice(
                     label = "Audio",
                     current = source?.label ?: "No audio on this device",
                     options = state.sources.map { it.id to it.label },
                     onSelect = { id -> id?.let(actions.onSource) },
+                    enabled = !state.busy,
                 )
                 if (source?.isFleurs == true) {
                     Text(
@@ -102,6 +104,7 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                         for (count in Fleurs.CLIP_COUNTS) {
                             FilterChip(
                                 selected = state.clips == count,
+                                enabled = !state.busy,
                                 onClick = { actions.onClips(count) },
                                 label = { Text("$count") },
                                 modifier = Modifier.padding(end = 8.dp),
@@ -116,6 +119,7 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                             for (minutes in BenchmarkSources.START_MINUTES) {
                                 FilterChip(
                                     selected = state.startMinutes == minutes,
+                                    enabled = !state.busy,
                                     onClick = { actions.onStartMinutes(minutes) },
                                     label = { Text("$minutes:00") },
                                     modifier = Modifier.padding(end = 8.dp),
@@ -127,6 +131,7 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                             for (minutes in BenchmarkSources.MINUTES) {
                                 FilterChip(
                                     selected = state.minutes == minutes,
+                                    enabled = !state.busy,
                                     onClick = { actions.onMinutes(minutes) },
                                     label = { Text("$minutes min") },
                                     modifier = Modifier.padding(end = 8.dp),
@@ -144,10 +149,8 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                         TextButton(onClick = { referencePicker.launch(arrayOf("text/*")) }, enabled = !state.busy) {
                             Text(if (state.referenceFile == null) "Reference file…" else "Another file…")
                         }
-                        if (state.referenceFile !=
-                            null
-                        ) {
-                            TextButton(onClick = actions.onClearReference) { Text("No file") }
+                        if (state.referenceFile != null) {
+                            TextButton(onClick = actions.onClearReference, enabled = !state.busy) { Text("No file") }
                         }
                         if (state.referenceHasSpeakers) {
                             TextButton(onClick = actions.onSpeakerReport, enabled = !state.busy) {
@@ -157,12 +160,16 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = state.mlKit, onCheckedChange = actions.onMlKit)
+                    Checkbox(checked = state.mlKit, onCheckedChange = actions.onMlKit, enabled = !state.busy)
                     Text("Also run ML Kit Basic on the same audio")
                 }
                 if (state.advancedLanguages.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = state.mlKitAdvanced, onCheckedChange = actions.onMlKitAdvanced)
+                        Checkbox(
+                            checked = state.mlKitAdvanced,
+                            onCheckedChange = actions.onMlKitAdvanced,
+                            enabled = !state.busy,
+                        )
                         Text(
                             "Also run ML Kit Advanced (Gemini Nano), for " +
                                 state.advancedLanguages.sorted().joinToString {
@@ -172,6 +179,7 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                         )
                     }
                 }
+                state.running?.let { Text("Running: $it", style = MaterialTheme.typography.bodyMedium) }
                 state.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     when {
@@ -215,12 +223,18 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
 }
 
 @Composable
-private fun Choice(label: String, current: String, options: List<Pair<String?, String>>, onSelect: (String?) -> Unit) {
+private fun Choice(
+    label: String,
+    current: String,
+    options: List<Pair<String?, String>>,
+    onSelect: (String?) -> Unit,
+    enabled: Boolean,
+) {
     var open by remember { mutableStateOf(false) }
     Column(Modifier.padding(top = 8.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Box {
-            TextButton(onClick = { open = true }) { Text(current) }
+            TextButton(onClick = { open = true }, enabled = enabled) { Text(current) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 for ((id, text) in options) {
                     DropdownMenuItem(text = { Text(text) }, onClick = {

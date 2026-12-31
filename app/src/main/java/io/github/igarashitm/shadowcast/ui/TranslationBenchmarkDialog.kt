@@ -98,6 +98,7 @@ fun TranslationBenchmarkDialog(
                     for (variant in TranslationBenchmark.VARIANTS) {
                         FilterChip(
                             selected = variant in state.variants,
+                            enabled = !state.busy,
                             onClick = { actions.onVariant(variant) },
                             label = { Text(variant.label) },
                             modifier = Modifier.padding(end = 8.dp),
@@ -108,6 +109,7 @@ fun TranslationBenchmarkDialog(
                     for (direction in Direction.entries) {
                         FilterChip(
                             selected = direction in state.directions,
+                            enabled = !state.busy,
                             onClick = { actions.onDirection(direction) },
                             label = { Text(direction.label) },
                             modifier = Modifier.padding(end = 8.dp),
@@ -119,6 +121,7 @@ fun TranslationBenchmarkDialog(
                     for (count in TranslationBenchmark.FLEURS_COUNTS) {
                         FilterChip(
                             selected = state.fleursCount == count,
+                            enabled = !state.busy,
                             onClick = { actions.onFleursCount(count) },
                             label = { Text("$count") },
                             modifier = Modifier.padding(end = 8.dp),

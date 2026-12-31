@@ -11,9 +11,10 @@ class BenchmarkStateTest {
             minutes = 20,
             report = "first 5 min",
             draftEngines = listOf("ML Kit Basic"),
-        ).started()
+        ).started("20 min from 10:00")
         assertNull(state.report)
         assertEquals(emptyList<String>(), state.draftEngines)
+        assertEquals("20 min from 10:00", state.running)
         assertEquals("the settings stay", 20, state.minutes)
     }
 }

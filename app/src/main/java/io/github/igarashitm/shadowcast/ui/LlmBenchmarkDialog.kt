@@ -57,6 +57,7 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                 for ((model, downloaded) in state.models) {
                     FilterChip(
                         selected = model.id in state.selected,
+                        enabled = !state.busy,
                         onClick = { actions.onModel(model.id) },
                         label = { Text("${model.name} (${model.summary})" + if (downloaded) " ✓" else "") },
                     )
@@ -64,6 +65,7 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                 if (state.geminiAvailable) {
                     FilterChip(
                         selected = LlmBenchmarkViewModel.GEMINI_ID in state.selected,
+                        enabled = !state.busy,
                         onClick = { actions.onModel(LlmBenchmarkViewModel.GEMINI_ID) },
                         label = { Text(LlmLookupBenchmarkRunner.GEMINI_LABEL) },
                     )
@@ -78,6 +80,7 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                     )) {
                         FilterChip(
                             selected = state.language == language,
+                            enabled = !state.busy,
                             onClick = { actions.onLanguage(language) },
                             label = { Text(label) },
                             modifier = Modifier.padding(end = 8.dp),
@@ -85,7 +88,7 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = state.gpu, onCheckedChange = actions.onGpu)
+                    Checkbox(checked = state.gpu, onCheckedChange = actions.onGpu, enabled = !state.busy)
                     Text("Use the GPU")
                 }
                 state.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
