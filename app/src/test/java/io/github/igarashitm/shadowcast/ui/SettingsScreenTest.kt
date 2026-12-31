@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -41,6 +42,7 @@ class SettingsScreenTest {
         chooseLanguage: ((String) -> Unit)? = null,
         contentLanguages: Set<String> = setOf("en"),
         caution: ModelAdvisor.Caution? = null,
+        canTranslate: Boolean = false,
     ) {
         compose.setContent {
             MaterialTheme {
@@ -71,7 +73,14 @@ class SettingsScreenTest {
                     ),
                     retranscription = EngineRetranscription(emptyList(), null, {}, {}),
                     onBack = {},
-                    onDeviceModels = OnDeviceModelsState(emptyMap(), LlmChoice.advise(8_000_000_000), {}, {}, {}),
+                    onDeviceModels = OnDeviceModelsState(
+                        emptyMap(),
+                        LlmChoice.advise(8_000_000_000),
+                        {},
+                        { calls += "download ${it.id}" },
+                        {},
+                        canTranslate,
+                    ),
                 )
             }
         }
@@ -170,5 +179,21 @@ class SettingsScreenTest {
         }
         assertEquals(tops.toString(), tops.sorted(), tops)
         compose.onNodeWithText("Explanations are in this language", substring = true).assertExists()
+    }
+
+    @Test
+    fun theTranslatorShowsItsSizeAndLicenceOnlyWhereItCanRun() {
+        settings = settings.copy(onDeviceLlm = true)
+        show(canTranslate = true)
+        compose.onNodeWithText("Sentence translation in Japanese lookups").performScrollTo().assertExists()
+        compose.onNodeWithText("CAT-Translate 0.8B").assertExists()
+        compose.onNodeWithText("530 MB", substring = true).assertTextContains("MIT", substring = true)
+    }
+
+    @Test
+    fun aDeviceThatCantTranslateIsntOfferedTheTranslator() {
+        settings = settings.copy(onDeviceLlm = true)
+        show()
+        compose.onNodeWithText("CAT-Translate 0.8B").assertDoesNotExist()
     }
 }

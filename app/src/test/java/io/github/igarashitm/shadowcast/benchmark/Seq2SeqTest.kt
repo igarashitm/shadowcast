@@ -1,8 +1,9 @@
 package io.github.igarashitm.shadowcast.benchmark
 
-import io.github.igarashitm.shadowcast.benchmark.SentencePiece.ModelType
-import io.github.igarashitm.shadowcast.benchmark.SentencePiece.Piece
-import io.github.igarashitm.shadowcast.benchmark.SentencePiece.PieceType
+import io.github.igarashitm.shadowcast.ai.SentencePiece
+import io.github.igarashitm.shadowcast.ai.SentencePiece.ModelType
+import io.github.igarashitm.shadowcast.ai.SentencePiece.Piece
+import io.github.igarashitm.shadowcast.ai.SentencePiece.PieceType
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

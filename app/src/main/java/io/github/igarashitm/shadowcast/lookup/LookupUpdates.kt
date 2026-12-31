@@ -43,6 +43,7 @@ class LookupUpdates(
                 update.expression,
                 update.multiWord,
                 withContext(wordDispatcher) { update.translation.withWords(breaker) },
+                update.translatedBy,
             )
         }
         return { it.withStatus(request, status) }

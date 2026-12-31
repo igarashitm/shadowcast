@@ -79,7 +79,8 @@ under CC BY 4.0.
 - Long-press a word and drag across an idiom or short clause, then lift your finger.
 - The sheet shows the offline dictionary entry (English and Japanese Wiktionary, JMdict) and,
   in its own card, an explanation in context from Gemini Nano or, on devices without it, an
-  optional on-device open model (beta).
+  optional on-device open model (beta). For English looked up in Japanese on such a device, that
+  is CAT-Translate, which translates the sentence instead (arm64 only).
 - Answers are in your lookup language: Gemini Nano writes Japanese itself, and answers written in
   English are translated on the device.
 - Pronunciation comes from the dictionary, the words as said in the episode, and a text-to-speech
@@ -156,7 +157,7 @@ each is a direct request to the podcast publisher's or directory's own servers:
 | Speaker model ([#36](https://github.com/igarashitm/shadowcast/issues/36)) | The [sherpa-onnx release](https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models) on GitHub | A plain HTTP GET for the model file (about 27 MB), checked against a pinned SHA-256 | In use: once, when speaker labels are turned on with the default model. A model file you pick yourself is copied from your device and never sent anywhere |
 | Speech recognition models ([#40](https://github.com/igarashitm/shadowcast/issues/40)) | Hugging Face (`huggingface.co`, sherpa-onnx conversions; its file CDN on redirect) | A plain HTTP GET for each model file, pinned to a repository commit and checked against its SHA-256; the audio is never sent | In use: once, when you choose a Parakeet model for on-device transcription (Settings or the first-use prompt); debug builds also download the benchmark's Japanese candidates from [#60](https://github.com/igarashitm/shadowcast/issues/60) (ReazonSpeech, Parakeet-ja) |
 | FLEURS ja test set ([#60](https://github.com/igarashitm/shadowcast/issues/60)) | Hugging Face (`huggingface.co`, `google/fleurs`, CC BY 4.0; its file CDN on redirect) | A plain HTTP GET for the transcript list and the test audio archive (449 MB), pinned to a dataset revision and checked against their SHA-256 | Debug builds only, when the ASR benchmark runs on FLEURS; the archive is deleted after the clips are extracted |
-| Small language models ([#43](https://github.com/igarashitm/shadowcast/issues/43)) | Hugging Face (`huggingface.co`, `litert-community` LiteRT-LM conversions of Apache-2.0 models; its file CDN on redirect) | A plain HTTP GET for one model file, pinned to a repository commit and checked against its SHA-256; prompts and answers never leave the device | Only when you turn on *Settings › Lookups › An on-device model (beta)* (off by default) and download a model from the lookup card or Settings; debug builds also download the benchmark's candidates in the Debug screen's *LLM lookup benchmark* |
+| Small language models ([#43](https://github.com/igarashitm/shadowcast/issues/43)) | Hugging Face (`huggingface.co`, `litert-community` LiteRT-LM conversions of Apache-2.0 models; for Japanese lookups CAT-Translate 0.8B, MIT, from `mmnga-o` and `cyberagent` ([#93](https://github.com/igarashitm/shadowcast/issues/93)); its file CDN on redirect) | A plain HTTP GET for each model file, pinned to a repository commit and checked against its SHA-256; prompts and answers never leave the device | Only when you turn on *Settings › Lookups › An on-device model (beta)* (off by default) and download a model from the lookup card or Settings; debug builds also download the benchmark's candidates in the Debug screen's *LLM lookup benchmark* |
 | Dictionary packs ([#50](https://github.com/igarashitm/shadowcast/issues/50)) | GitHub (`github.com/igarashitm/dictpack` release assets; its file CDN on redirect) | A plain HTTP GET for the pack file, pinned to a release and checked against its SHA-256; lookups never leave the device | Once per pack, when you download it in Settings › Dictionaries |
 | Dictionary updates ([#50](https://github.com/igarashitm/shadowcast/issues/50)) | GitHub API (`api.github.com/repos/igarashitm/dictpack/releases/latest`), then the release's `manifest.json` and its signature | Asks for the newest dictpack release; a signed manifest (ECDSA P-256) says which pack files changed, and only installed packs that changed are downloaded and checked | About once a month on Wi-Fi when *Update dictionaries automatically* is on (default), or *Check now*; a first download also asks for the newest release |
 | Car artwork ([#48](https://github.com/igarashitm/shadowcast/issues/48)) | The podcast's or episode's artwork URL (https only) | A plain HTTP GET for the image, cached on the device, so Android Auto (which reads only local images) can show it | When Android Auto browses the library |
@@ -199,10 +200,10 @@ The build downloads the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) And
 (Apache-2.0) from its GitHub release once and checks its SHA-256, since it isn't published to a
 Maven repository.
 
-Debug builds for arm64 also contain [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT), for the
-translation benchmark. The build downloads its source the same way and compiles it with the
-Android SDK's NDK and CMake, in the versions `app/build.gradle.kts` names; without them it leaves
-llama.cpp out and says so.
+Builds for arm64 also contain [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT), for the sentence
+translation in Japanese lookups. The build downloads its source the same way and compiles it with
+the Android SDK's NDK and CMake, in the versions `app/build.gradle.kts` names. Without them a debug
+build leaves llama.cpp out and says so, and a release build fails.
 
 ## Measuring accuracy
 

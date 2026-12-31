@@ -6,7 +6,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.igarashitm.shadowcast.benchmark.CatLlama
+import io.github.igarashitm.shadowcast.ai.CatPrompt
+import io.github.igarashitm.shadowcast.ai.LlmModels
 import io.github.igarashitm.shadowcast.benchmark.ProcessStats
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
@@ -30,6 +31,8 @@ import kotlinx.coroutines.launch
 /** The translation benchmark dialog's state: each model's missing files, and what a run compares. */
 data class TranslationBenchmarkState(
     val missing: Map<TranslationModel, List<String>> = emptyMap(),
+    /** Whether the lookups' CAT-Translate is on the device, or null where it can't run. */
+    val catReady: Boolean? = null,
     val settings: TranslationBenchmarkSettings = TranslationBenchmarkSettings(),
     val status: String? = null,
     val busy: Boolean = false,
@@ -45,6 +48,7 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
     private val runner = TranslationBenchmarkRunner(
         app,
         TranslationModelStore(File(app.filesDir, "models/translation"), app.container.downloader),
+        app.container.llmModels,
         app.container.translator,
         app.container.downloader,
         app.container.modelGate,
@@ -54,13 +58,17 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
     /** False in release builds, which show no benchmark. */
     val available: Boolean = (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
+    private val lookupModels = app.container.llmModels
     private val settingsStore = BenchmarkSettingsStore(app)
     private val _state = MutableStateFlow(TranslationBenchmarkState(settings = settingsStore.translation))
     val state: StateFlow<TranslationBenchmarkState> = _state.asStateFlow()
     private var job: Job? = null
 
     fun refresh() = _state.update { s ->
-        s.copy(missing = TranslationModel.entries.associateWith(runner.store::missing))
+        s.copy(
+            missing = TranslationModel.entries.associateWith(runner.store::missing),
+            catReady = lookupModels.isDownloaded(LlmModels.CAT).takeIf { app.container.onDeviceLookup.canTranslate },
+        )
     }
 
     fun toggleVariant(variant: Variant) = choose {
@@ -87,6 +95,14 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
         }
         DebugLog.i(TAG, "Downloaded ${model.label}")
         "Downloaded ${model.label}"
+    }
+
+    /** Downloads the lookups' CAT-Translate, which the benchmark shares. */
+    fun downloadCat() = launchBusy {
+        lookupModels.download(LlmModels.CAT) { done, total ->
+            _state.update { it.copy(status = "Downloading ${LlmModels.CAT.name}: ${done * 100 / total}%") }
+        }
+        "Downloaded ${LlmModels.CAT.name}"
     }
 
     /** Copies the picked files into [model]'s folder; files the model doesn't use are skipped and named. */
@@ -127,7 +143,7 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
                 plan.map { (variant, direction) -> runner.run(variant, direction, sets, status) }
             }
             val device = "${ProcessStats.device()}; ONNX Runtime on the CPU with ${runner.threads} threads, " +
-                "llama.cpp with ${CatLlama.THREADS}; " +
+                "llama.cpp with ${CatPrompt.THREADS}; " +
                 "peak RSS sampled every 250 ms"
             val report = TranslationBenchmark.report(device, sets, runs)
             DebugLog.i(TAG, report)

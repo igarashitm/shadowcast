@@ -262,7 +262,7 @@ val checkOnnxRuntimeMatch = tasks.register<CheckOnnxRuntimeMatch>("checkOnnxRunt
 
 tasks.named("preBuild") { dependsOn(checkOnnxRuntimeMatch) }
 
-/** llama.cpp's source, for [buildLlamaCpp]. After changing `llamaCpp` in the catalog, set the new archive's hash. */
+/** llama.cpp's source, for [BuildLlamaCpp]. After changing `llamaCpp` in the catalog, set the new archive's hash. */
 val fetchLlamaCpp = tasks.register<FetchVerifiedFile>("fetchLlamaCpp") {
     val version = libs.versions.llamaCpp.get()
     url = "https://github.com/ggml-org/llama.cpp/archive/refs/tags/v$version.tar.gz"
@@ -270,7 +270,7 @@ val fetchLlamaCpp = tasks.register<FetchVerifiedFile>("fetchLlamaCpp") {
     output = File(gradle.gradleUserHomeDir, "caches/shadowcast/llama.cpp-$version.tar.gz")
 }
 
-/** Compiles app/src/debug/cpp with llama.cpp into one stripped library per ABI. Cacheable: it takes a minute or more. */
+/** Compiles app/src/main/cpp with llama.cpp into one stripped library per ABI. Cacheable: it takes a minute or more. */
 @CacheableTask
 abstract class BuildLlamaCpp @Inject constructor(
     private val exec: ExecOperations,
@@ -293,12 +293,21 @@ abstract class BuildLlamaCpp @Inject constructor(
 
     @get:Internal abstract val sdk: DirectoryProperty
 
+    /** The command that installs what is missing, for the error message. */
+    @get:Internal abstract val installHint: Property<String>
+
     @get:OutputDirectory abstract val output: DirectoryProperty
 
     @TaskAction
     fun build() {
         val cmake = sdk.dir("cmake/${cmakeVersion.get()}/bin").get().asFile
         val ndk = sdk.dir("ndk/${ndkVersion.get()}").get().asFile
+        if (!cmake.isDirectory || !ndk.isDirectory) {
+            throw GradleException(
+                "llama.cpp needs the NDK ${ndkVersion.get()} and CMake ${cmakeVersion.get()} in the Android SDK. " +
+                    "Install them, then build again: ${installHint.get()}",
+            )
+        }
         files.sync {
             from(archives.tarTree(source))
             into(File(temporaryDir, "source"))
@@ -325,29 +334,33 @@ abstract class BuildLlamaCpp @Inject constructor(
     }
 }
 
-// CAT-Translate on llama.cpp for the translation benchmark (#93): in debug builds only, and only for
-// arm64, since a computer's emulator says nothing about speed (`-PllamaAbis=x86_64` builds it for one).
+// CAT-Translate on llama.cpp, for Japanese lookups (#93): only for arm64, since a computer's emulator is
+// far too slow without the dot-product instructions (`-PllamaAbis=x86_64` builds it for one). A debug build
+// works without the NDK, which most changes don't need; the app then doesn't offer the model. A release
+// build has the library or fails.
 androidComponents {
-    onVariants(selector().withBuildType("debug")) { variant ->
+    onVariants { variant ->
         val ndk = "29.0.14206865"
         val cmake = "3.31.6"
         val sdkDir = sdkComponents.sdkDirectory
         val missing = listOf("ndk/$ndk", "cmake/$cmake").filterNot { sdkDir.get().dir(it).asFile.isDirectory }
-        if (missing.isNotEmpty()) {
+        val install = "sdkmanager \"ndk;$ndk\" \"cmake;$cmake\""
+        if (missing.isNotEmpty() && variant.buildType == "debug") {
             logger.lifecycle(
-                "Building without llama.cpp (translation benchmark): the Android SDK has no " +
-                    "${missing.joinToString()}. " +
-                    "To include it: sdkmanager \"ndk;$ndk\" \"cmake;$cmake\"",
+                "Building without llama.cpp (Japanese sentence translation in lookups): the Android SDK has no " +
+                    "${missing.joinToString()}. To include it: $install",
             )
             return@onVariants
         }
-        val build = tasks.register<BuildLlamaCpp>("buildLlamaCpp") {
+        val name = "buildLlamaCpp" + variant.name.replaceFirstChar { it.uppercase() }
+        val build = tasks.register<BuildLlamaCpp>(name) {
             source = fetchLlamaCpp.flatMap { it.output }
-            wrapper = layout.projectDirectory.dir("src/debug/cpp")
+            wrapper = layout.projectDirectory.dir("src/main/cpp")
             abis = providers.gradleProperty("llamaAbis").orElse("arm64-v8a").map { it.split(",") }
             ndkVersion = ndk
             cmakeVersion = cmake
             sdk = sdkDir
+            installHint = install
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(build, BuildLlamaCpp::output)
     }

@@ -1,6 +1,6 @@
 # libcat_llama.so: llama.cpp's CPU backend behind the three functions of CatLlama.kt, and nothing
 # else exported, so the linker drops what they don't reach. Built by buildLlamaCpp in
-# app/build.gradle.kts, for debug builds only (#93). LLAMA_SOURCE is llama.cpp's unpacked release.
+# app/build.gradle.kts, for arm64 (#93). LLAMA_SOURCE is llama.cpp's unpacked release.
 cmake_minimum_required(VERSION 3.22)
 project(cat_llama C CXX)
 set(CMAKE_CXX_STANDARD 17)

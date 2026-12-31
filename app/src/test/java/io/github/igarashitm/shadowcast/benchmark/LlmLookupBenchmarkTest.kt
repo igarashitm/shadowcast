@@ -113,8 +113,8 @@ class LlmLookupBenchmarkTest {
             assertTrue(model.id, Regex("[0-9a-f]{40}").matches(model.revision))
             assertTrue(model.id, Regex("[0-9a-f]{64}").matches(model.sha256))
             assertTrue(
-                model.url,
-                model.url.startsWith("https://huggingface.co/${model.repo}/resolve/${model.revision}/"),
+                model.id,
+                model.files.single().url.startsWith("https://huggingface.co/${model.repo}/resolve/${model.revision}/"),
             )
             assertEquals("Apache-2.0", model.licence)
         }

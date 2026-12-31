@@ -21,31 +21,36 @@ import kotlinx.coroutines.withContext
  * debug benchmark share it, so a model downloaded for one is there for the others.
  */
 class LlmModelStore(private val dir: File, private val downloader: AudioDownloader) {
-    private val _states = MutableStateFlow(LlmModels.ALL.associate { it.id to stateOnDisk(it) })
+    private val _states = MutableStateFlow(LlmModels.STORED.associate { it.id to stateOnDisk(it) })
 
     val states: StateFlow<Map<String, ModelState>> = _states.asStateFlow()
 
     fun file(model: LlmModel) = File(dir, model.file)
 
-    fun isDownloaded(model: LlmModel): Boolean = file(model).length() == model.bytes
+    fun isDownloaded(model: LlmModel): Boolean = model.files.all { File(dir, it.name).length() == it.bytes }
 
-    fun installed(): Set<String> = LlmModels.ALL.filter(::isDownloaded).map { it.id }.toSet()
+    fun installed(): Set<String> = LlmModels.STORED.filter(::isDownloaded).map { it.id }.toSet()
 
     suspend fun download(model: LlmModel, progress: (Long, Long) -> Unit = { _, _ -> }) {
-        set(model, ModelState.Downloading(0, model.bytes))
+        val total = model.downloadBytes
+        set(model, ModelState.Downloading(0, total))
         try {
-            val out = file(model)
-            if (out.length() != model.bytes) {
-                downloader.download(model.url, out, minFreeBytes = model.bytes * 2) { bytes, _ ->
-                    progress(bytes, model.bytes)
-                    set(model, ModelState.Downloading(bytes, model.bytes))
+            var before = 0L
+            for (part in model.files) {
+                val out = File(dir, part.name)
+                if (out.length() != part.bytes) {
+                    downloader.download(part.url, out, minFreeBytes = part.bytes * 2) { bytes, _ ->
+                        progress(before + bytes, total)
+                        set(model, ModelState.Downloading(before + bytes, total))
+                    }
                 }
+                if (!isIntact(out, part)) {
+                    out.delete()
+                    throw IOException("${part.name} is damaged (size or SHA-256 doesn't match)")
+                }
+                before += part.bytes
             }
-            val sha = withContext(Dispatchers.IO) { SpeakerModelStore.sha256(out) }
-            if (out.length() != model.bytes || sha != model.sha256) {
-                out.delete()
-                throw IOException("${model.file} is damaged (size or SHA-256 doesn't match)")
-            }
+            val out = file(model)
             DebugLog.i(TAG, "Downloaded ${model.name} (${model.summary})")
             set(model, ModelState.Ready(out))
         } catch (e: CancellationException) {
@@ -58,7 +63,7 @@ class LlmModelStore(private val dir: File, private val downloader: AudioDownload
     }
 
     fun delete(model: LlmModel) {
-        file(model).delete()
+        for (part in model.files) File(dir, part.name).delete()
         set(model, ModelState.Missing)
         DebugLog.i(TAG, "Deleted ${model.name}")
     }
@@ -73,6 +78,27 @@ class LlmModelStore(private val dir: File, private val downloader: AudioDownload
             val deleted = listOf(file, AudioDownloader.partFile(file)).count { it.delete() }
             if (deleted > 0) DebugLog.i(TAG, "Deleted the removed model $name")
         }
+    }
+
+    private suspend fun isIntact(file: File, part: LlmModel.ModelFile): Boolean =
+        file.length() == part.bytes && withContext(Dispatchers.IO) { SpeakerModelStore.sha256(file) } == part.sha256
+
+    /**
+     * Takes over the CAT-Translate files the translation benchmark kept in [folder] before the two
+     * shared them (#93), when they are the ones this store downloads and it has none yet. [folder],
+     * over 500 MB nothing shows any more, is deleted either way.
+     */
+    suspend fun adoptCat(folder: File) {
+        if (!folder.exists()) return
+        val model = LlmModels.CAT
+        val found = model.files.associateWith { File(folder, it.path) }
+        if (!isDownloaded(model) && found.all { (part, file) -> isIntact(file, part) }) {
+            dir.mkdirs()
+            val moved = found.all { (part, file) -> file.renameTo(File(dir, part.name)) }
+            if (moved) set(model, stateOnDisk(model))
+            DebugLog.i(TAG, if (moved) "Took over the benchmark's ${model.name}" else "Couldn't move ${model.name}")
+        }
+        folder.deleteRecursively()
     }
 
     private fun stateOnDisk(model: LlmModel): ModelState =

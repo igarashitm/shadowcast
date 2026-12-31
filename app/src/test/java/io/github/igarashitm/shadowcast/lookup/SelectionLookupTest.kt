@@ -89,4 +89,9 @@ class SelectionLookupTest {
         assertEquals("朝飯前だ。", request.context)
         assertEquals(LookupLanguage.JAPANESE, request.source)
     }
+
+    @Test
+    fun theSentenceToTranslateIsWithoutItsNeighbours() {
+        assertEquals("It was a piece of cake, really.", request(indexOf("piece")..indexOf("cake,")).sentence)
+    }
 }

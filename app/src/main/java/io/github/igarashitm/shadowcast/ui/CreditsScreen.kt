@@ -109,6 +109,15 @@ val MODEL_CREDITS = listOf(
         source = "huggingface.co/litert-community/Qwen3.5-0.8B",
     ),
     ModelCredit(
+        title = "CAT-Translate 0.8B",
+        use = R.string.settings_credits_use_translator,
+        credit = "Copyright (c) 2026 CyberAgent AI Lab (huggingface.co/cyberagent/CAT-Translate-0.8b). GGUF " +
+            "conversion by mmnga-o. Runs on llama.cpp, Copyright (c) 2023-2026 The ggml authors " +
+            "(github.com/ggml-org/llama.cpp), also under the MIT licence.",
+        licence = "MIT · opensource.org/license/mit",
+        source = "huggingface.co/mmnga-o/CAT-Translate-0.8b-gguf",
+    ),
+    ModelCredit(
         title = SpeakerModels.DEFAULT.name,
         use = R.string.settings_credits_use_speakers,
         credit = SpeakerModels.DEFAULT.attribution,

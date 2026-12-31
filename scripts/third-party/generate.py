@@ -39,6 +39,9 @@ def licence_for(entries: dict, coordinate: str) -> dict | None:
     return entries.get(coordinate) or entries.get(group)
 
 
+TRANSLATOR = "app (Japanese lookups, beta) and debug benchmark"
+
+
 def model_rows() -> list[tuple[str, str, str, str]]:
     rows = []
     asr = (SRC / "asr/AsrModel.kt").read_text()
@@ -49,16 +52,19 @@ def model_rows() -> list[tuple[str, str, str, str]]:
         scope = "app (Parakeet engine)" if model_id in in_app else "debug ASR benchmark"
         rows.append((name, licence, f"https://huggingface.co/{repo}", scope))
     llm = (SRC / "ai/LlmModels.kt").read_text()
-    for block in re.findall(r"^        LlmModel\((.*?)^        \),", llm, re.S | re.M):
+    for block in re.findall(r"^(?:        |    val \w+ = )LlmModel\((.*?)^ {4,8}\),?$", llm, re.S | re.M):
         found = re.match(r'\s*"[^"]+",\s*"([^"]+)",\s*"([^"]+)",\s*"[^"]*",\s*"[^"]*",\s*[\d_]+,\s*"[0-9a-f]+",\s*"([^"]+)"', block)
         if not found:
             continue
         name, repo, licence = found.groups()
         role = re.search(r"role = LlmModel\.Role\.(\w+)", block)
         offered = role is not None and role.group(1) != "CANDIDATE"
+        if role is not None and role.group(1) == "TRANSLATOR":
+            rows.append((name, f"{licence} (CyberAgent AI Lab)", f"https://huggingface.co/{repo}", TRANSLATOR))
+            continue
         scope = "app (on-device lookups, beta) and debug benchmark" if offered else "debug LLM lookup benchmark"
         rows.append((name, licence, f"https://huggingface.co/{repo}", scope))
-    if not in_app or not any(r[3].startswith("debug LLM") for r in rows):
+    if not in_app or not any(r[3].startswith("debug LLM") for r in rows) or not any(r[3] == TRANSLATOR for r in rows):
         raise SystemExit("Couldn't read the model catalogues; update model_rows() in scripts/third-party/generate.py")
     return rows
 

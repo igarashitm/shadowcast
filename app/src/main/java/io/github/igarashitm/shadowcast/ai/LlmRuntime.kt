@@ -2,11 +2,14 @@ package io.github.igarashitm.shadowcast.ai
 
 /**
  * An on-device LLM runtime, behind an interface so the lookup and benchmark logic stays plain
- * Kotlin and another runtime can join: LiteRT-LM loads `.litertlm` files today (#43); a llama.cpp
- * runtime could add GGUF-only models later.
+ * Kotlin: LiteRT-LM loads the `.litertlm` models that explain (#43), llama.cpp the GGUF model that
+ * translates ([CatLlamaRuntime]).
  */
 interface LlmRuntime {
     val name: String
+
+    /** Whether this device can run it at all; its models aren't offered otherwise. */
+    val available: Boolean get() = true
 
     /** Loads [model] (blocking, seconds); [gpu] asks for the GPU backend instead of the CPU. */
     fun load(model: java.io.File, cacheDir: java.io.File, gpu: Boolean): LoadedLlm

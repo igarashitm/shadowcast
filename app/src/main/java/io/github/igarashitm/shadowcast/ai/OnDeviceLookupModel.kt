@@ -31,10 +31,13 @@ import kotlinx.coroutines.withContext
 class OnDeviceLookupModel(
     private val store: LlmModelStore,
     private val runtime: LlmRuntime,
+    private val translating: LlmRuntime,
     private val parakeet: ParakeetEngine,
     private val cacheDir: File,
     private val scope: CoroutineScope,
     private val idleMs: Long = IDLE_MS,
+    /** Asked after each answer: since Android 14, apps on screen aren't told when memory runs short. */
+    private val lowMemory: () -> Boolean = { false },
 ) {
     private val lock = Mutex()
 
@@ -63,7 +66,22 @@ class OnDeviceLookupModel(
     ): LanguageModel? {
         if (!enabled) return null
         val model = LlmChoice.forLookup(language, chosen, store.installed()) ?: return null
-        return object : LanguageModel {
+        return languageModel(model, AnswerPath.effective(model.answerPath, pathOverride))
+    }
+
+    /** Whether this device can run [LlmModels.CAT] at all; it isn't offered otherwise. */
+    val canTranslate: Boolean get() = translating.available
+
+    /**
+     * [LlmModels.CAT], which answers an English text with its Japanese translation (#93), or null
+     * when it isn't downloaded or can't run here. It takes the same place in memory as the explaining
+     * models, so only one of them is ever loaded, and never together with Parakeet.
+     */
+    fun translator(): LanguageModel? =
+        if (store.isDownloaded(LlmModels.CAT) && canTranslate) languageModel(LlmModels.CAT) else null
+
+    private fun languageModel(model: LlmModel, path: AnswerPath = model.answerPath): LanguageModel =
+        object : LanguageModel {
             override suspend fun availability() = LanguageModel.Availability.AVAILABLE
 
             override suspend fun download(): String? = null
@@ -79,12 +97,16 @@ class OnDeviceLookupModel(
 
             override val modelName: String = model.name
 
-            override val answerPath = AnswerPath.effective(model.answerPath, pathOverride)
+            override val answerPath = path
         }
-    }
 
     fun onBackground() {
         scope.launch { close("the app went to the background") }
+    }
+
+    /** Android is short of memory while the app is on screen. */
+    fun onLowMemory() {
+        scope.launch { close("the device is short of memory") }
     }
 
     /**
@@ -120,6 +142,10 @@ class OnDeviceLookupModel(
         answering--
         if (answering > 0) return
         idle?.cancel()
+        if (lowMemory()) {
+            idle = scope.launch { close("the device is short of memory") }
+            return
+        }
         idle = scope.launch {
             delay(idleMs)
             close("idle for ${idleMs / 1000} s")
@@ -134,6 +160,7 @@ class OnDeviceLookupModel(
         loaded?.second?.close()
         loaded = null
         val started = System.currentTimeMillis()
+        val runtime = if (model.role == LlmModel.Role.TRANSLATOR) translating else runtime
         val llm = withContext(Dispatchers.Default) { runtime.load(store.file(model), cacheDir, gpu = false) }
         DebugLog.i(TAG, "Loaded ${model.name} in ${System.currentTimeMillis() - started} ms")
         loaded = model to llm

@@ -26,18 +26,36 @@ data class LlmModel(
      * is noted at the model.
      */
     val answerPath: AnswerPath = AnswerPath.ENGLISH_SELF,
+    /** What it needs besides [file], such as a tokenizer: downloaded and deleted with it. */
+    val extra: List<ModelFile> = emptyList(),
 ) {
+    /** One file to download, pinned like the model, and the [name] it's kept under. */
+    data class ModelFile(
+        val name: String,
+        val repo: String,
+        val revision: String,
+        val path: String,
+        val bytes: Long,
+        val sha256: String,
+    ) {
+        val url: String get() = "https://huggingface.co/$repo/resolve/$revision/$path"
+    }
+
+    /** Everything to download, the small files first. */
+    val files: List<ModelFile> get() = extra + ModelFile(file, repo, revision, file, bytes, sha256)
+
+    val downloadBytes: Long get() = files.sumOf { it.bytes }
+
     /**
      * What the model is for (#43). The app offers one general model for every language: [DEFAULT],
      * or [LIGHT] where the default is too heavy ([LlmChoice.advise]). A [LANGUAGE] model is better
      * for its [languages] and only ever suggested, never switched to silently. A [CANDIDATE] is
-     * only in the debug benchmark.
+     * only in the debug benchmark. The [TRANSLATOR] doesn't explain at all: it translates the
+     * sentence of a Japanese lookup ([LlmModels.CAT]).
      */
-    enum class Role { DEFAULT, LIGHT, LANGUAGE, CANDIDATE }
+    enum class Role { DEFAULT, LIGHT, LANGUAGE, CANDIDATE, TRANSLATOR }
 
     fun supports(language: String): Boolean = ANY_LANGUAGE in languages || language in languages
-
-    val url: String get() = "https://huggingface.co/$repo/resolve/$revision/$file"
 
     val summary: String get() = "${bytes / 1_000_000} MB, $licence" + if (note.isEmpty()) "" else ", $note"
 
@@ -52,7 +70,7 @@ data class LlmModel(
  * default for every language, with Qwen3.5 0.8B as the light model for devices it is too heavy for;
  * the owner settles both after the benchmark on the TB336FU. The others are benchmark candidates.
  * Gemma 3 isn't here (its files need a Hugging Face login, and its terms an owner decision), nor
- * models under custom licences or only as GGUF, which needs another runtime ([LlmRuntime]).
+ * models under custom licences. [CAT] is apart from them, as it only translates.
  *
  * All explain in English and translate their own answer ([AnswerPath.ENGLISH_SELF]), with ML Kit
  * translating only when that translation isn't in the lookup language. In the owner's test on the
@@ -105,6 +123,40 @@ object LlmModels {
             role = LlmModel.Role.DEFAULT,
         ),
     )
+
+    private const val CAT_TOKENIZER = "CAT-Translate-0.8b.tokenizer.model"
+
+    /**
+     * CAT-Translate 0.8B by CyberAgent, for Japanese lookups on devices without Gemini Nano (#93),
+     * where Qwen's Japanese answers weren't usable: it gave about 14 of 16 test expressions their
+     * right meaning in the sentence, in 1.3 s each on the TB336FU. The GGUF is a community
+     * conversion whose own tokenizer gives wrong ids, so the original's comes with it.
+     */
+    val CAT = LlmModel(
+        "cat-translate-0.8b",
+        "CAT-Translate 0.8B",
+        "mmnga-o/CAT-Translate-0.8b-gguf",
+        "c770a1944b55223ccbe766c770882c30c9866445",
+        "CAT-Translate-0.8b-Q4_K_M.gguf",
+        528_204_736,
+        "4218077dd3189e2037b8535c1135d9365c4231861ae7d88a56dc5538468a1bc2",
+        "MIT",
+        languages = setOf("en"),
+        role = LlmModel.Role.TRANSLATOR,
+        extra = listOf(
+            LlmModel.ModelFile(
+                CAT_TOKENIZER,
+                "cyberagent/CAT-Translate-0.8b",
+                "b555f93ef67846b6ed2773e0d2f16ceb0d30adb9",
+                "tokenizer.model",
+                1_831_879,
+                "008293028e1a9d9a1038d9b63d989a2319797dfeaa03f171093a57b33a3a8277",
+            ),
+        ),
+    )
+
+    /** Every model [LlmModelStore] keeps. */
+    val STORED: List<LlmModel> get() = ALL + CAT
 
     /**
      * Files of former benchmark models, which [LlmModelStore.deleteRemoved] clears; never one in [ALL].

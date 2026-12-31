@@ -240,6 +240,7 @@ fun ShadowcastApp(
                             onDelete = translationBenchmarkVm::delete,
                             onRun = translationBenchmarkVm::run,
                             onCancel = translationBenchmarkVm::cancel,
+                            onDownloadCat = translationBenchmarkVm::downloadCat,
                         ),
                         onOpenTranslationBenchmark = translationBenchmarkVm::refresh,
                         sync = syncStatus.takeIf { settings.syncFile.isNotEmpty() },
@@ -312,6 +313,7 @@ fun ShadowcastApp(
                             onChoose = settingsVm::chooseLlm,
                             onDownload = settingsVm::downloadLlm,
                             onDelete = settingsVm::deleteLlm,
+                            canTranslate = settingsVm.canTranslate,
                         ),
                     )
                 }

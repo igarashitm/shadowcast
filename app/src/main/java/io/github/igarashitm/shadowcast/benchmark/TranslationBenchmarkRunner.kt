@@ -1,6 +1,10 @@
 package io.github.igarashitm.shadowcast.benchmark
 
 import android.content.Context
+import io.github.igarashitm.shadowcast.ai.CatPrompt
+import io.github.igarashitm.shadowcast.ai.LlmModelStore
+import io.github.igarashitm.shadowcast.ai.LlmModels
+import io.github.igarashitm.shadowcast.ai.LlmRuntimes
 import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.asr.ParakeetEngine
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
@@ -19,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.single
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -26,13 +31,14 @@ import kotlinx.coroutines.withContext
 /**
  * Runs the translation benchmark (#88) on a device: fetches the FLEURS transcripts, reads the test
  * podcast's script from the debug build's assets, and translates each set with ML Kit (the app's
- * [translator]) or a model from [store] (ONNX, or llama.cpp for
- * CAT-Translate), timing every sentence and sampling the app's memory.
+ * [translator]) or a model from [store] (ONNX), or
+ * CAT-Translate from [lookupModels] on llama.cpp, timing every sentence and sampling the app's memory.
  * Like the LLM benchmark, it unloads Parakeet and holds the [gate] so transcription waits.
  */
 class TranslationBenchmarkRunner(
     private val context: Context,
     val store: TranslationModelStore,
+    private val lookupModels: LlmModelStore,
     private val translator: Translator,
     private val downloader: AudioDownloader,
     private val gate: ModelGate,
@@ -74,6 +80,9 @@ class TranslationBenchmarkRunner(
         val mine = sets.filter { it.direction == direction }
         val timed = TranslationBenchmark.timed(mine)
         val model = TranslationModel.of(variant.engine, direction)
+        if (variant.engine == Engine.CAT_Q4 && !lookupModels.isDownloaded(LlmModels.CAT)) {
+            return Run(variant, direction, error = "${LlmModels.CAT.name} isn't on the device: download it above")
+        }
         if (model != null && !store.isReady(model)) {
             return Run(
                 variant,
@@ -169,6 +178,7 @@ class TranslationBenchmarkRunner(
     }
 
     private suspend fun load(engine: Engine, model: TranslationModel?, direction: Direction): Loaded {
+        if (engine == Engine.CAT_Q4) return loadCat()
         if (model == null) {
             if (!translator.isReady(direction.source, direction.target)) {
                 translator.download(direction.source, direction.target)
@@ -184,18 +194,6 @@ class TranslationBenchmarkRunner(
         }
         val started = System.currentTimeMillis()
         val dir = store.dir(model)
-        if (engine == Engine.CAT_Q4) {
-            val cat = withContext(Dispatchers.Default) {
-                val (gguf, tokenizer) = model.files.map { File(dir, it.name) }
-                CatLlama(gguf, SentencePiece.parse(tokenizer.readBytes()))
-            }
-            DebugLog.i(TAG, "Loaded ${model.label} (llama.cpp, ${CatLlama.THREADS} threads)")
-            return object : Loaded(System.currentTimeMillis() - started) {
-                override suspend fun translate(text: String) = withContext(Dispatchers.Default) { cat.translate(text) }
-
-                override fun close() = cat.close()
-            }
-        }
         val onnx = withContext(Dispatchers.Default) { OnnxSeq2Seq(dir, threads) }
         val seq2seq = try {
             withContext(Dispatchers.IO) {
@@ -210,6 +208,20 @@ class TranslationBenchmarkRunner(
             override suspend fun translate(text: String) = withContext(Dispatchers.Default) { seq2seq.translate(text) }
 
             override fun close() = onnx.close()
+        }
+    }
+
+    private suspend fun loadCat(): Loaded {
+        val started = System.currentTimeMillis()
+        val file = lookupModels.file(LlmModels.CAT)
+        val cat = withContext(Dispatchers.Default) {
+            LlmRuntimes.translating().load(file, context.cacheDir, gpu = false)
+        }
+        DebugLog.i(TAG, "Loaded ${LlmModels.CAT.name} (llama.cpp, ${CatPrompt.THREADS} threads)")
+        return object : Loaded(System.currentTimeMillis() - started) {
+            override suspend fun translate(text: String) = cat.answer(text).single()
+
+            override fun close() = cat.close()
         }
     }
 

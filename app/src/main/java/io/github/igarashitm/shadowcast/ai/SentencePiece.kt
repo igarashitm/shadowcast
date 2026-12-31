@@ -1,4 +1,4 @@
-package io.github.igarashitm.shadowcast.benchmark
+package io.github.igarashitm.shadowcast.ai
 
 import java.io.ByteArrayOutputStream
 import java.text.Normalizer

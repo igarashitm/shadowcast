@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.ai.LlmModels
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Variant
@@ -46,6 +47,7 @@ class TranslationBenchmarkActions(
     val onDelete: (TranslationModel) -> Unit,
     val onRun: () -> Unit,
     val onCancel: () -> Unit,
+    val onDownloadCat: () -> Unit = {},
 )
 
 /**
@@ -73,8 +75,7 @@ fun TranslationBenchmarkDialog(
                     "Translates FLEURS sentences (scored with chrF), a written spoken set, the test podcast's " +
                         "script and sentences with an expression to look up, with ML Kit and on-device models, and " +
                         "reports speed and memory. ElanMT's files come from scripts/translation-models (see its " +
-                        "README), CAT-Translate's from a conversion on a computer (#93); M2M100 downloads from " +
-                        "Hugging Face. Close the player first: Parakeet is unloaded while it runs.",
+                        "README); the others download from Hugging Face, and CAT-Translate is the lookups' own. Close the player first: Parakeet is unloaded while it runs.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text("Models", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
@@ -90,6 +91,7 @@ fun TranslationBenchmarkDialog(
                         },
                     )
                 }
+                CatLine(state.catReady, state.busy, actions.onDownloadCat)
                 Text("Compare", style = MaterialTheme.typography.labelMedium)
                 FlowRow {
                     for (variant in TranslationBenchmark.VARIANTS) {
@@ -186,6 +188,25 @@ private fun ModelLine(
         }
         if (missing.size < model.files.size) {
             TextButton(enabled = !busy, onClick = { actions.onDelete(model) }) { Text("Delete") }
+        }
+    }
+}
+
+/** The lookups' CAT-Translate (#93), deleted in Settings: [ready] or not, or null where it can't run. */
+@Composable
+private fun CatLine(ready: Boolean?, busy: Boolean, onDownload: () -> Unit) {
+    val model = LlmModels.CAT
+    FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
+        val status = when (ready) {
+            true -> "ready ✓"
+            false -> "not loaded"
+            null -> "can't run on this device"
+        }
+        Text("${model.name} en→ja: $status", style = MaterialTheme.typography.bodySmall)
+        if (ready == false) {
+            TextButton(enabled = !busy, onClick = onDownload) {
+                Text("Download ${model.downloadBytes / 1_000_000} MB")
+            }
         }
     }
 }

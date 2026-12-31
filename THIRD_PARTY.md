@@ -60,7 +60,7 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | What | Licence |
 |---|---|
 | [sherpa-onnx (Android AAR, fetched by the build with a pinned SHA-256; bundles ONNX Runtime, MIT)](https://github.com/k2-fsa/sherpa-onnx) | Apache-2.0 |
-| [llama.cpp (source, fetched with a pinned SHA-256 and built into debug builds only, for the translation benchmark)](https://github.com/ggml-org/llama.cpp) | MIT |
+| [llama.cpp (source, fetched with a pinned SHA-256 and built into the arm64 library, for sentence translation in Japanese lookups)](https://github.com/ggml-org/llama.cpp) | MIT |
 | [Gradle wrapper](https://gradle.org/) | Apache-2.0 |
 
 ## Build plugins
@@ -91,6 +91,7 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | [Dictionary pack en-ja: Japanese Wiktionary's English entries and English Wiktionary's Japanese translations via wiktextract (kaikki.org), and JMdict glosses reversed (Electronic Dictionary Research and Development Group), built by dictpack](https://github.com/igarashitm/dictpack) | CC BY-SA 4.0 and GFDL (Wiktionary); CC BY-SA 4.0 (JMdict, EDRDG licence) |
 | [ML Kit translation and language models, downloaded by ML Kit](https://developers.google.com/ml-kit/terms) | ML Kit Terms of Service |
 | [Gemini Nano, managed by Android AICore](https://developer.android.com/ai/gemini-nano) | Google terms for AICore and Gemini Nano |
+| [Tokenizer of CAT-Translate 0.8B, from CyberAgent's original model](https://huggingface.co/cyberagent/CAT-Translate-0.8b) | MIT (CyberAgent AI Lab) |
 
 ### Speech recognition and language models
 
@@ -104,6 +105,7 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | [Qwen3 1.7B (4-bit)](https://huggingface.co/litert-community/Qwen3-1.7B) | Apache-2.0 | debug LLM lookup benchmark |
 | [Qwen2.5 1.5B Instruct (8-bit)](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct) | Apache-2.0 | debug LLM lookup benchmark |
 | [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | Apache-2.0 | app (on-device lookups, beta) and debug benchmark |
+| [CAT-Translate 0.8B](https://huggingface.co/mmnga-o/CAT-Translate-0.8b-gguf) | MIT (CyberAgent AI Lab) | app (Japanese lookups, beta) and debug benchmark |
 
 ## Debug-only data
 

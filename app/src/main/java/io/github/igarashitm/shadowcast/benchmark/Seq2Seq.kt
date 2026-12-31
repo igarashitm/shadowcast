@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast.benchmark
 
+import io.github.igarashitm.shadowcast.ai.SentencePiece
 import org.json.JSONObject
 
 /**

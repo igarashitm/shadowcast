@@ -6,6 +6,8 @@ import io.github.igarashitm.shadowcast.language.LanguageFeatures
 import io.github.igarashitm.shadowcast.language.WordForm
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.collect
@@ -39,6 +41,8 @@ data class LookupRequest(
     val search: ClipSearch? = null,
     /** How many transcript words were selected, to offer a standard voice for one or two (#65). */
     val wordCount: Int = 0,
+    /** The sentence the selection is in, for translating it (#93); null for lookups from an answer. */
+    val sentence: String? = null,
 )
 
 /**
@@ -91,6 +95,12 @@ sealed interface AnswerSection {
     /** The explanation in context from [source]; no [lines] yet while it is being asked. */
     data class Explanation(val source: LookupSource, override val lines: List<AnswerLine>) : AnswerSection
 
+    /**
+     * The sentence the expression is in, translated by [source] (#93), below the dictionary entry;
+     * no [lines] yet while it is being translated.
+     */
+    data class Sentence(val source: LookupSource, override val lines: List<AnswerLine>) : AnswerSection
+
     /** A translation of the expression and its sentence, when no model answers. */
     data class Translation(override val lines: List<AnswerLine>) : AnswerSection
 
@@ -132,10 +142,14 @@ sealed interface LookupUpdate {
     /**
      * Nothing explains [expression]: no dictionary entry, and no model answering. [multiWord]
      * selections are told to try fewer words. A machine [translation] of the expression and its
-     * sentence still shows below, when there is one.
+     * sentence still shows below, when there is one; [translatedBy] a model, it's the sentence's only.
      */
-    data class NoEntry(val expression: String, val multiWord: Boolean, val translation: List<AnswerLine>) :
-        LookupUpdate
+    data class NoEntry(
+        val expression: String,
+        val multiWord: Boolean,
+        val translation: List<AnswerLine>,
+        val translatedBy: LookupSource? = null,
+    ) : LookupUpdate
 }
 
 /**
@@ -148,12 +162,16 @@ sealed interface LookupUpdate {
  * On-device models explain in English too, but translate their own answer by default ([AnswerPath];
  * some may answer in the lookup language directly, #83). Such an answer is checked and translated
  * with ML Kit only when it isn't in the lookup language ([AnswerLanguage]), Gemini Nano's too.
+ *
+ * English looked up in Japanese without Gemini Nano gets its sentence translated instead of an
+ * explanation, where [SentenceTranslation] has a model for it (#93).
  */
 class LookupEngine(
     private val explainer: Explainer,
     private val translator: Translator,
     private val log: Logger = Logger.debugLog("Lookup"),
     private val answerLanguage: AnswerLanguage = AnswerLanguage(),
+    private val sentences: SentenceTranslation? = null,
     private val dictionary: DictionarySource = DictionarySource { null },
 ) {
     /**
@@ -182,6 +200,7 @@ class LookupEngine(
             )
         }
         if (entry != null) emit(LookupUpdate.Answer(entry, done = false))
+        if (translateSentence(request, entry)) return@flow
         if (found == null || entry == null || !offersSenses(request, found, sensePick)) {
             explain(request, found, entry, geminiPath)
             return@flow
@@ -193,6 +212,43 @@ class LookupEngine(
             pick = pickSense(request, found, entry, geminiPicks, geminiFailed = true)
         }
         if (!pick.done) explain(request, found, entry, geminiPath, pick.geminiFailed)
+    }
+
+    /**
+     * Translates [request]'s sentence below the dictionary [entry], where a model is there to do it
+     * (#93), in place of an explanation. False when there's none or it failed: the card is back at
+     * the entry then, and the lookup goes on without it.
+     */
+    private suspend fun FlowCollector<LookupUpdate>.translateSentence(
+        request: LookupRequest,
+        entry: List<AnswerSection>?,
+    ): Boolean {
+        val model = sentences?.modelFor(request) ?: return false
+        val source = LookupSource.OnDevice(model.modelName.orEmpty())
+        emit(LookupUpdate.Limited(LookupMessage.GeminiUnavailable))
+        emit(LookupUpdate.Answer(entry.orEmpty() + AnswerSection.Sentence(source, emptyList()), done = false))
+        val text = try {
+            sentences.translate(model, request)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            log.w("${model.modelName} couldn't translate the sentence", e)
+            null
+        }
+        if (text == null) {
+            emit(LookupUpdate.Answer(entry.orEmpty(), done = false))
+            return false
+        }
+        val lines = listOf(AnswerLine(null, text, request.answer))
+        emit(
+            if (entry == null) {
+                LookupUpdate.NoEntry(request.expression, isMultiWord(request), lines, source)
+            } else {
+                LookupUpdate.Answer(entry + AnswerSection.Sentence(source, lines), done = true)
+            },
+        )
+        return true
     }
 
     /**

@@ -1,5 +1,6 @@
 package io.github.igarashitm.shadowcast
 
+import android.app.ActivityManager
 import android.app.Application
 import android.os.storage.StorageManager
 import android.security.NetworkSecurityPolicy
@@ -111,7 +112,16 @@ class AppContainer(app: Application) {
 
     /** Lookups without Gemini Nano, with a downloaded open model (#43). */
     val onDeviceLookup: OnDeviceLookupModel by lazy {
-        OnDeviceLookupModel(llmModels, LlmRuntimes.create(), parakeet.engine, app.cacheDir, appScope)
+        val memory = app.getSystemService(ActivityManager::class.java)
+        OnDeviceLookupModel(
+            llmModels,
+            LlmRuntimes.create(),
+            LlmRuntimes.translating(),
+            parakeet.engine,
+            app.cacheDir,
+            appScope,
+            lowMemory = { ActivityManager.MemoryInfo().also(memory::getMemoryInfo).lowMemory },
+        )
     }
     val dictionaries: DictionaryStore by lazy {
         DictionaryStore(File(app.filesDir, "dictionaries"), downloader) { url -> smallDownload(url) }
@@ -162,18 +172,32 @@ class ShadowcastApplication :
         container.appScope.launch(Dispatchers.IO) {
             container.asrModels.deleteRemoved()
             container.llmModels.deleteRemoved()
+            val benchmarks = File(filesDir, "models/translation")
+            container.llmModels.adoptCat(File(benchmarks, "cat-translate-0.8b-q4_k_m"))
+            // The benchmark's LiteRT-LM files of it, up to 850 MB that nothing shows or uses any more.
+            for (old in listOf("int4", "int8")) File(benchmarks, "cat-translate-0.8b-$old").deleteRecursively()
         }
         DictionaryUpdateWorker.schedule(this, settings.dictionaryAutoUpdate)
         SyncWorker.schedule(this, enabled = settings.syncFile.isNotEmpty())
     }
 
-    /** Leaving the app's screens frees the Parakeet model's memory when nothing is transcribing. */
+    /**
+     * Leaving the app's screens frees the Parakeet model's memory when nothing is transcribing, and the
+     * lookup model's; the latter goes as soon as memory runs short too, which Android 12 and 13 report.
+     */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_UI_HIDDEN) {
             container.parakeet.engine.onBackground()
             container.onDeviceLookup.onBackground()
+        } else if (level >= RUNNING_LOW) {
+            container.onDeviceLookup.onLowMemory()
         }
+    }
+
+    private companion object {
+        /** `TRIM_MEMORY_RUNNING_LOW`, deprecated because Android 14 stopped sending it. */
+        const val RUNNING_LOW = 10
     }
 }
 

@@ -16,7 +16,12 @@ sealed interface LookupStatus {
     data class Unavailable(val message: LookupMessage) : LookupStatus
 
     /** No dictionary entry and no model for [expression] ([LookupUpdate.NoEntry]); [translation] may follow. */
-    data class NoEntry(val expression: String, val multiWord: Boolean, val translation: List<AnswerLine>) : LookupStatus
+    data class NoEntry(
+        val expression: String,
+        val multiWord: Boolean,
+        val translation: List<AnswerLine>,
+        val translatedBy: LookupSource? = null,
+    ) : LookupStatus
 }
 
 /**
@@ -104,6 +109,10 @@ data class LookupStack(val cards: List<LookupCard>, val selection: AnswerSelecti
                         )
 
                         is AnswerSection.InContext -> section.copy(
+                            lines = listOf(AnswerLine.note(AnswerNote.AskedGemini)),
+                        )
+
+                        is AnswerSection.Sentence -> section.copy(
                             lines = listOf(AnswerLine.note(AnswerNote.AskedGemini)),
                         )
 
@@ -226,6 +235,7 @@ fun List<AnswerSection>.sectionsWithWords(breaker: WordBreaker): List<AnswerSect
         is AnswerSection.Explanation -> section.copy(lines = section.lines.withWords(breaker))
         is AnswerSection.Translation -> section.copy(lines = section.lines.withWords(breaker))
         is AnswerSection.InContext -> section.copy(lines = section.lines.withWords(breaker))
+        is AnswerSection.Sentence -> section.copy(lines = section.lines.withWords(breaker))
     }
 }
 

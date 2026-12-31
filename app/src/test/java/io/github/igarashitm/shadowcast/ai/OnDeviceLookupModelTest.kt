@@ -84,6 +84,26 @@ class OnDeviceLookupModelTest {
         }
     }
 
+    /** The translating model's runtime, whose events say so. */
+    private val translating = object : LlmRuntime {
+        override val name = "fake translator"
+        override val available get() = canTranslate
+
+        override fun load(model: File, cacheDir: File, gpu: Boolean) = object : LoadedLlm {
+            override fun answer(prompt: String): Flow<String> = flow {
+                events += "translate $prompt"
+                if (prompt == "slow") awaitCancellation()
+                emit("訳")
+            }
+
+            override fun close() {
+                events += "translator closed"
+            }
+        }
+    }
+    private var canTranslate = true
+    private var lowMemory = false
+
     private val downloader = AudioDownloader(OkHttpClient()) { Long.MAX_VALUE }
 
     private val parakeet: ParakeetEngine by lazy {
@@ -114,14 +134,20 @@ class OnDeviceLookupModelTest {
         val modelDir = folder.newFolder("llm")
         val model = LlmModels.OFFERED.first { it.role == LlmModel.Role.DEFAULT }
         RandomAccessFile(File(modelDir, model.file), "rw").use { it.setLength(model.bytes) }
+        for (file in LlmModels.CAT.files) {
+            RandomAccessFile(File(modelDir, file.name), "rw").use {
+                it.setLength(file.bytes)
+            }
+        }
         OnDeviceLookupModel(
             LlmModelStore(modelDir, downloader),
             runtime,
+            translating,
             parakeet,
             folder.newFolder("cache"),
             scope,
             idleMs,
-        )
+        ) { lowMemory }
     }
 
     private fun model() = checkNotNull(lookups.forLookup("en", enabled = true, chosen = null))
@@ -166,6 +192,42 @@ class OnDeviceLookupModelTest {
         withTimeout(TIMEOUT_MS) { while ("closed" !in events) delay(10) }
         model.generate("again").first()
         assertEquals("loaded again after the release", 2, loads)
+    }
+
+    @Test
+    fun onlyOneOfTheExplainingAndTheTranslatingModelIsLoaded() = runBlocking {
+        val translator = checkNotNull(lookups.translator())
+        model().generate("one").toList()
+        assertEquals(listOf("訳"), translator.generate("a sentence").toList())
+        translator.generate("another").toList()
+        model().generate("two").toList()
+        assertEquals(
+            listOf(
+                "start one",
+                "end one",
+                "closed",
+                "translate a sentence",
+                "translate another",
+                "translator closed",
+                "start two",
+                "end two",
+            ),
+            events.toList(),
+        )
+    }
+
+    @Test
+    fun shortMemoryReleasesTheTranslatorRightAfterItsAnswer() = runBlocking {
+        lowMemory = true
+        checkNotNull(lookups.translator()).generate("a sentence").toList()
+        withTimeout(TIMEOUT_MS) { while ("translator closed" !in events) delay(10) }
+    }
+
+    @Test
+    fun aDeviceThatCantRunTheTranslatorHasNone() {
+        canTranslate = false
+        assertEquals(null, lookups.translator())
+        assertFalse(lookups.canTranslate)
     }
 
     /** Nothing kept the model's memory free before: a cancelled answer started no idle time, and a cancelled load lost the model. */

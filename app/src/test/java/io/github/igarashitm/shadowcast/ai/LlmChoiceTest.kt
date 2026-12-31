@@ -106,4 +106,19 @@ class LlmChoiceTest {
             assertEquals(model.id, io.github.igarashitm.shadowcast.lookup.AnswerPath.ENGLISH_SELF, model.answerPath)
         }
     }
+
+    @Test
+    fun theTranslatorIsOfferedUntilItsInstalledOrDeclined() {
+        val offer = LlmChoice.offerTranslator(emptySet(), setOf(LlmChoice.FIRST_USE, "en"))
+        assertEquals(LlmChoice.Offer.Translator(LlmModels.CAT), offer)
+        assertNull(LlmChoice.offerTranslator(setOf(LlmModels.CAT.id), emptySet()))
+        assertNull(LlmChoice.offerTranslator(emptySet(), setOf(LlmChoice.declineKey(checkNotNull(offer)))))
+    }
+
+    /** It only translates, so it never explains a lookup, even when it's the only model there. */
+    @Test
+    fun theTranslatorNeverExplains() {
+        assertNull(LlmChoice.forLookup("en", LlmModels.CAT.id, setOf(LlmModels.CAT.id)))
+        assertTrue(LlmModels.CAT !in LlmModels.OFFERED)
+    }
 }

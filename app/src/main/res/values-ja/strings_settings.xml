@@ -127,6 +127,9 @@
     <string name="settings_llm_advice_fits">この端末へのおすすめです。</string>
     <string name="settings_llm_advice_low_memory">この端末のメモリに合わせたおすすめです。大きいモデルにはメモリが足りません。</string>
     <string name="settings_llm_advice_slow">大きいモデルはこの端末では遅すぎたため、こちらをおすすめします。</string>
+    <string name="settings_llm_translator_title">日本語で調べるときの文の翻訳</string>
+    <string name="settings_llm_translator_summary">英語の単語を日本語で調べると、説明の代わりに、辞書の項目の下に文の日本語訳を表示します。</string>
+    <string name="settings_credits_use_translator">日本語で調べるときの文の翻訳（端末内のモデル、ベータ）</string>
     <string name="settings_credits_use_llm">単語検索の説明（端末内のモデル、ベータ）</string>
     <string name="settings_pause_to_repeat_summary">フレーズごとに再生が一時停止するので、聞いたフレーズを声に出して繰り返せます。そのあと続きが再生されます。画面がオフでも動作します。フレーズのくり返しが優先され、広告は止まらずに再生されます。</string>
     <string name="settings_pause_to_repeat_gap">フレーズ後の一時停止</string>

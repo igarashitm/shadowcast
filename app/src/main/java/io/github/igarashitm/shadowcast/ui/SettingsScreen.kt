@@ -614,11 +614,13 @@ class OnDeviceModelsState(
     val onChoose: (LlmModel) -> Unit,
     val onDownload: (LlmModel) -> Unit,
     val onDelete: (LlmModel) -> Unit,
+    /** Whether this device can run the model that translates Japanese lookups' sentences (#93). */
+    val canTranslate: Boolean = false,
 )
 
 /**
  * "An on-device model (beta)" and, when it's on, the general models to choose from:
- * one for every language, the device's advice marked (#43).
+ * one for every language, the device's advice marked (#43); then the one for Japanese lookups.
  */
 @Composable
 private fun OnDeviceModels(
@@ -644,7 +646,7 @@ private fun OnDeviceModels(
             },
             detail = stringResource(
                 R.string.settings_llm_model_detail,
-                stringResource(R.string.common_megabytes, Formats.megabytes(model.bytes)),
+                stringResource(R.string.common_megabytes, Formats.megabytes(model.downloadBytes)),
                 model.licence,
             ),
             selected = chosen == model.id,
@@ -668,6 +670,38 @@ private fun OnDeviceModels(
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    if (models.canTranslate) SentenceTranslator(models)
+}
+
+/** The model that translates an English lookup's sentence into Japanese (#93): nothing to choose, only its download. */
+@Composable
+private fun SentenceTranslator(models: OnDeviceModelsState) {
+    val model = LlmModels.CAT
+    val state = models.states[model.id] ?: ModelState.Missing
+    Subheading(stringResource(R.string.settings_llm_translator_title))
+    Text(
+        stringResource(R.string.settings_llm_translator_summary),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+    ModelRow(
+        title = model.name,
+        detail = stringResource(
+            R.string.settings_llm_model_detail,
+            stringResource(R.string.common_megabytes, Formats.megabytes(model.downloadBytes)),
+            model.licence,
+        ),
+        selected = false,
+        state = state,
+        onSelect = {},
+        action = if (state is ModelState.Ready) {
+            ModelAction(stringResource(R.string.common_delete), whenReady = true) { models.onDelete(model) }
+        } else {
+            ModelAction(stringResource(R.string.common_download)) { models.onDownload(model) }
+        },
+        choosable = false,
     )
 }
 

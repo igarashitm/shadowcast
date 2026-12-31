@@ -114,4 +114,14 @@ class LookupSheetOffersTest {
         compose.onNodeWithText("Download").performClick()
         assertEquals(listOf("model"), calls)
     }
+
+    @Test
+    fun theTranslatorsOfferShowsItsSizeAndLicence() {
+        show(llmOffer = LlmChoice.Offer.Translator(LlmModels.CAT))
+        compose.onNodeWithText(
+            "Translate the sentence into Japanese on this device with CAT-Translate 0.8B (530 MB, MIT licence, beta).",
+        ).assertExists()
+        compose.onNodeWithText("Download").performClick()
+        assertEquals(listOf("model"), calls)
+    }
 }

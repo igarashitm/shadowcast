@@ -4,6 +4,7 @@
 #include <jni.h>
 #include <sys/auxv.h>
 
+#include <atomic>
 #include <vector>
 
 #include "llama.h"
@@ -13,7 +14,7 @@
 #endif
 
 #define NATIVE(type, name) \
-    extern "C" JNIEXPORT type JNICALL Java_io_github_igarashitm_shadowcast_benchmark_CatLlamaNative_##name
+    extern "C" JNIEXPORT type JNICALL Java_io_github_igarashitm_shadowcast_ai_CatLlamaNative_##name
 
 namespace {
 
@@ -22,6 +23,8 @@ struct Cat {
     llama_context *context;
     llama_batch_ext *batch;
     int vocab;
+    // Set from another thread to end `generate` early.
+    std::atomic<bool> stopped;
 };
 
 void release(Cat *cat) {
@@ -73,6 +76,8 @@ NATIVE(jlong, load)(JNIEnv *env, jobject, jstring path, jint threads, jint token
         params.n_batch = tokens;
         params.n_threads = threads;
         params.n_threads_batch = threads;
+        params.abort_callback = [](void *data) { return static_cast<Cat *>(data)->stopped.load(); };
+        params.abort_callback_data = cat;
         cat->context = llama_init_from_model(cat->model, params);
         cat->vocab = llama_vocab_n_tokens(llama_model_get_vocab(cat->model));
     }
@@ -82,7 +87,7 @@ NATIVE(jlong, load)(JNIEnv *env, jobject, jstring path, jint threads, jint token
     return 0;
 }
 
-// The ids after `prompt`, each the most likely one, until `end` or `max`; null if decoding fails.
+// The ids after `prompt`, each the most likely one, until `end` or `max`; null if decoding fails or is stopped.
 NATIVE(jintArray, generate)(JNIEnv *env, jobject, jlong handle, jintArray prompt, jint max, jint end) {
     Cat *cat = reinterpret_cast<Cat *>(handle);
     std::vector<llama_token> ids(env->GetArrayLength(prompt));
@@ -91,6 +96,7 @@ NATIVE(jintArray, generate)(JNIEnv *env, jobject, jlong handle, jintArray prompt
     llama_memory_clear(llama_get_memory(cat->context), true);
     llama_pos position = 0;
     while (static_cast<int>(out.size()) < max) {
+        if (cat->stopped) return nullptr;
         if (!decode(cat, ids.data(), static_cast<int>(ids.size()), position)) return nullptr;
         position += static_cast<llama_pos>(ids.size());
         const float *logits = llama_get_logits_ith(cat->context, -1);
@@ -106,6 +112,11 @@ NATIVE(jintArray, generate)(JNIEnv *env, jobject, jlong handle, jintArray prompt
     jintArray result = env->NewIntArray(static_cast<jsize>(out.size()));
     if (result) env->SetIntArrayRegion(result, 0, static_cast<jsize>(out.size()), out.data());
     return result;
+}
+
+// Stops the generation that runs now, within a few milliseconds, or with false lets the next one run.
+NATIVE(void, stop)(JNIEnv *, jobject, jlong handle, jboolean stopped) {
+    reinterpret_cast<Cat *>(handle)->stopped = stopped;
 }
 
 NATIVE(void, free)(JNIEnv *, jobject, jlong handle) { release(reinterpret_cast<Cat *>(handle)); }

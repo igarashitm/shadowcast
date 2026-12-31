@@ -68,6 +68,7 @@ import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.LookupUpdates
 import io.github.igarashitm.shadowcast.lookup.SelectionLookup
 import io.github.igarashitm.shadowcast.lookup.SensePickSetting
+import io.github.igarashitm.shadowcast.lookup.SentenceTranslation
 import io.github.igarashitm.shadowcast.lookup.StandardVoice
 import io.github.igarashitm.shadowcast.lookup.WordBreaker
 import io.github.igarashitm.shadowcast.lookup.sectionsWithWords
@@ -352,6 +353,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         app.container.translator,
         answerLanguage = AnswerLanguage(app.container.languageIdentifier),
         dictionary = app.container.dictionaries,
+        sentences = SentenceTranslation(modelGate) {
+            val model = if (settings.current.onDeviceLlm) app.container.onDeviceLookup.translator() else null
+            model?.takeUnless { SentenceTranslation.hasGemini(gemini) }
+        },
     )
 
     private val translator = app.container.translator
@@ -1857,14 +1862,10 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Declines the card's model offer for good: the first-use one, or the one for its language. */
+    /** Declines the card's model offer for good ([LlmChoice.declineKey]). */
     fun dismissLlmOffer() {
         val offer = _state.value.llmOffer ?: return
-        val key = when (offer) {
-            is LlmChoice.Offer.FirstUse -> LlmChoice.FIRST_USE
-            is LlmChoice.Offer.BetterFor -> offer.language
-        }
-        settings.update { it.copy(declinedLlmOffers = it.declinedLlmOffers + key) }
+        settings.update { it.copy(declinedLlmOffers = it.declinedLlmOffers + LlmChoice.declineKey(offer)) }
         _state.update { it.copy(llmOffer = null) }
     }
 
@@ -1882,19 +1883,28 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Offers an on-device model on the card (#43) when the beta is on and Gemini Nano won't
      * explain this lookup: the general model at first use, then a better one for the lookup's
-     * language if the catalogue has one. Never a silent switch.
+     * language if the catalogue has one. English looked up in Japanese on a device without Gemini
+     * Nano is offered the model that translates its sentence instead (#93). Never a silent switch.
      */
     private fun offerLlm(request: LookupRequest) {
         val s = settings.current
         if (!s.onDeviceLlm) return
+        val container = getApplication<Application>().container
         viewModelScope.launch {
+            val translates = SentenceTranslation.appliesTo(request) && container.onDeviceLookup.canTranslate &&
+                !SentenceTranslation.hasGemini(gemini)
+            if (translates) {
+                val offer = LlmChoice.offerTranslator(container.llmModels.installed(), s.declinedLlmOffers)
+                _state.update { it.copy(llmOffer = offer) }
+                return@launch
+            }
             val geminiAnswers = s.useGeminiNano &&
                 runCatching { gemini.availability() }.getOrNull().let {
                     it != null &&
                         it != LanguageModel.Availability.UNAVAILABLE
                 }
             if (geminiAnswers) return@launch
-            val installed = getApplication<Application>().container.llmModels.installed()
+            val installed = container.llmModels.installed()
             val offer = LlmChoice.offer(
                 request.source.code,
                 s.onDeviceLlmModel.ifEmpty { null },

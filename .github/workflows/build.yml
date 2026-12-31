@@ -111,7 +111,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-      # For llama.cpp in the translation benchmark (buildLlamaCpp); the build leaves it out without them.
+      # For llama.cpp (Japanese lookups, BuildLlamaCpp); a debug build leaves it out without them.
       - name: NDK and CMake
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865" "cmake;3.31.6" > /dev/null

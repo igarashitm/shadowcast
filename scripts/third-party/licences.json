@@ -33,7 +33,7 @@
   },
   "fetched": [
     {"name": "sherpa-onnx (Android AAR, fetched by the build with a pinned SHA-256; bundles ONNX Runtime, MIT)", "licence": "Apache-2.0", "url": "https://github.com/k2-fsa/sherpa-onnx"},
-    {"name": "llama.cpp (source, fetched with a pinned SHA-256 and built into debug builds only, for the translation benchmark)", "licence": "MIT", "url": "https://github.com/ggml-org/llama.cpp"},
+    {"name": "llama.cpp (source, fetched with a pinned SHA-256 and built into the arm64 library, for sentence translation in Japanese lookups)", "licence": "MIT", "url": "https://github.com/ggml-org/llama.cpp"},
     {"name": "Gradle wrapper", "licence": "Apache-2.0", "url": "https://gradle.org/"}
   ],
   "bundled": [
@@ -47,7 +47,8 @@
     {"name": "Dictionary pack ja-en: JMdict by the Electronic Dictionary Research and Development Group, built by dictpack", "licence": "CC BY-SA 4.0 (EDRDG licence)", "url": "https://www.edrdg.org/edrdg/licence.html"},
     {"name": "Dictionary pack en-ja: Japanese Wiktionary's English entries and English Wiktionary's Japanese translations via wiktextract (kaikki.org), and JMdict glosses reversed (Electronic Dictionary Research and Development Group), built by dictpack", "licence": "CC BY-SA 4.0 and GFDL (Wiktionary); CC BY-SA 4.0 (JMdict, EDRDG licence)", "url": "https://github.com/igarashitm/dictpack"},
     {"name": "ML Kit translation and language models, downloaded by ML Kit", "licence": "ML Kit Terms of Service", "url": "https://developers.google.com/ml-kit/terms"},
-    {"name": "Gemini Nano, managed by Android AICore", "licence": "Google terms for AICore and Gemini Nano", "url": "https://developer.android.com/ai/gemini-nano"}
+    {"name": "Gemini Nano, managed by Android AICore", "licence": "Google terms for AICore and Gemini Nano", "url": "https://developer.android.com/ai/gemini-nano"},
+    {"name": "Tokenizer of CAT-Translate 0.8B, from CyberAgent's original model", "licence": "MIT (CyberAgent AI Lab)", "url": "https://huggingface.co/cyberagent/CAT-Translate-0.8b"}
   ],
   "debug": [
     {"name": "FLEURS ja test set (ASR benchmark)", "licence": "CC BY 4.0", "url": "https://huggingface.co/datasets/google/fleurs"},

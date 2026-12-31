@@ -72,6 +72,27 @@ object LlmChoice {
 
         /** A model better for [language] than the general one, which the user can choose to download. */
         data class BetterFor(override val model: LlmModel, val language: String) : Offer
+
+        /** The model that translates the sentence of a Japanese lookup (#93). */
+        data class Translator(override val model: LlmModel) : Offer
+    }
+
+    /** Key under which a declined [Offer.Translator] is remembered. */
+    const val TRANSLATOR = "translator"
+
+    /**
+     * What a lookup that [LlmModels.CAT] would translate offers: CAT, or nothing once it's
+     * [installed] or was declined ([dismissed]). Not a general model instead, whose Japanese
+     * answers weren't usable on the devices this is for.
+     */
+    fun offerTranslator(installed: Set<String>, dismissed: Set<String>): Offer? =
+        Offer.Translator(LlmModels.CAT).takeIf { it.model.id !in installed && TRANSLATOR !in dismissed }
+
+    /** The key under which declining [offer] is remembered. */
+    fun declineKey(offer: Offer): String = when (offer) {
+        is Offer.FirstUse -> FIRST_USE
+        is Offer.BetterFor -> offer.language
+        is Offer.Translator -> TRANSLATOR
     }
 
     /** Key under which a declined first-use offer is remembered; a declined language uses its own code. */
