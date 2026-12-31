@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -33,6 +36,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -112,138 +116,188 @@ fun DebugScreen(
     val lines by DebugLog.lines.collectAsStateWithLifecycle()
     val enabled by DebugLog.enabled.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
-
-    LaunchedEffect(lines.size) {
-        if (lines.isNotEmpty()) listState.scrollToItem(lines.lastIndex)
-    }
+    FollowNewLines(listState, lines)
 
     Scaffold(
         topBar = {
             TopAppBar(
                 navigationIcon = { TextButton(onClick = onBack) { Text("‹ Back") } },
-                title = { Text("Debug log") },
+                title = { Text("Debug") },
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Show diagnostics on player screen", Modifier.weight(1f))
-                Switch(checked = enabled, onCheckedChange = { DebugLog.setEnabled(context, it) })
-            }
-            AnswerPathRow("Lookups: answer path for Gemini Nano", "Default (by language)", geminiPath, onGeminiPath)
-            AnswerPathRow(
-                "Lookups: answer path for on-device models",
-                "Default (the catalogue's)",
-                answerPath,
-                onAnswerPath,
-            )
-            ChoiceRow(
-                "Lookups: pick a dictionary sense in context (#85)",
-                SensePickSetting.entries,
-                sensePick,
-                { SENSE_PICK_LABELS.getValue(it) },
-                onSensePick,
-            )
-            askGemini?.let { AskGeminiRows(it) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Parakeet: count recognition as 10× slower (tries the speed note)", Modifier.weight(1f))
-                Switch(checked = slowParakeet, onCheckedChange = onSlowParakeet)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Speakers: center embeddings on the episode's mean in the final pass", Modifier.weight(1f))
-                Switch(checked = centerSpeakers, onCheckedChange = onCenterSpeakers)
-            }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-            ) {
-                Button(onClick = { copyToClipboard(context, fullReport(context)) }) { Text("Copy all") }
-                OutlinedButton(onClick = { share(context, fullReport(context)) }) { Text("Share") }
-                TextButton(onClick = DebugLog::clear) { Text("Clear") }
-            }
-            OutlinedButton(onClick = onTranslationInputReport) { Text("Translation input report (open episode)") }
-            if (onLoadDictionary != null) {
-                OutlinedButton(onClick = { dictionaryPicker.launch(arrayOf("*/*")) }) {
-                    Text("Load dictionary pack from file…")
-                }
-            }
-            if (hasTestPodcast) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                ) {
-                    OutlinedButton(onClick = onOpenTestPodcast) { Text("Open test podcast") }
-                    OutlinedButton(onClick = onTimingReport) { Text("Timing report") }
-                }
-            } else {
-                Text(
-                    "Test podcast not bundled in this build (generate it with scripts/test-podcast).",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (benchmark != null) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            onOpenBenchmark()
-                            showBenchmark = true
-                        },
-                    ) { Text("ASR benchmark…") }
-                    OutlinedButton(onClick = onSpeakerReport) { Text("Speaker report") }
-                }
-            }
-            if (llmBenchmark != null) {
-                OutlinedButton(
-                    onClick = {
-                        onOpenLlmBenchmark()
-                        showLlmBenchmark = true
-                    },
-                    modifier = Modifier.padding(bottom = 4.dp),
-                ) { Text("LLM lookup benchmark…") }
-            }
-            if (translationBenchmark != null) {
-                OutlinedButton(
-                    onClick = {
-                        onOpenTranslationBenchmark()
-                        showTranslationBenchmark = true
-                    },
-                    modifier = Modifier.padding(bottom = 4.dp),
-                ) { Text("Translation benchmark…") }
-            }
-            sync?.lastReadAt?.let { readAt ->
-                Text(
-                    "Sync file, last read ${Formats.dateTime(
-                        readAt,
-                    )} (each device's latest write, as old as it was then):\n" +
-                        sync.lastRead.joinToString("\n") { "· " + it.describe() }.ifEmpty { "· no devices yet" },
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
-            Text(
-                "${lines.size} lines · long-press to select text",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SelectionContainer(Modifier.fillMaxSize()) {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                    items(lines) { line ->
+        // One list, so every control can be reached however short the window is.
+        SelectionContainer(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                notSelectable {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Show diagnostics on player screen", Modifier.weight(1f))
+                        Switch(checked = enabled, onCheckedChange = { DebugLog.setEnabled(context, it) })
+                    }
+                    AnswerPathRow(
+                        "Lookups: answer path for Gemini Nano",
+                        "Default (by language)",
+                        geminiPath,
+                        onGeminiPath,
+                    )
+                    AnswerPathRow(
+                        "Lookups: answer path for on-device models",
+                        "Default (the catalogue's)",
+                        answerPath,
+                        onAnswerPath,
+                    )
+                    ChoiceRow(
+                        "Lookups: pick a dictionary sense in context (#85)",
+                        SensePickSetting.entries,
+                        sensePick,
+                        { SENSE_PICK_LABELS.getValue(it) },
+                        onSensePick,
+                    )
+                    askGemini?.let { AskGeminiRows(it) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            line,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            modifier = Modifier.padding(vertical = 2.dp),
+                            "Parakeet: count recognition as 10× slower (tries the speed note)",
+                            Modifier.weight(1f),
+                        )
+                        Switch(checked = slowParakeet, onCheckedChange = onSlowParakeet)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Speakers: center embeddings on the episode's mean in the final pass",
+                            Modifier.weight(1f),
+                        )
+                        Switch(checked = centerSpeakers, onCheckedChange = onCenterSpeakers)
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    ) {
+                        Button(onClick = { copyToClipboard(context, fullReport(context)) }) { Text("Copy all") }
+                        OutlinedButton(onClick = { share(context, fullReport(context)) }) { Text("Share") }
+                        TextButton(onClick = DebugLog::clear) { Text("Clear") }
+                    }
+                    OutlinedButton(onClick = onTranslationInputReport) {
+                        Text("Translation input report (open episode)")
+                    }
+                    if (onLoadDictionary != null) {
+                        OutlinedButton(onClick = { dictionaryPicker.launch(arrayOf("*/*")) }) {
+                            Text("Load dictionary pack from file…")
+                        }
+                    }
+                    if (hasTestPodcast) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        ) {
+                            OutlinedButton(onClick = onOpenTestPodcast) { Text("Open test podcast") }
+                            OutlinedButton(onClick = onTimingReport) { Text("Timing report") }
+                        }
+                    } else {
+                        Text(
+                            "Test podcast not bundled in this build (generate it with scripts/test-podcast).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (benchmark != null) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    onOpenBenchmark()
+                                    showBenchmark = true
+                                },
+                            ) { Text("ASR benchmark…") }
+                            OutlinedButton(onClick = onSpeakerReport) { Text("Speaker report") }
+                        }
+                    }
+                    if (llmBenchmark != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onOpenLlmBenchmark()
+                                showLlmBenchmark = true
+                            },
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        ) { Text("LLM lookup benchmark…") }
+                    }
+                    if (translationBenchmark != null) {
+                        OutlinedButton(
+                            onClick = {
+                                onOpenTranslationBenchmark()
+                                showTranslationBenchmark = true
+                            },
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        ) { Text("Translation benchmark…") }
+                    }
+                    sync?.lastReadAt?.let { readAt ->
+                        Text(
+                            syncText(sync, readAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(bottom = 4.dp),
+                        )
+                    }
+                }
+                notSelectable {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Text("Debug log", style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "${lines.size} lines · long-press to select text",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                items(lines) { line ->
+                    Text(
+                        line,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
                 }
             }
         }
     }
+}
+
+/**
+ * Keeps the newest line in view while the end of the list is: opening the page, or reading the
+ * controls or an earlier line, isn't disturbed by a new one.
+ */
+@Composable
+private fun FollowNewLines(state: LazyListState, lines: List<String>) {
+    var itemsBefore by remember { mutableIntStateOf(LOG_START + lines.size) }
+    LaunchedEffect(lines) {
+        val lastVisible = state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val atEnd = state.canScrollBackward && lastVisible >= itemsBefore - 1
+        itemsBefore = LOG_START + lines.size
+        if (atEnd && lines.isNotEmpty()) state.scrollToItem(itemsBefore - 1)
+    }
+}
+
+/** One item of the page's list outside the text selection, which is for the log's lines. */
+private fun LazyListScope.notSelectable(content: @Composable () -> Unit) {
+    item {
+        DisableSelection {
+            Column { content() }
+        }
+    }
+}
+
+/** The list's items before the first log line: the controls and the log's heading. */
+private const val LOG_START = 2
+
+private fun syncText(sync: SyncStatus, readAt: Long): String {
+    val devices = sync.lastRead.joinToString("\n") { "· " + it.describe() }.ifEmpty { "· no devices yet" }
+    return "Sync file, last read ${Formats.dateTime(readAt)} " +
+        "(each device's latest write, as old as it was then):\n$devices"
 }
 
 private fun fullReport(context: Context): String =

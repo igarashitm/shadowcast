@@ -320,7 +320,7 @@ internal fun PlayerScreen(
                         }
                         if (onShowDebug != null) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.player_debug_log)) },
+                                text = { Text(stringResource(R.string.player_debug)) },
                                 onClick = {
                                     menuOpen = false
                                     onShowDebug()

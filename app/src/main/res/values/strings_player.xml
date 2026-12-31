@@ -13,7 +13,6 @@
     <string name="player_show_device_transcript">Show the on-device transcript</string>
     <string name="player_transcribe_on_device_instead">Transcribe on device instead</string>
     <string name="player_retranscribe_on_device">Re-transcribe on device</string>
-    <string name="player_debug_log">Debug log</string>
     <string name="player_debug">Debug</string>
     <string name="player_copy_log">Copy log</string>
     <!-- The default choice in the spoken-language dialog of an opened file. -->

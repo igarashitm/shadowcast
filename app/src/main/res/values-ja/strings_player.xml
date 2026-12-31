@@ -11,7 +11,6 @@
     <string name="player_show_device_transcript">端末内の文字起こしを表示</string>
     <string name="player_transcribe_on_device_instead">代わりにこの端末で文字起こしする</string>
     <string name="player_retranscribe_on_device">この端末で文字起こしをやり直す</string>
-    <string name="player_debug_log">デバッグログ</string>
     <string name="player_debug">デバッグ</string>
     <string name="player_copy_log">ログをコピー</string>
     <string name="player_study_language">学習する言語</string>

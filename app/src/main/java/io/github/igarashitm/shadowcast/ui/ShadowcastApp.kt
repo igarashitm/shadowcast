@@ -42,7 +42,7 @@ private val BottomBars: WindowInsets
 
 /**
  * Screens: the library (podcasts, Up Next, recent episodes; a podcast's page shows in its tab), the full player, and
- * settings or the debug log on top of any of them. A mini player below the other screens shows the
+ * settings or the Debug page on top of any of them. A mini player below the other screens shows the
  * episode playing, or the one play would resume, whenever something can play.
  */
 @Composable
