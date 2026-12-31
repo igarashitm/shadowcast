@@ -11,10 +11,12 @@ import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Variant
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmarkRunner
+import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmarkSettings
 import io.github.igarashitm.shadowcast.benchmark.TranslationModel
 import io.github.igarashitm.shadowcast.benchmark.TranslationModelStore
 import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.debug.DebugLog
+import io.github.igarashitm.shadowcast.settings.BenchmarkSettingsStore
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -27,9 +29,7 @@ import kotlinx.coroutines.launch
 /** The translation benchmark dialog's state: each model's missing files, and what a run compares. */
 data class TranslationBenchmarkState(
     val missing: Map<TranslationModel, List<String>> = emptyMap(),
-    val variants: Set<Variant> = TranslationBenchmark.VARIANTS.toSet(),
-    val directions: Set<Direction> = Direction.entries.toSet(),
-    val fleursCount: Int = TranslationBenchmark.FLEURS_COUNTS[1],
+    val settings: TranslationBenchmarkSettings = TranslationBenchmarkSettings(),
     val status: String? = null,
     val busy: Boolean = false,
     val report: String? = null,
@@ -53,7 +53,8 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
     /** False in release builds, which show no benchmark. */
     val available: Boolean = (app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
-    private val _state = MutableStateFlow(TranslationBenchmarkState())
+    private val settingsStore = BenchmarkSettingsStore(app)
+    private val _state = MutableStateFlow(TranslationBenchmarkState(settings = settingsStore.translation))
     val state: StateFlow<TranslationBenchmarkState> = _state.asStateFlow()
     private var job: Job? = null
 
@@ -61,15 +62,21 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
         s.copy(missing = TranslationModel.entries.associateWith(runner.store::missing))
     }
 
-    fun toggleVariant(variant: Variant) = _state.update {
+    fun toggleVariant(variant: Variant) = choose {
         it.copy(variants = if (variant in it.variants) it.variants - variant else it.variants + variant)
     }
 
-    fun toggleDirection(direction: Direction) = _state.update {
+    fun toggleDirection(direction: Direction) = choose {
         it.copy(directions = if (direction in it.directions) it.directions - direction else it.directions + direction)
     }
 
-    fun setFleursCount(count: Int) = _state.update { it.copy(fleursCount = count) }
+    fun setFleursCount(count: Int) = choose { it.copy(fleursCount = count) }
+
+    /** Every choice is remembered. */
+    private fun choose(change: (TranslationBenchmarkSettings) -> TranslationBenchmarkSettings) {
+        _state.update { it.copy(settings = change(it.settings)) }
+        settingsStore.translation = _state.value.settings
+    }
 
     fun download(model: TranslationModel) = launchBusy {
         runner.store.download(model) { done, total ->
@@ -105,17 +112,17 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
 
     fun run() {
         val s = _state.value
-        if (s.variants.isEmpty() || s.directions.isEmpty()) return
+        if (s.settings.variants.isEmpty() || s.settings.directions.isEmpty()) return
         launchBusy {
             _state.update { it.copy(status = "Getting the FLEURS transcripts…", report = null) }
-            val sets = TranslationBenchmark.sets(runner.fleurs(s.fleursCount), runner.script())
-                .filter { it.direction in s.directions }
+            val sets = TranslationBenchmark.sets(runner.fleurs(s.settings.fleursCount), runner.script())
+                .filter { it.direction in s.settings.directions }
             val status = { text: String -> _state.update { it.copy(status = text) } }
             status("Pausing transcriptions…")
             val runs = app.container.transcriptionPause.whilePaused {
-                Direction.entries.filter { it in s.directions }.flatMap { direction ->
+                Direction.entries.filter { it in s.settings.directions }.flatMap { direction ->
                     TranslationBenchmark.VARIANTS.filter {
-                        it in s.variants
+                        it in s.settings.variants
                     }.map { runner.run(it, direction, sets, status) }
                 }
             }

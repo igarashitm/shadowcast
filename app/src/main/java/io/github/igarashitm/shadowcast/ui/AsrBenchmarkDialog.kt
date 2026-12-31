@@ -56,8 +56,8 @@ class BenchmarkActions(
 @Composable
 fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val selected = state.models.firstOrNull { it.model.id == state.modelId }
-    val source = state.sources.firstOrNull { it.id == state.sourceId }
+    val selected = state.models.firstOrNull { it.model.id == state.settings.modelId }
+    val source = state.sources.firstOrNull { it.id == state.settings.sourceId }
     val referencePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(actions.onLoadReference)
     }
@@ -103,7 +103,7 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                     FlowRow {
                         for (count in Fleurs.CLIP_COUNTS) {
                             FilterChip(
-                                selected = state.clips == count,
+                                selected = state.settings.clips == count,
                                 enabled = !state.busy,
                                 onClick = { actions.onClips(count) },
                                 label = { Text("$count") },
@@ -118,7 +118,7 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                         FlowRow {
                             for (minutes in BenchmarkSources.START_MINUTES) {
                                 FilterChip(
-                                    selected = state.startMinutes == minutes,
+                                    selected = state.settings.startMinutes == minutes,
                                     enabled = !state.busy,
                                     onClick = { actions.onStartMinutes(minutes) },
                                     label = { Text("$minutes:00") },
@@ -130,7 +130,7 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                         FlowRow {
                             for (minutes in BenchmarkSources.MINUTES) {
                                 FilterChip(
-                                    selected = state.minutes == minutes,
+                                    selected = state.settings.minutes == minutes,
                                     enabled = !state.busy,
                                     onClick = { actions.onMinutes(minutes) },
                                     label = { Text("$minutes min") },
@@ -160,13 +160,13 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = state.mlKit, onCheckedChange = actions.onMlKit, enabled = !state.busy)
+                    Checkbox(checked = state.settings.mlKit, onCheckedChange = actions.onMlKit, enabled = !state.busy)
                     Text("Also run ML Kit Basic on the same audio")
                 }
                 if (state.advancedLanguages.isNotEmpty()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
-                            checked = state.mlKitAdvanced,
+                            checked = state.settings.mlKitAdvanced,
                             onCheckedChange = actions.onMlKitAdvanced,
                             enabled = !state.busy,
                         )
@@ -192,7 +192,7 @@ fun AsrBenchmarkDialog(state: BenchmarkState, actions: BenchmarkActions, onDismi
 
                         else -> OutlinedButton(
                             onClick = actions.onRun,
-                            enabled = source != null && (selected != null || state.mlKit || state.mlKitAdvanced),
+                            enabled = state.canRun,
                         ) { Text("Run") }
                     }
                     if (!state.busy && selected?.downloaded == true) {

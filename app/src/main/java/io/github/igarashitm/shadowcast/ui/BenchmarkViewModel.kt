@@ -10,11 +10,11 @@ import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkReport
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkRunner
+import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkSettings
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkAudio
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSource
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSources
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSpan
-import io.github.igarashitm.shadowcast.benchmark.Fleurs
 import io.github.igarashitm.shadowcast.benchmark.FleursSet
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
 import io.github.igarashitm.shadowcast.benchmark.PublisherReference
@@ -24,6 +24,7 @@ import io.github.igarashitm.shadowcast.container
 import io.github.igarashitm.shadowcast.data.sourceFacts
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.language.Languages
+import io.github.igarashitm.shadowcast.settings.BenchmarkSettingsStore
 import io.github.igarashitm.shadowcast.transcript.TextTranscript
 import io.github.igarashitm.shadowcast.transcript.TimedWord
 import io.github.igarashitm.shadowcast.transcript.TranscriptSource
@@ -41,20 +42,12 @@ import kotlinx.coroutines.withContext
 /** A model in the benchmark's list, and whether its files are on the device. */
 data class BenchmarkModelOption(val model: AsrModel, val downloaded: Boolean)
 
-/** The ASR benchmark dialog's state; [modelId] null means ML Kit Basic only. */
+/** The ASR benchmark dialog's state. */
 data class BenchmarkState(
     val models: List<BenchmarkModelOption> = emptyList(),
     val sources: List<BenchmarkSource> = emptyList(),
-    val modelId: String? = null,
-    val sourceId: String? = null,
-    val minutes: Int = BenchmarkSources.MINUTES[1],
-    /** Where in an episode the run starts (#60), unless a reference file sets it. */
-    val startMinutes: Int = 0,
-    /** How many FLEURS clips a run takes. */
-    val clips: Int = Fleurs.CLIP_COUNTS.first(),
-    val mlKit: Boolean = true,
-    /** Also run ML Kit Advanced (Gemini Nano), offered for the [advancedLanguages] the device has it for. */
-    val mlKitAdvanced: Boolean = false,
+    val settings: AsrBenchmarkSettings = AsrBenchmarkSettings(),
+    /** The languages the device has ML Kit Advanced for; it is offered only when there are any. */
     val advancedLanguages: Set<String> = emptySet(),
     val status: String? = null,
     val busy: Boolean = false,
@@ -70,6 +63,11 @@ data class BenchmarkState(
     /** What the current run covers, e.g. "20 min from 10:00", as it was when the run started; null without a run. */
     val running: String? = null,
 ) {
+    /** There is audio, and at least one engine to run on it. */
+    val canRun: Boolean
+        get() = sources.any { it.id == settings.sourceId } &&
+            (settings.modelId != null || settings.mlKit || (settings.mlKitAdvanced && advancedLanguages.isNotEmpty()))
+
     /** A run begins: nothing of an earlier one is left to copy or save, also if this one is cancelled or fails. */
     fun started(running: String): BenchmarkState = copy(report = null, draftEngines = emptyList(), running = running)
 }
@@ -88,7 +86,8 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
     private val testPodcast = File(app.filesDir, GroundTruth.AUDIO_ASSET)
     private val hasTestPodcast = runCatching { app.assets.list("")?.contains(GroundTruth.AUDIO_ASSET) == true }
         .getOrDefault(false)
-    private val _state = MutableStateFlow(BenchmarkState())
+    private val store = BenchmarkSettingsStore(app)
+    private val _state = MutableStateFlow(BenchmarkState(settings = store.asr))
     val state: StateFlow<BenchmarkState> = _state.asStateFlow()
     private var job: Job? = null
 
@@ -104,13 +103,7 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() {
         viewModelScope.launch {
             val advanced = runner.advancedLanguages(listOf(Languages.ENGLISH, Languages.JAPANESE))
-            _state.update {
-                it.copy(
-                    advancedLanguages = advanced,
-                    mlKitAdvanced =
-                        it.mlKitAdvanced && advanced.isNotEmpty(),
-                )
-            }
+            _state.update { it.copy(advancedLanguages = advanced) }
         }
         viewModelScope.launch {
             val episodes = container.episodes.listOnDevice()
@@ -137,20 +130,28 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
                 s.copy(
                     models = AsrModels.ALL.map { BenchmarkModelOption(it, runner.isDownloaded(it)) },
                     sources = sources,
-                    modelId = s.modelId ?: AsrModels.ALL.first().id,
-                    sourceId = s.sourceId?.takeIf { id -> sources.any { it.id == id } } ?: sources.firstOrNull()?.id,
+                    settings = s.settings.copy(
+                        sourceId = s.settings.sourceId?.takeIf { id -> sources.any { it.id == id } }
+                            ?: sources.firstOrNull()?.id,
+                    ),
                 )
             }
         }
     }
 
-    fun selectModel(id: String?) = _state.update { it.copy(modelId = id) }
+    /** Every choice is remembered; a fallback for audio that is gone isn't, until the next choice. */
+    private fun choose(change: (AsrBenchmarkSettings) -> AsrBenchmarkSettings) {
+        _state.update { it.copy(settings = change(it.settings)) }
+        store.asr = _state.value.settings
+    }
+
+    fun selectModel(id: String?) = choose { it.copy(modelId = id) }
 
     fun selectSource(id: String) {
         if (userReference?.first != id) userReference = null
+        choose { it.copy(sourceId = id) }
         _state.update {
             it.copy(
-                sourceId = id,
                 referenceFile = described(id),
                 referenceHasSpeakers = hasSpeakers(id),
                 referenceSetsSpan = setsSpan(id),
@@ -158,15 +159,15 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setMinutes(minutes: Int) = _state.update { it.copy(minutes = minutes) }
+    fun setMinutes(minutes: Int) = choose { it.copy(minutes = minutes) }
 
-    fun setStartMinutes(minutes: Int) = _state.update { it.copy(startMinutes = minutes) }
+    fun setStartMinutes(minutes: Int) = choose { it.copy(startMinutes = minutes) }
 
-    fun setClips(count: Int) = _state.update { it.copy(clips = count) }
+    fun setClips(count: Int) = choose { it.copy(clips = count) }
 
     /** Reads the owner's reference file for the chosen episode; it stays where it is and is read only now. */
     fun loadReference(uri: Uri) {
-        val sourceId = _state.value.sourceId ?: return
+        val sourceId = _state.value.settings.sourceId ?: return
         launchBusy {
             val text = withContext(Dispatchers.IO) {
                 getApplication<Application>().contentResolver.openInputStream(uri)?.use {
@@ -214,9 +215,9 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
      * speakers as ground truth: real Japanese voices with known speakers.
      */
     fun speakerReport() {
-        val sourceId = _state.value.sourceId ?: return
+        val sourceId = _state.value.settings.sourceId ?: return
         val reference = userReference?.takeIf { it.first == sourceId }?.second ?: return
-        val span = BenchmarkSpan.of(_state.value.startMinutes, _state.value.minutes, reference)
+        val span = BenchmarkSpan.of(_state.value.settings.startMinutes, _state.value.settings.minutes, reference)
         launchBusy {
             started(span.label)
             val episode = container.episodes.get(sourceId) ?: throw IllegalStateException("The episode is gone")
@@ -254,9 +255,9 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
     }?.second?.lines?.any { it.speaker != null && it.startMs != null } ==
         true
 
-    fun setMlKit(on: Boolean) = _state.update { it.copy(mlKit = on) }
+    fun setMlKit(on: Boolean) = choose { it.copy(mlKit = on) }
 
-    fun setMlKitAdvanced(on: Boolean) = _state.update { it.copy(mlKitAdvanced = on) }
+    fun setMlKitAdvanced(on: Boolean) = choose { it.copy(mlKitAdvanced = on) }
 
     fun download() {
         val model = selectedModel() ?: return
@@ -279,12 +280,12 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         val s = _state.value
         val model = selectedModel()
         if (model != null && !runner.isDownloaded(model)) return
-        val sourceId = s.sourceId ?: return
+        val sourceId = s.settings.sourceId ?: return
         val file = userReference?.takeIf { it.first == sourceId }?.second
-        val span = BenchmarkSpan.of(s.startMinutes, s.minutes, file)
+        val span = BenchmarkSpan.of(s.settings.startMinutes, s.settings.minutes, file)
         launchBusy {
-            started(BenchmarkSources.running(sourceId, s.clips, span))
-            val audio = audio(sourceId, s.clips, span, file)
+            started(BenchmarkSources.running(sourceId, s.settings.clips, span))
+            val audio = audio(sourceId, s.settings.clips, span, file)
             _state.update { it.copy(status = "Pausing other transcriptions…") }
             val result = container.transcriptionPause.whilePaused {
                 // An idle Parakeet of the app's own would count towards the peak memory.
@@ -292,9 +293,9 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
                 runner.run(
                     audio,
                     model,
-                    s.mlKit,
+                    s.settings.mlKit,
                     status = { status -> _state.update { it.copy(status = status) } },
-                    mlKitAdvanced = s.mlKitAdvanced && audio.language in s.advancedLanguages,
+                    mlKitAdvanced = s.settings.mlKitAdvanced && audio.language in s.advancedLanguages,
                 )
             }
             val report = result.format()
@@ -321,7 +322,7 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
         job?.cancel()
     }
 
-    private fun selectedModel(): AsrModel? = _state.value.modelId?.let(AsrModels::of)
+    private fun selectedModel(): AsrModel? = _state.value.settings.modelId?.let(AsrModels::of)
 
     private suspend fun audio(
         sourceId: String,

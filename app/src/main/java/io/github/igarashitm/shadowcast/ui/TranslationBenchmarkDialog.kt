@@ -97,7 +97,7 @@ fun TranslationBenchmarkDialog(
                 FlowRow {
                     for (variant in TranslationBenchmark.VARIANTS) {
                         FilterChip(
-                            selected = variant in state.variants,
+                            selected = variant in state.settings.variants,
                             enabled = !state.busy,
                             onClick = { actions.onVariant(variant) },
                             label = { Text(variant.label) },
@@ -108,7 +108,7 @@ fun TranslationBenchmarkDialog(
                 FlowRow {
                     for (direction in Direction.entries) {
                         FilterChip(
-                            selected = direction in state.directions,
+                            selected = direction in state.settings.directions,
                             enabled = !state.busy,
                             onClick = { actions.onDirection(direction) },
                             label = { Text(direction.label) },
@@ -120,7 +120,7 @@ fun TranslationBenchmarkDialog(
                 FlowRow {
                     for (count in TranslationBenchmark.FLEURS_COUNTS) {
                         FilterChip(
-                            selected = state.fleursCount == count,
+                            selected = state.settings.fleursCount == count,
                             enabled = !state.busy,
                             onClick = { actions.onFleursCount(count) },
                             label = { Text("$count") },
@@ -135,7 +135,7 @@ fun TranslationBenchmarkDialog(
                     } else {
                         OutlinedButton(
                             onClick = actions.onRun,
-                            enabled = state.variants.isNotEmpty() && state.directions.isNotEmpty(),
+                            enabled = state.settings.variants.isNotEmpty() && state.settings.directions.isNotEmpty(),
                         ) { Text("Run") }
                     }
                     state.report?.let { report ->

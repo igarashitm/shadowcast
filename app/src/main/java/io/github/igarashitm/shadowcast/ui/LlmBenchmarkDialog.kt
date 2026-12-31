@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import io.github.igarashitm.shadowcast.benchmark.LlmBenchmarkSettings
 import io.github.igarashitm.shadowcast.benchmark.LlmLookupBenchmarkRunner
 
 /** What the LLM benchmark dialog can ask of [LlmBenchmarkViewModel]. */
@@ -37,7 +38,7 @@ class LlmBenchmarkActions(
 @Composable
 fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val selected = state.models.firstOrNull { it.first.id == state.modelId }
+    val selected = state.models.firstOrNull { it.first.id == state.settings.modelId }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("LLM lookup benchmark") },
@@ -56,7 +57,7 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                 )
                 for ((model, downloaded) in state.models) {
                     FilterChip(
-                        selected = model.id in state.selected,
+                        selected = model.id in state.settings.selected,
                         enabled = !state.busy,
                         onClick = { actions.onModel(model.id) },
                         label = { Text("${model.name} (${model.summary})" + if (downloaded) " ✓" else "") },
@@ -64,22 +65,17 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                 }
                 if (state.geminiAvailable) {
                     FilterChip(
-                        selected = LlmBenchmarkViewModel.GEMINI_ID in state.selected,
+                        selected = LlmBenchmarkSettings.GEMINI_ID in state.settings.selected,
                         enabled = !state.busy,
-                        onClick = { actions.onModel(LlmBenchmarkViewModel.GEMINI_ID) },
+                        onClick = { actions.onModel(LlmBenchmarkSettings.GEMINI_ID) },
                         label = { Text(LlmLookupBenchmarkRunner.GEMINI_LABEL) },
                     )
                 }
                 Text("Lookups", style = MaterialTheme.typography.labelMedium)
                 FlowRow {
-                    for ((language, label) in listOf(
-                        null to "All",
-                        "en" to "English",
-                        "ja" to "Japanese",
-                        "en-ja" to "EN → JA",
-                    )) {
+                    for ((language, label) in LlmBenchmarkSettings.LANGUAGES) {
                         FilterChip(
-                            selected = state.language == language,
+                            selected = state.settings.language == language,
                             enabled = !state.busy,
                             onClick = { actions.onLanguage(language) },
                             label = { Text(label) },
@@ -88,7 +84,7 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = state.gpu, onCheckedChange = actions.onGpu, enabled = !state.busy)
+                    Checkbox(checked = state.settings.gpu, onCheckedChange = actions.onGpu, enabled = !state.busy)
                     Text("Use the GPU")
                 }
                 state.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
@@ -96,16 +92,16 @@ fun LlmBenchmarkDialog(state: LlmBenchmarkState, actions: LlmBenchmarkActions, o
                     when {
                         state.busy -> OutlinedButton(onClick = actions.onCancel) { Text("Cancel") }
 
-                        selected != null && !selected.second && selected.first.id in state.selected -> OutlinedButton(
-                            onClick = actions.onDownload,
-                        ) {
-                            Text("Download ${selected.first.bytes / 1_000_000} MB")
-                        }
+                        selected != null && !selected.second && selected.first.id in state.settings.selected ->
+                            OutlinedButton(
+                                onClick = actions.onDownload,
+                            ) {
+                                Text("Download ${selected.first.bytes / 1_000_000} MB")
+                            }
 
                         else -> OutlinedButton(
                             onClick = actions.onRun,
-                            enabled = state.selected.isNotEmpty() &&
-                                state.models.none { (model, downloaded) -> model.id in state.selected && !downloaded },
+                            enabled = state.canRun,
                         ) { Text("Run") }
                     }
                     if (!state.busy && selected?.second == true) {

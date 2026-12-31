@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.igarashitm.shadowcast.asr.AsrModels
+import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkSettings
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSource
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark
 import org.junit.Rule
@@ -24,8 +25,7 @@ class BenchmarkDialogsTest {
     private val asr = BenchmarkState(
         models = listOf(BenchmarkModelOption(AsrModels.ALL.first(), downloaded = true)),
         sources = listOf(BenchmarkSource("e", "Some episode", hasReference = false)),
-        modelId = AsrModels.ALL.first().id,
-        sourceId = "e",
+        settings = AsrBenchmarkSettings(sourceId = "e"),
         referenceFile = "3 lines",
     )
     private val asrSetup = listOf("Some episode", "10:00", "20 min", "No file", "Another file…")
