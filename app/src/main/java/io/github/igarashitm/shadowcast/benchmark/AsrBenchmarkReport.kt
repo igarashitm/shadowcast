@@ -36,8 +36,9 @@ data class AsrBenchmarkReport(
         /**
          * A whole publisher transcript, of which the audio covers some part: the part is found by
          * text ([ReferenceAlignment]), since inserted ads shift where the audio starts in it.
+         * [saved] when it's the copy on the device, as the feed no longer links one.
          */
-        data class Transcript(val words: List<TimedWord>) : Reference
+        data class Transcript(val words: List<TimedWord>, val saved: Boolean = false) : Reference
 
         /** A publisher transcript without times (HTML or plain text), aligned by text the same way. */
         data class Untimed(val words: List<String>) : Reference
@@ -260,12 +261,14 @@ data class AsrBenchmarkReport(
 
             is Reference.Clips -> "${ref.source}, ${ref.clips.size} clips, $words"
 
-            is Reference.Transcript -> span?.let { s ->
-                "publisher transcript, aligned by text (span ${formatDuration(
-                    s.startMs,
-                )}–${formatDuration(s.endMs)}, " +
-                    "offset ${s.offsetMs?.let { formatOffset(it) } ?: "?"}), $words"
-            } ?: "publisher transcript, but no part of it matched the outputs (outputs only)"
+            is Reference.Transcript -> (if (ref.saved) "saved " else "") + (
+                span?.let { s ->
+                    "publisher transcript, aligned by text (span ${formatDuration(
+                        s.startMs,
+                    )}–${formatDuration(s.endMs)}, " +
+                        "offset ${s.offsetMs?.let { formatOffset(it) } ?: "?"}), $words"
+                } ?: "publisher transcript, but no part of it matched the outputs (outputs only)"
+                )
 
             is Reference.Untimed -> span?.let { s ->
                 "publisher transcript (untimed), aligned by text (words ${s.first + 1}–${s.last + 1}, matched audio " +

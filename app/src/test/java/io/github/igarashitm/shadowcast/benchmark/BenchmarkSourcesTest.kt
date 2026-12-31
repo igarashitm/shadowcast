@@ -1,6 +1,8 @@
 package io.github.igarashitm.shadowcast.benchmark
 
+import io.github.igarashitm.shadowcast.transcript.SourceFacts
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BenchmarkSourcesTest {
@@ -19,10 +21,24 @@ class BenchmarkSourcesTest {
     }
 
     @Test
+    fun aSavedTranscriptIsTheReferenceOnlyWhenTheFeedLinksNone() {
+        fun of(linked: Boolean, untimed: Boolean, ready: Boolean) =
+            PublisherReference.of(SourceFacts(linked, untimed, ready, publisherRetryAtMs = null, choice = null))
+        assertEquals(PublisherReference.SAVED, of(linked = false, untimed = false, ready = true))
+        assertEquals(PublisherReference.LINKED, of(linked = true, untimed = false, ready = true))
+        assertEquals(PublisherReference.UNTIMED, of(linked = true, untimed = true, ready = true))
+        assertNull(of(linked = false, untimed = false, ready = false))
+        assertEquals(
+            "Old one (saved publisher transcript)",
+            BenchmarkSource("1", "Old one", hasReference = true, PublisherReference.SAVED).label,
+        )
+    }
+
+    @Test
     fun untimedReferencesAreLabelled() {
         assertEquals(
             "Changelog 600 (publisher transcript, untimed)",
-            BenchmarkSource("1", "Changelog 600", hasReference = true, untimed = true).label,
+            BenchmarkSource("1", "Changelog 600", hasReference = true, PublisherReference.UNTIMED).label,
         )
         assertEquals("Test", BenchmarkSource(BenchmarkSources.TEST_PODCAST_ID, "Test", hasReference = true).label)
     }

@@ -50,6 +50,18 @@ class ReferenceAlignmentTest {
     }
 
     @Test
+    fun aSavedTranscriptIsNamedAndItsTimesDontMatter() {
+        val spoken = listOf(run(phrases(spoken(200..319), startMs = 600_000)))
+        val asPublished = AsrBenchmarkReport("e", 1, Reference.Transcript(transcript, saved = true), spoken, "d")
+        val synced = transcript.map { it.copy(startMs = it.startMs + 90_000) }
+        val afterAnAd = AsrBenchmarkReport("e", 1, Reference.Transcript(synced, saved = true), spoken, "d")
+
+        assertTrue(asPublished.format().contains("Reference: saved publisher transcript, aligned by text"))
+        assertEquals(this.spoken(200..319).joinToString(" "), asPublished.referenceText)
+        assertEquals(asPublished.referenceText, afterAnAd.referenceText)
+    }
+
+    @Test
     fun anAdInTheMiddleCountsAsInsertionsOnly() {
         val middle =
             phrases(spoken(200..279), 0) +

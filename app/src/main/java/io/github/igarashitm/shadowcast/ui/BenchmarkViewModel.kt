@@ -16,13 +16,16 @@ import io.github.igarashitm.shadowcast.benchmark.BenchmarkSources
 import io.github.igarashitm.shadowcast.benchmark.Fleurs
 import io.github.igarashitm.shadowcast.benchmark.FleursSet
 import io.github.igarashitm.shadowcast.benchmark.GroundTruth
+import io.github.igarashitm.shadowcast.benchmark.PublisherReference
 import io.github.igarashitm.shadowcast.benchmark.SpeakerReportRunner
 import io.github.igarashitm.shadowcast.benchmark.UserReference
 import io.github.igarashitm.shadowcast.container
+import io.github.igarashitm.shadowcast.data.sourceFacts
 import io.github.igarashitm.shadowcast.debug.DebugLog
 import io.github.igarashitm.shadowcast.language.Languages
 import io.github.igarashitm.shadowcast.transcript.TextTranscript
 import io.github.igarashitm.shadowcast.transcript.TimedWord
+import io.github.igarashitm.shadowcast.transcript.TranscriptSource
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -120,12 +123,8 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
                 ) +
                 BenchmarkSources.order(
                     episodes.map {
-                        BenchmarkSource(
-                            it.id,
-                            it.title,
-                            hasReference = it.transcriptUrl != null || it.textTranscriptUrl != null,
-                            untimed = it.transcriptUrl == null && it.textTranscriptUrl != null,
-                        )
+                        val publisher = PublisherReference.of(it.sourceFacts())
+                        BenchmarkSource(it.id, it.title, hasReference = publisher != null, publisher)
                     },
                 )
             _state.update { s ->
@@ -389,6 +388,12 @@ class BenchmarkViewModel(app: Application) : AndroidViewModel(app) {
                         .also { container.episodes.saveTextTranscript(episode.id, it) }
                 AsrBenchmarkReport.Reference.Untimed(TextTranscript.text(paragraphs).split(Regex("\\s+")))
             }
+
+            PublisherReference.of(episode.sourceFacts()) == PublisherReference.SAVED ->
+                container.episodes.loadTranscript(episode.id, TranscriptSource.PUBLISHER)
+                    .flatMap { it.words }.map { TimedWord(it.text, it.startMs) }
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { AsrBenchmarkReport.Reference.Transcript(it, saved = true) }
 
             else -> null
         }
