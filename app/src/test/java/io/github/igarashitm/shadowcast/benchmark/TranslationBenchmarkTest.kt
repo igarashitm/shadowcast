@@ -105,41 +105,36 @@ class TranslationBenchmarkTest {
     }
 
     @Test
-    fun theLoadThatWritesTheCacheIsReportedApart() {
+    fun theMemoryBeforeARunIsReported() {
         val mb = 1024L * 1024
         val run = Run(
-            Variant(Engine.CAT_INT4, false),
+            Variant(Engine.CAT_Q4, false),
             Direction.EN_JA,
             loadMs = 900,
             timesMs = listOf(700),
             peakRssBytes = 800 * mb,
             startRssBytes = 200 * mb,
-            firstLoad = TranslationBenchmark.FirstLoad(9_000, 950 * mb),
-            cacheBytes = 358 * mb,
         )
         val sets = listOf(TranslationBenchmark.lookupSentences(emptyList()))
-        fun line(run: Run) = TranslationBenchmark.report("d", sets, listOf(run)).lines().first { it.startsWith("CAT") }
         assertEquals(
-            "CAT 0.8B int4 (LiteRT-LM): first load 9000 ms, peak RSS 950 MB; load 900 ms; cache 358 MB; " +
-                "per sentence median 700 ms, p90 700 ms; peak RSS 800 MB (before 200 MB)",
-            line(run),
+            "CAT 0.8B Q4_K_M (llama.cpp): load 900 ms; per sentence median 700 ms, p90 700 ms; " +
+                "peak RSS 800 MB (before 200 MB)",
+            TranslationBenchmark.report("d", sets, listOf(run)).lines().first { it.startsWith("CAT") },
         )
-        assertTrue("load 900 ms; cache 358 MB (there before this run); per" in line(run.copy(firstLoad = null)))
     }
 
     @Test
     fun catIsOffByDefaultAndOnlyRunsIntoJapanese() {
-        val cat = listOf(Engine.CAT_INT4, Engine.CAT_INT8, Engine.CAT_Q4)
         val default = TranslationBenchmark.runs(TranslationBenchmarkSettings())
         assertEquals(10, default.size)
-        assertTrue(default.none { it.first.engine in cat })
+        assertTrue(default.none { it.first.engine == Engine.CAT_Q4 })
 
-        val variants = setOf(Variant(Engine.ML_KIT, false), Variant(Engine.CAT_INT4, false))
+        val variants = setOf(Variant(Engine.ML_KIT, false), Variant(Engine.CAT_Q4, false))
         assertEquals(
-            listOf("ML Kit en→ja", "CAT 0.8B int4 (LiteRT-LM) en→ja", "ML Kit ja→en"),
+            listOf("ML Kit en→ja", "CAT 0.8B Q4_K_M (llama.cpp) en→ja", "ML Kit ja→en"),
             TranslationBenchmark.runs(TranslationBenchmarkSettings(variants)).map { (v, d) -> "${v.label} ${d.label}" },
         )
-        val nothing = TranslationBenchmarkSettings(setOf(Variant(Engine.CAT_INT8, false)), setOf(Direction.JA_EN))
+        val nothing = TranslationBenchmarkSettings(setOf(Variant(Engine.CAT_Q4, false)), setOf(Direction.JA_EN))
         assertTrue(TranslationBenchmark.runs(nothing).isEmpty())
         assertEquals(1, TranslationBenchmark.runs(nothing.copy(lookupOnly = true)).size)
     }

@@ -6,7 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.igarashitm.shadowcast.benchmark.CatTranslate
+import io.github.igarashitm.shadowcast.benchmark.CatLlama
 import io.github.igarashitm.shadowcast.benchmark.ProcessStats
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
@@ -127,7 +127,7 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
                 plan.map { (variant, direction) -> runner.run(variant, direction, sets, status) }
             }
             val device = "${ProcessStats.device()}; ONNX Runtime on the CPU with ${runner.threads} threads, " +
-                "LiteRT-LM and llama.cpp with ${CatTranslate.THREADS}; " +
+                "llama.cpp with ${CatLlama.THREADS}; " +
                 "peak RSS sampled every 250 ms"
             val report = TranslationBenchmark.report(device, sets, runs)
             DebugLog.i(TAG, report)

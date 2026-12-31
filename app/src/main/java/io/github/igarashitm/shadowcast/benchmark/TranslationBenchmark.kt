@@ -24,13 +24,8 @@ object TranslationBenchmark {
         ML_KIT("ML Kit"),
         ELAN_MT("ElanMT-BT"),
         M2M100("M2M100 418M"),
-        CAT_INT4("CAT 0.8B int4 (LiteRT-LM)", Direction.EN_JA),
-        CAT_INT8("CAT 0.8B int8 (LiteRT-LM)", Direction.EN_JA),
         CAT_Q4("CAT 0.8B Q4_K_M (llama.cpp)", Direction.EN_JA),
         ;
-
-        /** Runs on LiteRT-LM, which writes a cache of the model's weights the first time it loads one. */
-        val cached: Boolean get() = this == CAT_INT4 || this == CAT_INT8
 
         fun translates(direction: Direction): Boolean = only == null || only == direction
     }
@@ -50,8 +45,6 @@ object TranslationBenchmark {
         Variant(Engine.ELAN_MT, cleaned = false),
         Variant(Engine.ELAN_MT, cleaned = true),
         Variant(Engine.M2M100, cleaned = false),
-        Variant(Engine.CAT_INT4, cleaned = false),
-        Variant(Engine.CAT_INT8, cleaned = false),
         Variant(Engine.CAT_Q4, cleaned = false),
     )
 
@@ -203,10 +196,6 @@ object TranslationBenchmark {
         val peakRssBytes: Long? = null,
         /** The app's memory before loading: more than usual means an earlier run left some behind. */
         val startRssBytes: Long? = null,
-        /** The load that wrote the runtime's cache, when this run did; [loadMs] is always one with the cache there. */
-        val firstLoad: FirstLoad? = null,
-        /** The runtime's cache of the model's weights on disk, or null for an engine without one. */
-        val cacheBytes: Long? = null,
         val error: String? = null,
     ) {
         val medianMs: Long? get() = percentile(timesMs, 50)
@@ -220,9 +209,6 @@ object TranslationBenchmark {
                 timesMs.sum() * (CHARS_PER_HOUR[direction.source] ?: 0) / sourceChars
             }
     }
-
-    /** How long loading without a cache took, and the app's peak memory in it. */
-    data class FirstLoad(val ms: Long, val peakRssBytes: Long?)
 
     /** The nearest-rank [p]th percentile of [values], or null for none. */
     fun percentile(values: List<Long>, p: Int): Long? {
@@ -293,13 +279,7 @@ object TranslationBenchmark {
                     "chrF %.1f (%s %d)".format(Locale.US, it, set.name, set.sentences.size)
             }
         }
-        run.firstLoad?.let { first ->
-            parts += "first load ${first.ms} ms" + first.peakRssBytes?.let { ", peak RSS ${it / MB} MB" }.orEmpty()
-        }
         run.loadMs?.let { parts += "load $it ms" }
-        run.cacheBytes?.let { bytes ->
-            parts += "cache ${bytes / MB} MB" + if (run.firstLoad == null) " (there before this run)" else ""
-        }
         if (run.timesMs.isNotEmpty()) parts += "per sentence median ${run.medianMs} ms, p90 ${run.p90Ms} ms"
         run.hourMs?.let { parts += "an hour ≈ ${minutes(it)}" }
         run.peakRssBytes?.let { peak ->

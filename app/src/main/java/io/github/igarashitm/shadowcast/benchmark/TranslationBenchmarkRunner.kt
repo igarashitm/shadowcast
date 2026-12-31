@@ -5,7 +5,6 @@ import io.github.igarashitm.shadowcast.ai.ModelGate
 import io.github.igarashitm.shadowcast.asr.ParakeetEngine
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Engine
-import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.FirstLoad
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Run
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.TestSet
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Variant
@@ -27,7 +26,8 @@ import kotlinx.coroutines.withContext
 /**
  * Runs the translation benchmark (#88) on a device: fetches the FLEURS transcripts, reads the test
  * podcast's script from the debug build's assets, and translates each set with ML Kit (the app's
- * [translator]) or a model from [store] (ONNX, or LiteRT-LM and llama.cpp for CAT), timing every sentence and sampling the app's memory.
+ * [translator]) or a model from [store] (ONNX, or llama.cpp for
+ * CAT-Translate), timing every sentence and sampling the app's memory.
  * Like the LLM benchmark, it unloads Parakeet and holds the [gate] so transcription waits.
  */
 class TranslationBenchmarkRunner(
@@ -100,25 +100,6 @@ class TranslationBenchmarkRunner(
                 }
                 try {
                     status("${variant.label} ${direction.label}: loading…")
-                    val firstLoad = try {
-                        if (variant.engine.cached && model != null && store.caches(model).isEmpty()) {
-                            val ms = firstLoad(model)
-                            FirstLoad(ms, peak).also { peak = ProcessStats.residentBytes() }
-                        } else {
-                            null
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        DebugLog.e(TAG, "Couldn't load ${variant.label}", e)
-                        return@coroutineScope Run(
-                            variant,
-                            direction,
-                            peakRssBytes = peak,
-                            startRssBytes = start,
-                            error = e.toString(),
-                        )
-                    }
                     val loaded = try {
                         load(variant.engine, model, direction)
                     } catch (e: CancellationException) {
@@ -130,7 +111,6 @@ class TranslationBenchmarkRunner(
                             direction,
                             peakRssBytes = peak,
                             startRssBytes = start,
-                            firstLoad = firstLoad,
                             error = e.toString(),
                         )
                     }
@@ -174,8 +154,6 @@ class TranslationBenchmarkRunner(
                             chars,
                             peak,
                             start,
-                            firstLoad,
-                            model.takeIf { variant.engine.cached }?.let { m -> store.caches(m).sumOf { it.length() } },
                         )
                     }
                 } finally {
@@ -188,12 +166,6 @@ class TranslationBenchmarkRunner(
     /** An engine ready to translate, with how long getting it ready took. */
     private abstract class Loaded(val loadMs: Long) : AutoCloseable {
         abstract suspend fun translate(text: String): String
-    }
-
-    /** Loads [model] once without its cache, which writes it, and closes it again; how long that took, in ms. */
-    private suspend fun firstLoad(model: TranslationModel): Long = withContext(Dispatchers.Default) {
-        val started = System.currentTimeMillis()
-        CatTranslate(File(store.dir(model), model.files.single().name)).use { System.currentTimeMillis() - started }
     }
 
     private suspend fun load(engine: Engine, model: TranslationModel?, direction: Direction): Loaded {
@@ -212,21 +184,12 @@ class TranslationBenchmarkRunner(
         }
         val started = System.currentTimeMillis()
         val dir = store.dir(model)
-        if (engine.cached) {
-            val cat = withContext(Dispatchers.Default) { CatTranslate(File(dir, model.files.single().name)) }
-            DebugLog.i(TAG, "Loaded ${model.label} (LiteRT-LM, ${CatTranslate.THREADS} threads)")
-            return object : Loaded(System.currentTimeMillis() - started) {
-                override suspend fun translate(text: String) = withContext(Dispatchers.Default) { cat.translate(text) }
-
-                override fun close() = cat.close()
-            }
-        }
         if (engine == Engine.CAT_Q4) {
             val cat = withContext(Dispatchers.Default) {
                 val (gguf, tokenizer) = model.files.map { File(dir, it.name) }
                 CatLlama(gguf, SentencePiece.parse(tokenizer.readBytes()))
             }
-            DebugLog.i(TAG, "Loaded ${model.label} (llama.cpp, ${CatTranslate.THREADS} threads)")
+            DebugLog.i(TAG, "Loaded ${model.label} (llama.cpp, ${CatLlama.THREADS} threads)")
             return object : Loaded(System.currentTimeMillis() - started) {
                 override suspend fun translate(text: String) = withContext(Dispatchers.Default) { cat.translate(text) }
 

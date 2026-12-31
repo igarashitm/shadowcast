@@ -19,14 +19,6 @@ class TranslationModelStore(private val root: File, private val downloader: Audi
     fun missing(model: TranslationModel): List<String> =
         model.files.filter { !File(dir(model), it.name).isFile }.map { it.name }
 
-    /**
-     * The files LiteRT-LM's CPU backend wrote next to [model] with its weights prepared (hundreds of
-     * MB), named after the model file; empty until its first load. [delete] removes them too.
-     */
-    fun caches(model: TranslationModel): List<File> = model.files.flatMap { file ->
-        dir(model).listFiles { f -> f.name.startsWith("${file.name}_") }.orEmpty().asList()
-    }
-
     fun isReady(model: TranslationModel) = missing(model).isEmpty()
 
     /** Downloads [model]'s missing files, checking each by size and SHA-256; [progress] gets bytes of the whole model. */
@@ -63,8 +55,6 @@ class TranslationModelStore(private val root: File, private val downloader: Audi
             val part = File(target.path + ".part")
             part.outputStream().use { input.copyTo(it) }
             if (!part.renameTo(target)) throw IOException("Couldn't save $name")
-            // They belong to the file just replaced.
-            caches(model).forEach(File::delete)
         }
         return name
     }

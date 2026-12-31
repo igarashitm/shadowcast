@@ -34,16 +34,6 @@ class TranslationModelTest {
     }
 
     @Test
-    fun catIsLoadedFromItsOwnFilePerQuantization() {
-        val int4 = TranslationModel.CAT_INT4
-        assertEquals(int4, TranslationModel.of(Engine.CAT_INT4, Direction.EN_JA))
-        assertNull(TranslationModel.of(Engine.CAT_INT4, Direction.JA_EN))
-        assertFalse(int4.downloadable)
-        assertEquals(int4.files.single().name, TranslationModel.localName(int4, "cat-translate-0.8b-int4.litertlm"))
-        assertNull(TranslationModel.localName(int4, "cat-translate-0.8b-int8.litertlm"))
-    }
-
-    @Test
     fun pickedQuantizedFilesAreKeptUnderThePlainNames() {
         val model = TranslationModel.ELAN_EN_JA
         assertEquals("encoder_model.onnx", TranslationModel.localName(model, "encoder_model_quantized.onnx"))

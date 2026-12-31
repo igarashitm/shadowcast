@@ -53,22 +53,6 @@ class TranslationModelStoreTest {
         assertFalse(store.isReady(TranslationModel.ELAN_JA_EN))
     }
 
-    @Test
-    fun aRuntimesCacheGoesWithItsModel() {
-        val cat = TranslationModel.CAT_INT4
-        val file = cat.files.single().name
-        fun load() = runBlocking { store.import(cat, file, "weights".byteInputStream()) }
-        load()
-        assertEquals(emptyList<File>(), store.caches(cat))
-        val cache = File(store.dir(cat), "${file}_123_7.xnnpack_cache").apply { writeText("prepared") }
-        assertEquals(listOf(cache), store.caches(cat))
-        load()
-        assertFalse("a replaced model's cache is stale", cache.exists())
-        cache.writeText("prepared")
-        store.delete(cat)
-        assertFalse(cache.exists())
-    }
-
     /** A store whose downloads never reach the network: every request gets [body], and is counted. */
     private fun offline(body: String, requests: MutableList<String>) = TranslationModelStore(
         root,
