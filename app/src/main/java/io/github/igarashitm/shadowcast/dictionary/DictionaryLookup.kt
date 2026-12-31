@@ -54,6 +54,26 @@ object DictionaryLookup {
     }
 
     /**
+     * [find] over [packs], tried in order: the first hit that covers the whole selection, so an idiom
+     * only a later pack has comes before one of its words in an earlier one; else the first hit.
+     */
+    fun <P> findIn(
+        packs: List<P>,
+        expression: String,
+        language: String,
+        forms: List<WordForm> = emptyList(),
+        pack: (P) -> DictionaryPack?,
+    ): Pair<P, DictionaryHit>? {
+        var partial: Pair<P, DictionaryHit>? = null
+        for (p in packs) {
+            val hit = pack(p)?.let { find(it, expression, language, forms) } ?: continue
+            if (covers(hit.matched, expression, language, forms)) return p to hit
+            if (partial == null) partial = p to hit
+        }
+        return partial
+    }
+
+    /**
      * Whether a hit found through [matched] (the candidate that led to it) covers the whole
      * selection [expression], or only part of it, as when a multi-word selection without an entry
      * falls back to its first word (#85). An idiom found as written or in its dictionary form covers
@@ -150,7 +170,8 @@ object DictionaryLookup {
  * language when the lookup language is the same; else a bilingual pack into the lookup language
  * (JMdict for Japanese → English, en-ja for English → Japanese); else the expression's
  * own-language dictionary, with its definitions translated into the lookup language. The
- * translated one is also the fallback when the bilingual pack has no entry (#82).
+ * translated one is also the fallback when the bilingual pack has no entry (#82), or has only a
+ * word of the selection and the other covers it all.
  */
 object DictionaryRouting {
     data class Route(val packId: String, val translateGlosses: Boolean)

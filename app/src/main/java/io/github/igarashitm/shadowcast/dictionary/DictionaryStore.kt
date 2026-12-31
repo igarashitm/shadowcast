@@ -54,22 +54,22 @@ class DictionaryStore(
 
     /**
      * The entry from the first routed pack that has one ([DictionaryRouting.routes]): the bilingual
-     * pack's, else the expression's own-language entry for translation. A merged pack's entry is
+     * pack's, else the expression's own-language entry for translation, which comes first when only
+     * it covers the whole selection ([DictionaryLookup.findIn]). A merged pack's entry is
      * credited to the sources of the entries the card shows.
      */
     override suspend fun find(request: LookupRequest): DictionaryResult? = withContext(Dispatchers.IO) {
-        for (route in DictionaryRouting.routes(request.source.code, request.answer.code, installed())) {
-            val pack = pack(route.packId) ?: continue
-            val info = DictionaryPacks.of(route.packId)
-            val hit = DictionaryLookup.find(pack, request.expression, request.source.code, request.forms) ?: continue
-            return@withContext DictionaryResult(
-                hit,
-                LookupLanguage.of(info?.targetLanguage ?: request.answer.code),
-                DictionaryAnswer.attribution(hit, info?.attribution.orEmpty()),
-                info?.name.orEmpty(),
-            )
-        }
-        null
+        val routes = DictionaryRouting.routes(request.source.code, request.answer.code, installed())
+        val (route, hit) = DictionaryLookup.findIn(routes, request.expression, request.source.code, request.forms) {
+            pack(it.packId)
+        } ?: return@withContext null
+        val info = DictionaryPacks.of(route.packId)
+        DictionaryResult(
+            hit,
+            LookupLanguage.of(info?.targetLanguage ?: request.answer.code),
+            DictionaryAnswer.attribution(hit, info?.attribution.orEmpty()),
+            info?.name.orEmpty(),
+        )
     }
 
     override suspend fun lemmas(word: String, language: String): List<String> = withContext(Dispatchers.IO) {

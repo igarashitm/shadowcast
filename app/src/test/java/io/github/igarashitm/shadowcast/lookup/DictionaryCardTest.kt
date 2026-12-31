@@ -18,14 +18,14 @@ import org.junit.Test
 
 /** The first 📖 card of a selection: its entry is the highlighted chip's, over two packs tried in order. */
 class DictionaryCardTest {
-    private class Pack(vararg words: String) : DictionaryPack {
+    private class Pack(vararg words: String, private val forms: Map<String, String> = emptyMap()) : DictionaryPack {
         private val words = words.toList()
 
         override fun meta() = emptyMap<String, String>()
         override fun entries(key: String) =
             words.filter { it == key }.map { DictionaryEntry(it, null, null, listOf(Sense("gloss of $it"))) }
 
-        override fun lemmas(key: String) = emptyList<String>()
+        override fun lemmas(key: String) = listOfNotNull(forms[key])
         override fun headwords() = words
     }
 
@@ -54,10 +54,9 @@ class DictionaryCardTest {
         translator,
         RecordingLogger(),
     ) { request ->
-        listOf(bilingual to request.answer, own to request.source).firstNotNullOfOrNull { (pack, glosses) ->
-            DictionaryLookup.find(pack, request.expression, request.source.code, request.forms)
-                ?.let { DictionaryResult(it, glosses, "credit") }
-        }
+        val packs = listOf(bilingual to request.answer, own to request.source)
+        DictionaryLookup.findIn(packs, request.expression, request.source.code, request.forms) { it.first }
+            ?.let { (pack, hit) -> DictionaryResult(hit, pack.second, "credit") }
     }
 
     private fun request(text: String, source: LookupLanguage = LookupLanguage.ENGLISH) = LookupRequest(
@@ -104,6 +103,43 @@ class DictionaryCardTest {
     fun aFirstWordWithoutAnEntry() = runTest {
         val engine = engine(Pack("boats"), Pack("harbor"))
         check(engine, request("zorple harbor boats"), listOf("zorple", "harbor", "boats"), "harbor")
+    }
+
+    private val idioms = Pack("get the hang of", "on the fence", forms = mapOf("got the hang of" to "get the hang of"))
+
+    @Test
+    fun anIdiomOnlyTheSecondPackHasComesBeforeItsWordInTheFirst() = runTest {
+        val engine = engine(Pack("get", "got", "hang", "fence"), idioms)
+        for ((selection, idiom) in listOf(
+            "on the fence" to "on the fence",
+            "get the hang of" to "get the hang of",
+            "got the hang of" to "get the hang of",
+        )) {
+            val card = sections(engine, selection).first() as AnswerSection.Dictionary
+            assertEquals(idiom, card.lines.first().text)
+            assertEquals("translated", "[ja] gloss of $idiom", card.lines[1].text)
+            assertTrue(card.chips.isEmpty())
+            val prompt = model.prompts.last()
+            assertTrue(prompt, "1. gloss of $idiom\nWhich sense fits" in prompt)
+        }
+    }
+
+    @Test
+    fun anIdiomBothPacksHaveComesFromTheFirst() = runTest {
+        val card = sections(engine(Pack("on the fence", "fence"), idioms), "on the fence").first()
+        assertEquals("not translated", "gloss of on the fence", (card as AnswerSection.Dictionary).lines[1].text)
+    }
+
+    @Test
+    fun anIdiomOnlyTheSecondPackHasGetsItsChipInALongerSelection() = runTest {
+        val engine = engine(Pack("sailors", "got", "hang", "knots"), idioms)
+        val request = request("sailors got the hang of knots")
+        val card = (engine.lookUp(request).toList().last() as LookupUpdate.Answer).sections.first()
+        val chips = (card as AnswerSection.Dictionary).chips
+        assertEquals(listOf("sailors", "got the hang of", "knots"), chips.map { it.text })
+        assertEquals(1, card.selected)
+        assertEquals("get the hang of", card.lines.first().text)
+        assertTrue("only for its part \"got the hang of\"" in model.prompts.last())
     }
 
     @Test
