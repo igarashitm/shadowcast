@@ -235,8 +235,13 @@ class ParakeetLogicTest {
     fun theEngineFollowsTheSettingAndWhatIsInstalled() = runBlocking {
         val large = AsrModels.PARAKEET_LARGE
         val small = AsrModels.PARAKEET_SMALL
-        assertEquals(EngineDecision.Advanced(), EngineChoice.decide(Engine.AUTOMATIC, { true }, large))
-        assertEquals(EngineDecision.Parakeet(large), EngineChoice.decide(Engine.AUTOMATIC, { false }, large))
+        assertEquals(
+            EngineDecision.Parakeet(large),
+            EngineChoice.decide(Engine.AUTOMATIC, {
+                error("not asked")
+            }, large),
+        )
+        assertEquals(EngineDecision.Advanced(offerModel = true), EngineChoice.decide(Engine.AUTOMATIC, { true }, null))
         assertTrue((EngineChoice.decide(Engine.AUTOMATIC, { false }, null) as EngineDecision.Basic).offerModel)
         assertEquals(
             EngineDecision.Parakeet(small),

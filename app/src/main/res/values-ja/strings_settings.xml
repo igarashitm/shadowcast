@@ -18,7 +18,7 @@
 
     <string name="settings_section_transcription">文字起こし</string>
     <string name="settings_engine_title">エンジン</string>
-    <string name="settings_engine_summary">「自動」では、端末に Gemini Nano の音声認識があればそれを使い、なければモデルのダウンロード後は Parakeet、それまでは内蔵の Basic 認識を使います。Parakeet は英語のみに対応しており、ほかの言語のエピソードはその言語の ML Kit を使います。処理はすべて端末内で行われます。新しい文字起こしから適用されます。エピソードをやり直すには、プレーヤーの「文字起こしをやり直す」を使ってください。</string>
+    <string name="settings_engine_summary">「自動」では、英語のエピソードはモデルのダウンロード後は Parakeet を使います。それまでは、端末に Gemini Nano の音声認識があればそれを、なければ内蔵の Basic 認識を使います。Parakeet は英語のみに対応しており、ほかの言語のエピソードはその言語の ML Kit を使います（使える端末では Gemini Nano）。処理はすべて端末内で行われます。新しい文字起こしから適用されます。エピソードをやり直すには、プレーヤーの「文字起こしをやり直す」を使ってください。</string>
     <string name="settings_parakeet_model">Parakeet: %1$s</string>
     <string name="settings_parakeet_model_recommended">Parakeet: %1$s（おすすめ）</string>
     <string name="settings_parakeet_detail">%1$s · Hugging Face からダウンロード</string>

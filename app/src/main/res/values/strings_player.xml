@@ -132,6 +132,8 @@
     <string name="player_model_recommended">%1$s (recommended)</string>
     <string name="player_model_offer_title">Better transcripts on this device</string>
     <string name="player_model_offer_text">Parakeet recognizes speech much more accurately than the built-in recognizer, and it runs on your device too. Its model is downloaded once from Hugging Face; your audio never leaves the device. This episode is transcribed with the built-in recognizer meanwhile.</string>
+    <!-- The same prompt on a device that has Gemini Nano. -->
+    <string name="player_model_offer_text_gemini">Parakeet measures when each word is spoken, so the highlight follows the audio more closely than with Gemini Nano, and it transcribes faster. It runs on your device too. Its model is downloaded once from Hugging Face; your audio never leaves the device. Until you download one, English episodes are transcribed with Gemini Nano.</string>
     <!-- The argument is why a model is recommended (one of the player_advice_ sentences). -->
     <string name="player_model_offer_footer">%1$s You can switch models in Settings › Transcription.</string>
     <string name="player_use_standard">Use Standard</string>

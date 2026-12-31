@@ -17,7 +17,8 @@ import kotlinx.coroutines.flow.flow
  * The transcriber the app uses (#40): picks ML Kit Advanced, Parakeet or ML Kit Basic for each
  * episode by the engine setting ([EngineChoice]) and hands the work to it, so ML Kit and Parakeet
  * stay interchangeable behind [Transcriber]. [onOffer] is called when the user should be asked to
- * download a Parakeet model; Basic transcribes meanwhile, so nothing waits for the answer.
+ * download a Parakeet model, with the ML Kit engine that transcribes meanwhile: nothing waits for
+ * the answer.
  */
 class EngineTranscriber(
     private val engine: () -> Engine,
@@ -26,7 +27,7 @@ class EngineTranscriber(
     private val advanced: Transcriber,
     private val basic: Transcriber,
     private val parakeet: (AsrModel) -> Transcriber,
-    private val onOffer: () -> Unit,
+    private val onOffer: (EngineDecision) -> Unit,
 ) : Transcriber {
     override fun transcribe(
         audio: Uri,
@@ -43,6 +44,7 @@ class EngineTranscriber(
                     TAG,
                     "Engine ${setting.label}: Gemini Nano (Advanced) is available for $language, using ML Kit",
                 )
+                if (decision.offerModel) onOffer(decision)
                 advanced
             }
 
@@ -53,7 +55,7 @@ class EngineTranscriber(
 
             is EngineDecision.Basic -> {
                 DebugLog.i(TAG, "Engine ${setting.label}: using ML Kit Basic, as ${decision.reason}")
-                if (decision.offerModel) onOffer()
+                if (decision.offerModel) onOffer(decision)
                 basic
             }
 

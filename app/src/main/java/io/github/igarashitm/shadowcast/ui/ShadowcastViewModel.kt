@@ -20,6 +20,7 @@ import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.ai.LlmChoice
 import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.AsrModels
+import io.github.igarashitm.shadowcast.asr.EngineDecision
 import io.github.igarashitm.shadowcast.asr.EngineTranscriber
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.asr.ParakeetRangeRecognizer
@@ -257,10 +258,14 @@ data class PlayerState(
         get() = if (source == TranscriptSource.PUBLISHER) episode?.publisherEngine else episode?.transcriptEngine
 }
 
-/** The models the first-use prompt offers, with this device's recommendation. */
+/**
+ * The models the first-use prompt offers, with this device's recommendation. [withGeminiNano] when
+ * Gemini Nano transcribes until then, rather than ML Kit Basic.
+ */
 data class ModelOffer(
     val recommended: AsrModel,
     val reason: ModelAdvisor.Reason,
+    val withGeminiNano: Boolean = false,
     val models: List<AsrModel> = AsrModels.PARAKEET,
 )
 
@@ -1225,10 +1230,18 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Opens the first-use prompt for a Parakeet model, unless it was answered before or is open. */
-    private fun offerParakeetModel() {
+    private fun offerParakeetModel(meanwhile: EngineDecision) {
         if (settings.current.askedParakeetModel || _state.value.modelOffer != null) return
         val advice = parakeet.advice()
-        _state.update { it.copy(modelOffer = ModelOffer(advice.model, advice.reason)) }
+        _state.update {
+            it.copy(
+                modelOffer = ModelOffer(
+                    advice.model,
+                    advice.reason,
+                    withGeminiNano = meanwhile is EngineDecision.Advanced,
+                ),
+            )
+        }
     }
 
     /** The user picked [model] in the first-use prompt or a note: download it and use it from the next transcription. */

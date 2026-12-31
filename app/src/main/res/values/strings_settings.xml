@@ -19,7 +19,7 @@
 
     <string name="settings_section_transcription">Transcription</string>
     <string name="settings_engine_title">Engine</string>
-    <string name="settings_engine_summary">Automatic uses Gemini Nano\'s recognizer where the device has it, otherwise Parakeet once a model is downloaded, and the built-in Basic recognizer until then. Parakeet only supports English; episodes in other languages use ML Kit in their language. Everything runs on your device. Applies to new transcriptions; use Re-transcribe in the player to redo an episode.</string>
+    <string name="settings_engine_summary">For English, Automatic uses Parakeet once a model is downloaded. Until then it uses Gemini Nano\'s recognizer where the device has it, otherwise the built-in Basic recognizer. Parakeet only supports English; episodes in other languages use ML Kit in their language, with Gemini Nano where available. Everything runs on your device. Applies to new transcriptions; use Re-transcribe in the player to redo an episode.</string>
     <!-- A Parakeet model row; the argument is the model's kind, such as "High accuracy". -->
     <string name="settings_parakeet_model">Parakeet: %1$s</string>
     <string name="settings_parakeet_model_recommended">Parakeet: %1$s (recommended)</string>

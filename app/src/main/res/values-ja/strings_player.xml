@@ -98,6 +98,7 @@
     <string name="player_model_recommended">%1$s（おすすめ）</string>
     <string name="player_model_offer_title">この端末でより正確な文字起こし</string>
     <string name="player_model_offer_text">Parakeet は内蔵の音声認識よりずっと正確に音声を認識し、これもこの端末で動作します。モデルは Hugging Face から一度だけダウンロードされ、音声が端末の外に出ることはありません。その間、このエピソードは内蔵の音声認識で文字起こしします。</string>
+    <string name="player_model_offer_text_gemini">Parakeet は単語ごとの発話時刻を測るため、Gemini Nano よりハイライトが音声に正確に合い、文字起こしも速くなります。これもこの端末で動作します。モデルは Hugging Face から一度だけダウンロードされ、音声が端末の外に出ることはありません。ダウンロードするまで、英語のエピソードは Gemini Nano で文字起こしします。</string>
     <string name="player_model_offer_footer">%1$sモデルは 設定 › 文字起こし で切り替えられます。</string>
     <string name="player_use_standard">「Standard」を使う</string>
     <string name="player_gigabytes">%1$s GB</string>

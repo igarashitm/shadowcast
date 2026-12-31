@@ -58,8 +58,9 @@ under CC BY 4.0.
 
 **Transcripts**
 - On-device transcription in the background, phrase by phrase, so the transcript fills in ahead
-  of where you're listening: ML Kit GenAI Speech Recognition (with Gemini Nano where available),
-  or NVIDIA's Parakeet through sherpa-onnx once you download a model.
+  of where you're listening: for English, NVIDIA's Parakeet through sherpa-onnx once you download
+  a model; until then, and for other languages, ML Kit GenAI Speech Recognition (with Gemini Nano
+  where available).
 - Publisher transcripts (`podcast:transcript`) are used when a feed has them; untimed ones are
   timed against the audio on the device, and ads inserted into the download are marked so you can
   skip them.
@@ -96,6 +97,8 @@ Shadowcast needs Android 12 or newer. Gemini Nano features need a device whose A
 them; everything else works without it.
 
 ## How transcription works
+
+*Settings › Transcription › Engine* chooses what transcribes. For English, *Automatic* uses Parakeet when a model is downloaded, otherwise Gemini Nano's recognizer where the device has it, otherwise ML Kit Basic; without a model, the player offers one once. Other languages use ML Kit, with Gemini Nano where it supports them (`asr/EngineChoice`). In a 20-minute benchmark on a Pixel 11 Pro XL, Parakeet and Gemini Nano agreed on 94-96% of the words, Parakeet was three times faster or more, and it measures word times instead of estimating them ([#92](https://github.com/igarashitm/shadowcast/issues/92)).
 
 Parakeet gives every recognized token its time in the audio, so its word times are measured: the audio is cut into phrases as below (steps 1 and 2), each phrase is recognized by the loaded model (`asr/ParakeetPhrases`), and the tokens become words with their times (`asr/TokenWords`, which also joins domain names the smaller model splits, "fly. IO" → "fly.io"). The estimate in step 4 is used only for a phrase that comes back without timestamps, and the debug log says so. The model stays loaded while transcribing and is released after a few idle minutes or when the app leaves the screen. If recognition stays slower than the audio, the player offers the smaller model; if the app stops twice while the 0.6B model is loaded (usually out of memory), it switches to 110M and says why.
 

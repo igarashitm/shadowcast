@@ -47,7 +47,7 @@ data class Settings(
     val useGeminiNano: Boolean = true,
     /**
      * Which engine transcribes (#40). It replaced "Use Gemini Nano if available", which also chose
-     * Advanced recognition: on became Automatic, off became ML Kit Basic, so nobody's engine changed.
+     * Advanced recognition: on became Automatic, off became ML Kit Basic.
      */
     val engine: Engine = Engine.AUTOMATIC,
     /** The Parakeet model the user chose ([AsrModel.id]), or empty before they chose one. */

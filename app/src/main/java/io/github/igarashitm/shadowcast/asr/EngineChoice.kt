@@ -25,8 +25,11 @@ sealed interface EngineDecision {
      */
     val needsRecordAudio: Boolean
 
-    /** ML Kit with Gemini Nano (Advanced) in [language]'s locale, falling back to Basic by itself. */
-    data class Advanced(val language: String = Languages.ENGLISH) : EngineDecision {
+    /**
+     * ML Kit with Gemini Nano (Advanced) in [language]'s locale, falling back to Basic by itself;
+     * [offerModel] when the user should be asked to download a Parakeet model.
+     */
+    data class Advanced(val language: String = Languages.ENGLISH, val offerModel: Boolean = false) : EngineDecision {
         override val needsRecordAudio = true
     }
 
@@ -48,9 +51,11 @@ sealed interface EngineDecision {
 
 object EngineChoice {
     /**
-     * For English, Automatic prefers Gemini Nano's Advanced recognition where the device has it,
-     * then Parakeet, then Basic until a model is downloaded. Advanced was never measured against
-     * Parakeet (the benchmark device has no Gemini Nano), so the choice is logged for comparison.
+     * For English, Automatic prefers Parakeet once a model is downloaded, then Gemini Nano's Advanced
+     * recognition where the device has it, then Basic, offering a model with either of the two (#92).
+     * On a Pixel 11 Pro XL and 20 minutes of conversation, both Parakeet models and Advanced agreed
+     * on 94-96% of the words, but Parakeet took 20 s (110M) or 90 s (0.6B) against 301 s, and it
+     * measures word times, while ML Kit's are estimated.
      *
      * For other languages Parakeet is never used, as its models know only English (#59): ML Kit
      * Advanced where it supports the language, else Basic where its table lists it ([MlKitLocales]),
@@ -71,8 +76,8 @@ object EngineChoice {
                 ?: EngineDecision.Basic("no Parakeet model is downloaded yet", offerModel = true)
 
             Engine.AUTOMATIC -> when {
-                advancedAvailable(language) -> EngineDecision.Advanced(language)
                 installed != null -> EngineDecision.Parakeet(installed)
+                advancedAvailable(language) -> EngineDecision.Advanced(language, offerModel = true)
                 else -> EngineDecision.Basic("no Parakeet model is downloaded yet", offerModel = true)
             }
         }

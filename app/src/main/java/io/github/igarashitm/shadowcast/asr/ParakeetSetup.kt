@@ -130,7 +130,7 @@ class ParakeetSetup(
 
     fun delete(model: AsrModel) = models.delete(model)
 
-    /** The first-use prompt was dismissed: keep ML Kit Basic, and say where to change it. */
+    /** The first-use prompt was dismissed: keep ML Kit, and say where to change it. */
     fun decline() {
         settings.update { it.copy(askedParakeetModel = true) }
         DebugLog.i(TAG, "Declined a Parakeet model for now")

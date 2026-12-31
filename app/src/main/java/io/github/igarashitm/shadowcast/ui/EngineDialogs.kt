@@ -34,7 +34,13 @@ fun ModelOfferDialog(offer: ModelOffer, onChoose: (AsrModel) -> Unit, onDecline:
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    stringResource(R.string.player_model_offer_text),
+                    stringResource(
+                        if (offer.withGeminiNano) {
+                            R.string.player_model_offer_text_gemini
+                        } else {
+                            R.string.player_model_offer_text
+                        },
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(bottom = 8.dp),
                 )
