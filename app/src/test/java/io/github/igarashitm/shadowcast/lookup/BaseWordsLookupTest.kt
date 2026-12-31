@@ -284,6 +284,46 @@ class BaseWordsLookupTest {
     }
 
     @Test
+    fun aPhraseWithOnlyAWordInTheDictionaryIsExplainedAsAWhole() = runTest {
+        for (setting in SensePickSetting.entries) {
+            val model = FakeModel("Meaning: a cheerful look back.")
+            engine(model).last(request("felt cheerful", "They felt cheerful."), setting)
+            val prompt = model.prompts.single()
+            assertTrue(prompt, "only for its part \"felt\":" in prompt)
+            assertTrue("the base word's senses, named", "feel: 感じる。" in prompt)
+            assertTrue(prompt, "what the whole expression \"felt cheerful\" means" in prompt)
+            assertFalse(prompt, "Base the meaning on it" in prompt)
+        }
+    }
+
+    @Test
+    fun anEntryForTheWholeSelectionKeepsThePrompt() = runTest {
+        val idiom = entry("take the cake", "verb", "一番である。")
+        val phrases = object : DictionaryPack by pack {
+            override fun entries(key: String) = if (key == "take the cake") listOf(idiom) else emptyList()
+            override fun lemmas(key: String) = if (key == "took the cake") listOf("take the cake") else emptyList()
+        }
+        for (selection in listOf("take the cake", "took the cake")) {
+            val model = FakeModel("Meaning: to be the best.")
+            val engine = LookupEngine(
+                Explainer(model, ModelGate(), RecordingLogger(), clock = { 0L }),
+                translator,
+                RecordingLogger(),
+            ) { request -> DictionaryLookup.find(phrases, request.expression, "en")?.let(::result) }
+            val request = request(selection, "Those shoes $selection.")
+            engine.last(request, SensePickSetting.OFF)
+            val expected = LookupPrompt.build(
+                selection,
+                request.context,
+                senses = listOf("一番である。"),
+                withExample = false,
+            )
+            assertEquals(expected, model.prompts.single())
+            assertTrue(expected, "Which sense fits this passage? Base the meaning on it." in expected)
+        }
+    }
+
+    @Test
     fun aWordChipOfAPhraseFollowsTheSameRule() = runTest {
         val engine = engine(FakeModel("Meaning: came home with."))
         val request = request("brought children", "She brought children home.")

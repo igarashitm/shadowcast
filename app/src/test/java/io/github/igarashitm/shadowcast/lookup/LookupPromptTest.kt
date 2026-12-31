@@ -120,4 +120,17 @@ class LookupPromptTest {
         )
         assertFalse(prompt, prompt.contains("Example"))
     }
+
+    @Test
+    fun aPartsSensesOnlyHelpWithThatPart() {
+        val senses = listOf("to put words on paper")
+        val whole = LookupPrompt.build("cheerful writing", "x", senses = senses)
+        assertTrue(whole.contains("A dictionary lists these senses:\n1. to put words on paper\nWhich sense fits"))
+
+        val part = LookupPrompt.build("cheerful writing", "x", senses = senses, sensesOf = "writing")
+        assertTrue(part.contains("only for its part \"writing\":\n1. to put words on paper\n"))
+        assertTrue(part.contains("Explain what the whole expression \"cheerful writing\" means"))
+        assertFalse(part.contains("Which sense fits"))
+        assertFalse(part.contains("Base the meaning on it"))
+    }
 }

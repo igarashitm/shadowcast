@@ -208,6 +208,7 @@ class LookupEngine(
         untilGeminiFails: Boolean = false,
     ): Boolean {
         val senses = found?.let { SensePick.number(it.hit, LookupPrompt.MAX_SENSES) }.orEmpty().map { it.text }
+        val part = found?.takeIf { !coversSelection(request, it) }?.hit?.matched
         val explained = Explainer.LANGUAGE
         if (request.answer != explained) {
             for (from in listOf(explained, request.source).distinct()) {
@@ -228,6 +229,7 @@ class LookupEngine(
             request.source,
             request.answer,
             senses,
+            part,
             geminiPath = geminiPath,
             geminiFailed = geminiFailed,
         ).takeWhile {
@@ -313,13 +315,16 @@ class LookupEngine(
             log.i("Sense pick turned off in Debug; explaining instead")
             return false
         }
-        val covers =
-            DictionaryLookup.covers(found.hit.matched, request.expression, request.source.code, request.forms)
+        val covers = coversSelection(request, found)
         if (!covers) {
             log.i("Dictionary entry covers only \"${found.hit.matched}\"; explaining the whole selection instead")
         }
         return covers
     }
+
+    /** Whether [found] is an entry for the whole selection, not only for a word of it. */
+    private fun coversSelection(request: LookupRequest, found: DictionaryResult): Boolean =
+        DictionaryLookup.covers(found.hit.matched, request.expression, request.source.code, request.forms)
 
     /**
      * Asks the explaining model which sense of [found] fits the passage ([SensePick]), and shows it

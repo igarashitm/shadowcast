@@ -11,7 +11,9 @@ package io.github.igarashitm.shadowcast.lookup
  *
  * With [build]'s `senses` from an offline dictionary (#50, #62), the prompt is grounded: the
  * model picks the sense that fits the passage instead of inventing one, which matters most for
- * languages Gemini Nano isn't validated for. This is the one place prompts are built, so a local
+ * languages Gemini Nano isn't validated for. When the dictionary only has a word of the expression
+ * (`sensesOf`), its senses are offered as help with that word: asked which one fits, a small model
+ * gave one as the meaning of the whole phrase (#73). This is the one place prompts are built, so a local
  * LLM (#43) asks the same way.
  */
 object LookupPrompt {
@@ -33,6 +35,7 @@ object LookupPrompt {
         answerIn: String? = null,
         source: LookupLanguage = LookupLanguage.ENGLISH,
         senses: List<String> = emptyList(),
+        sensesOf: String? = null,
         withExample: Boolean = true,
         meaningLength: String = MEANING_LENGTH,
     ): String {
@@ -49,11 +52,22 @@ object LookupPrompt {
                 "as it is used in this passage:",
             "\"${clip(context, MAX_CONTEXT)}\"",
             senses.takeIf { it.isNotEmpty() }?.let { list ->
-                "\nA dictionary lists these senses:\n" +
+                val intro = if (sensesOf == null) {
+                    "A dictionary lists these senses:"
+                } else {
+                    "A dictionary has no entry for the whole expression, only for its part \"${sensesOf.trim()}\":"
+                }
+                val use = if (sensesOf == null) {
+                    "Which sense fits this passage? Base the meaning on it."
+                } else {
+                    "Use these senses only as help with that part. Explain what the whole expression " +
+                        "\"${expression.trim()}\" means in this passage."
+                }
+                "\n$intro\n" +
                     list.take(MAX_SENSES).withIndex().joinToString("\n") { (i, s) ->
                         "${i + 1}. ${clip(s, MAX_SENSE_CHARS)}"
                     } +
-                    "\nWhich sense fits this passage? Base the meaning on it."
+                    "\n$use"
             },
             "",
             "Answer in exactly this format, briefly:",

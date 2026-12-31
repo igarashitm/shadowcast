@@ -77,7 +77,8 @@ class Explainer(
     private val local: suspend (LookupLanguage) -> LanguageModel? = { null },
 ) {
     /**
-     * With [geminiFailed], an earlier question of the same lookup found Gemini Nano failing, so it
+     * [senses] ground the explanation: the dictionary's for the expression, or, with [sensesOf], for
+     * that part of it only. With [geminiFailed], an earlier question of the same lookup found Gemini Nano failing, so it
      * isn't asked again.
      */
     fun explain(
@@ -87,13 +88,14 @@ class Explainer(
         source: LookupLanguage = LookupLanguage.ENGLISH,
         answerIn: LookupLanguage? = null,
         senses: List<String> = emptyList(),
+        sensesOf: String? = null,
         geminiPath: AnswerPath = AnswerPath.ENGLISH_ML_KIT,
         pickFrom: List<SensePick.Numbered>? = null,
         geminiPicks: Boolean = true,
         geminiFailed: Boolean = false,
     ): Flow<ExplainUpdate> = flow {
         log.i("Lookup \"$expression\"")
-        val question = Question(expression, context, about, source, answerIn, senses, pickFrom)
+        val question = Question(expression, context, about, source, answerIn, senses, sensesOf, pickFrom)
         val limited = if (geminiFailed) {
             LookupMessage.GeminiNotResponding
         } else {
@@ -123,6 +125,7 @@ class Explainer(
         val source: LookupLanguage,
         val answerIn: LookupLanguage?,
         val senses: List<String>,
+        val sensesOf: String?,
         val pickFrom: List<SensePick.Numbered>?,
     )
 
@@ -193,6 +196,7 @@ class Explainer(
                 asked.englishName.takeIf { path == AnswerPath.DIRECT },
                 question.source,
                 question.senses,
+                question.sensesOf,
                 withExample = (question.answerIn ?: LANGUAGE) == question.source,
             )
         }
