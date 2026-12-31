@@ -211,7 +211,9 @@ data class AsrBenchmarkReport(
         if (showWithout) {
             appendLine(
                 "$rateName without unmatched: leaves out output in long runs the reference has nothing for. That is " +
-                    "likely ads or an intro, but can also be text the engine made up, so compare both rates.",
+                    "likely ads or an intro, but can also be text the engine made up, so compare both rates. " +
+                    "It's an estimate: some of that output matches reference words by chance, so small " +
+                    "differences between engines mean little.",
             )
         }
         appendLine()
