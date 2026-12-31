@@ -8,14 +8,17 @@ appId: io.github.igarashitm.shadowcast
     file: common/setup.yaml
     env:
       FEED_URL: ${FEED_URL.replace("feed.xml", "feed-two.xml")}
-- extendedWaitUntil:
-    visible: "More idioms to try"
-    timeout: 60000
 - tapOn: "‹ Podcasts"
 - tapOn: "Up Next"
+# An episode joins Up Next once it's downloaded; setup.yaml waited for one of the two only.
 - extendedWaitUntil:
     visible: "More idioms to try"
     timeout: 60000
+    label: "The second episode finished downloading and joined Up Next"
+- extendedWaitUntil:
+    visible: "Idioms you can use today"
+    timeout: 60000
+    label: "The first episode finished downloading and joined Up Next"
 - tapOn:
     text: "⋮"
     rightOf: "More idioms to try"

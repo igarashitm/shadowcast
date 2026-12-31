@@ -20,13 +20,17 @@ appId: io.github.igarashitm.shadowcast
 - tapOn: "Subscribe"
 # A feed with more than one episode (feed-two.xml) first asks whether to start from the newest.
 - extendedWaitUntil:
-    visible: "Start from the newest episode\\?|.*Downloaded"
+    visible: "Start from the newest episode\\?|Idioms you can use today"
     timeout: 60000
+    label: "Subscribed: the podcast page or the newest-episode question shows"
 - runFlow:
     when:
       visible: "Start from the newest episode\\?"
     commands:
       - tapOn: "Keep all unplayed"
+# The episode's own status, "<date> · 1:09 · Downloaded". The page's header always says "keeps the
+# newest 3 downloaded", and Maestro ignores case, so ".*Downloaded" matches before the download.
 - extendedWaitUntil:
-    visible: ".*Downloaded"
+    visible: ".* · \\d+:\\d\\d · Downloaded"
     timeout: 60000
+    label: "The episode finished downloading (stuck if it says Waiting to download or Downloading)"
