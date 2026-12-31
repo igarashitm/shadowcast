@@ -3,6 +3,8 @@ package io.github.igarashitm.shadowcast.ui
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -11,6 +13,8 @@ import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkSettings
 import io.github.igarashitm.shadowcast.benchmark.BenchmarkSource
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark
+import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
+import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmarkSettings
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,13 +71,27 @@ class BenchmarkDialogsTest {
 
     @Test
     fun theTranslationSetupIsLockedDuringARun() {
-        val actions = TranslationBenchmarkActions({}, {}, {}, {}, { _, _ -> }, {}, {}, {})
+        val actions = TranslationBenchmarkActions({}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
         compose.setContent {
             MaterialTheme { TranslationBenchmarkDialog(TranslationBenchmarkState(busy = true), actions) {} }
         }
         val chips = TranslationBenchmark.VARIANTS.map { it.label } +
             TranslationBenchmark.Direction.entries.map { it.label } +
-            TranslationBenchmark.FLEURS_COUNTS.map { "$it" }
+            TranslationBenchmark.FLEURS_COUNTS.map { "$it" } + "All sets" + "Lookup sentences only"
         for (chip in chips) compose.onNodeWithText(chip).assertIsNotEnabled()
+    }
+
+    @Test
+    fun onlyTheLookupSentencesRunFromEnglishToJapaneseWithoutFleurs() {
+        val actions = TranslationBenchmarkActions({}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
+        val settings = TranslationBenchmarkSettings(directions = setOf(Direction.JA_EN), lookupOnly = true)
+        compose.setContent {
+            MaterialTheme { TranslationBenchmarkDialog(TranslationBenchmarkState(settings = settings), actions) {} }
+        }
+        compose.onNodeWithText("Lookup sentences only").assertIsSelected()
+        compose.onNodeWithText("en→ja").assertIsSelected().assertIsNotEnabled()
+        compose.onNodeWithText("ja→en").assertIsNotSelected().assertIsNotEnabled()
+        compose.onNodeWithText("100").assertIsNotEnabled()
+        for (choice in listOf("ML Kit", "ElanMT-BT", "Run")) compose.onNodeWithText(choice).assertIsEnabled()
     }
 }

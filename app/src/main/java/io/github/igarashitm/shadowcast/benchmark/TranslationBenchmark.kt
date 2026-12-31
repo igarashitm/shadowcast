@@ -10,7 +10,8 @@ import java.util.Locale
  * Its text is all redistributable, never podcast text: FLEURS sentences (CC BY 4.0), scored with
  * [Chrf] against the other language's reference; a hand-written spoken set ([SPOKEN_EN],
  * [SPOKEN_JA]) of fillers, quotative "like" and idioms, unscored and shown side by side for the
- * owner to judge; and the synthetic test podcast's script, also unscored.
+ * owner to judge; the synthetic test podcast's script; and the sentences lookups are asked about
+ * ([LOOKUP_SENTENCES]), into Japanese, both also unscored.
  */
 object TranslationBenchmark {
     enum class Direction(val source: String, val target: String, val label: String) {
@@ -38,7 +39,8 @@ object TranslationBenchmark {
         Variant(Engine.M2M100, cleaned = false),
     )
 
-    data class Sentence(val text: String, val reference: String? = null)
+    /** One sentence, its [reference] translation if there is one, and the [expression] it tests, for the report. */
+    data class Sentence(val text: String, val reference: String? = null, val expression: String? = null)
 
     data class TestSet(val name: String, val direction: Direction, val sentences: List<Sentence>) {
         val scored: Boolean get() = sentences.any { it.reference != null }
@@ -79,6 +81,34 @@ object TranslationBenchmark {
         "これって、猫の手も借りたいって感じですよね。",
     )
 
+    /** The name of the set of sentences with an expression to look up (#73). */
+    const val LOOKUP_SENTENCES = "Lookup sentences"
+
+    /** Written for [LOOKUP_SENTENCES], each with the expression it tests; they follow the LLM lookup benchmark's. */
+    private val LOOKUP_EN = listOf(
+        "bite the bullet" to
+            "The old laptop kept crashing during meetings, so I finally bit the bullet and bought a new one.",
+        "pick up" to
+            "I lived in Osaka for two years, and I picked up a bit of the local dialect just by listening.",
+        "address" to
+            "We know the app drains the battery, and we plan to address that in the next release.",
+        "rigor" to
+            "The study got a lot of attention, but other scientists questioned the rigor of its methods.",
+        "sleep on it" to
+            "It's a big decision, so don't answer now. Sleep on it and call me tomorrow.",
+        "jagged" to
+            "These systems have a jagged set of skills: they can solve hard math problems and then fail at " +
+            "counting letters.",
+        "table" to
+            "The committee ran out of time, so they tabled the proposal until the next meeting in March.",
+        "figure out" to
+            "The instructions were useless, but my daughter figured out how to put the shelf together in ten minutes.",
+        "fall through" to
+            "We were about to buy the house, but the deal fell through when the bank refused the loan.",
+        "particular" to
+            "My grandfather is very particular about his coffee, so he never lets anyone else make it.",
+    )
+
     /**
      * Characters an hour of speech has, for projecting an episode: 150 English words a minute (six
      * characters each, with the space), 300 Japanese characters a minute.
@@ -105,19 +135,38 @@ object TranslationBenchmark {
 
     /**
      * The benchmark's sets: [fleurs] pairs (English, Japanese) both ways, the spoken sets, and
-     * [script] into Japanese.
+     * [script] and the [lookups] into Japanese.
      */
-    fun sets(fleurs: List<Pair<String, String>>, script: List<String>): List<TestSet> = listOfNotNull(
+    fun sets(
+        fleurs: List<Pair<String, String>>,
+        script: List<String>,
+        lookups: List<LlmLookupBenchmark.Item>,
+    ): List<TestSet> = listOfNotNull(
         TestSet("FLEURS", Direction.EN_JA, fleurs.map { (en, ja) -> Sentence(en, ja) }).takeIf { fleurs.isNotEmpty() },
         TestSet("Spoken", Direction.EN_JA, SPOKEN_EN.map { Sentence(it) }),
         TestSet("Test podcast", Direction.EN_JA, script.map { Sentence(it) }).takeIf { script.isNotEmpty() },
+        lookupSentences(lookups),
         TestSet("FLEURS", Direction.JA_EN, fleurs.map { (en, ja) -> Sentence(ja, en) }).takeIf { fleurs.isNotEmpty() },
         TestSet("Spoken", Direction.JA_EN, SPOKEN_JA.map { Sentence(it) }),
     )
 
+    /** [LOOKUP_SENTENCES]: the English sentences [items] explains in Japanese, then [LOOKUP_EN]. */
+    fun lookupSentences(items: List<LlmLookupBenchmark.Item>): TestSet = TestSet(
+        LOOKUP_SENTENCES,
+        Direction.EN_JA,
+        items.filter { it.group == "en-ja" }.map { Sentence(it.sentence, expression = it.expression) } +
+            LOOKUP_EN.map { (expression, text) -> Sentence(text, expression = expression) },
+    )
+
+    /**
+     * Which of a direction's [sets] count for the times: all but [LOOKUP_SENTENCES], so they stay
+     * comparable with reports from before it was added, unless it's the only one.
+     */
+    fun timed(sets: List<TestSet>): List<TestSet> = sets.filter { it.name != LOOKUP_SENTENCES }.ifEmpty { sets }
+
     /**
      * One variant's run over a direction's sets: the [outputs] per set (null where a sentence
-     * failed), each sentence's time, and memory. [error] says why it didn't run at all.
+     * failed), the time of each sentence in the [timed] sets, and memory. [error] says why it didn't run at all.
      */
     data class Run(
         val variant: Variant,
@@ -164,8 +213,10 @@ object TranslationBenchmark {
             "ElanMT and M2M100 decode greedily (one best token at a time); ML Kit is as the app uses it. " +
                 "\"cleaned\" is the #86 spoken cleanup the app applies before translating.",
         )
+        val timedNames = timed(sets).map { it.name }.distinct()
+        appendLine("Times per sentence and an hour's time are from these sets: ${timedNames.joinToString()}.")
         appendLine(
-            "An hour's time is projected from the time per source character over all the sets, at " +
+            "An hour's time is projected from the time per source character, at " +
                 "${"%,d".format(Locale.US, CHARS_PER_HOUR.getValue("en"))} characters an hour of English " +
                 "(150 words a minute) and ${"%,d".format(Locale.US, CHARS_PER_HOUR.getValue("ja"))} of Japanese " +
                 "(300 characters a minute).",
@@ -181,7 +232,7 @@ object TranslationBenchmark {
                 appendLine()
                 appendLine("### ${set.name} (${direction.label})")
                 set.sentences.forEachIndexed { i, sentence ->
-                    appendLine("${i + 1}. ${sentence.text}")
+                    appendLine("${i + 1}. ${sentence.text}" + sentence.expression?.let { " [$it]" }.orEmpty())
                     for (run in directionRuns.filter { it.error == null }) {
                         appendLine("   ${run.variant.label}: ${run.outputs[set.name]?.getOrNull(i) ?: "(failed)"}")
                     }

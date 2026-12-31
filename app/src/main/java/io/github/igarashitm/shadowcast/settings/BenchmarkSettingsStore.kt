@@ -63,11 +63,13 @@ class BenchmarkSettingsStore(private val prefs: SharedPreferences) {
                 directions = default.directions.filter { it.name in directions }.toSet().ifEmpty { default.directions },
                 fleursCount = prefs.getInt("translationFleurs", default.fleursCount)
                     .takeIf { it in TranslationBenchmark.FLEURS_COUNTS } ?: default.fleursCount,
+                lookupOnly = prefs.getBoolean("translationLookupOnly", default.lookupOnly),
             )
         }
         set(value) = prefs.edit {
             putStringSet("translationVariants", value.variants.map { it.label }.toSet())
             putStringSet("translationDirections", value.directions.map { it.name }.toSet())
             putInt("translationFleurs", value.fleursCount)
+            putBoolean("translationLookupOnly", value.lookupOnly)
         }
 }

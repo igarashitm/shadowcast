@@ -234,6 +234,7 @@ fun ShadowcastApp(
                             onVariant = translationBenchmarkVm::toggleVariant,
                             onDirection = translationBenchmarkVm::toggleDirection,
                             onFleursCount = translationBenchmarkVm::setFleursCount,
+                            onLookupOnly = translationBenchmarkVm::setLookupOnly,
                             onDownload = translationBenchmarkVm::download,
                             onLoad = translationBenchmarkVm::load,
                             onDelete = translationBenchmarkVm::delete,

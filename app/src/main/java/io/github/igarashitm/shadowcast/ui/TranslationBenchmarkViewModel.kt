@@ -37,8 +37,8 @@ data class TranslationBenchmarkState(
 
 /**
  * The Debug screen's translation benchmark (#88), in debuggable builds only: ML Kit against
- * ElanMT-BT and M2M100 on FLEURS, a spoken set and the test podcast's script. Its text is all
- * synthetic or CC BY, so the report also goes to the debug log.
+ * ElanMT-BT and M2M100 on FLEURS, a spoken set, the test podcast's script and sentences with an
+ * expression to look up. Its text is all synthetic or CC BY, so the report also goes to the debug log.
  */
 class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewModel(app) {
     private val runner = TranslationBenchmarkRunner(
@@ -71,6 +71,8 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
     }
 
     fun setFleursCount(count: Int) = choose { it.copy(fleursCount = count) }
+
+    fun setLookupOnly(only: Boolean) = choose { it.copy(lookupOnly = only) }
 
     /** Every choice is remembered. */
     private fun choose(change: (TranslationBenchmarkSettings) -> TranslationBenchmarkSettings) {
@@ -112,15 +114,14 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
 
     fun run() {
         val s = _state.value
-        if (s.settings.variants.isEmpty() || s.settings.directions.isEmpty()) return
+        if (s.settings.variants.isEmpty() || s.settings.runDirections.isEmpty()) return
         launchBusy {
-            _state.update { it.copy(status = "Getting the FLEURS transcripts…", report = null) }
-            val sets = TranslationBenchmark.sets(runner.fleurs(s.settings.fleursCount), runner.script())
-                .filter { it.direction in s.settings.directions }
+            _state.update { it.copy(status = "Getting the sentences…", report = null) }
+            val sets = runner.sets(s.settings)
             val status = { text: String -> _state.update { it.copy(status = text) } }
             status("Pausing transcriptions…")
             val runs = app.container.transcriptionPause.whilePaused {
-                Direction.entries.filter { it in s.settings.directions }.flatMap { direction ->
+                Direction.entries.filter { it in s.settings.runDirections }.flatMap { direction ->
                     TranslationBenchmark.VARIANTS.filter {
                         it in s.settings.variants
                     }.map { runner.run(it, direction, sets, status) }

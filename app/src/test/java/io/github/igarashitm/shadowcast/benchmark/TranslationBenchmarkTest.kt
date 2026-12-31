@@ -4,6 +4,7 @@ import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Engine
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Run
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Variant
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +17,9 @@ class TranslationBenchmarkTest {
         "1\ta.wav\tThe cat sleeps.\n2\tb.wav\tIt rains.\n2\tc.wav\tIt rains.\n4\td.wav\tOnly English.\n"
     private val japaneseTsv = "2\tx.wav\t雨が降る。\n1\ty.wav\t猫が寝る。\n3\tz.wav\t日本語だけ。\n"
 
+    private val lookups =
+        LlmLookupBenchmark.parse(File("src/test/resources/llm-benchmark/llm-lookups.json").readText())
+
     @Test
     fun fleursPairsAreMatchedBySentenceIdOnce() {
         assertEquals(
@@ -26,20 +30,78 @@ class TranslationBenchmarkTest {
 
     @Test
     fun fleursRunsBothWaysAndTheScriptOnlyIntoJapanese() {
-        val sets = TranslationBenchmark.sets(listOf("It rains." to "雨が降る。"), listOf("Welcome back."))
+        val sets = TranslationBenchmark.sets(listOf("It rains." to "雨が降る。"), listOf("Welcome back."), lookups)
         assertEquals(
-            listOf("FLEURS en→ja", "Spoken en→ja", "Test podcast en→ja", "FLEURS ja→en", "Spoken ja→en"),
+            listOf(
+                "FLEURS en→ja",
+                "Spoken en→ja",
+                "Test podcast en→ja",
+                "Lookup sentences en→ja",
+                "FLEURS ja→en",
+                "Spoken ja→en",
+            ),
             sets.map { "${it.name} ${it.direction.label}" },
         )
         assertEquals("雨が降る。", sets[0].sentences.single().reference)
-        assertEquals("It rains.", sets[3].sentences.single().reference)
-        assertTrue(sets[0].scored)
-        assertFalse(sets[1].scored)
+        assertEquals("It rains.", sets[4].sentences.single().reference)
+        assertEquals("only FLEURS is scored", listOf(0, 4), sets.indices.filter { sets[it].scored })
     }
 
     @Test
-    fun withoutFleursOrTheScriptOnlyTheSpokenSetsRun() {
-        assertEquals(listOf("Spoken", "Spoken"), TranslationBenchmark.sets(emptyList(), emptyList()).map { it.name })
+    fun withoutFleursOrTheScriptTheWrittenSetsRun() {
+        val sets = TranslationBenchmark.sets(emptyList(), emptyList(), lookups)
+        assertEquals(listOf("Spoken", "Lookup sentences", "Spoken"), sets.map { it.name })
+    }
+
+    @Test
+    fun theLookupSentencesAreTheLlmBenchmarksAndTenMore() {
+        val set = TranslationBenchmark.lookupSentences(lookups)
+        assertEquals(Direction.EN_JA, set.direction)
+        assertFalse(set.scored)
+        assertEquals(16, set.sentences.size)
+        assertEquals(
+            lookups.filter {
+                it.id.startsWith("enja-")
+            }.map { it.sentence },
+            set.sentences.take(6).map { it.text },
+        )
+        assertEquals(
+            listOf("run", "bite the bullet", "particular"),
+            listOf(5, 6, 15).map { set.sentences[it].expression },
+        )
+    }
+
+    @Test
+    fun theLookupSentencesCountForTheTimesOnlyWhenTheyRunAlone() {
+        val sets = TranslationBenchmark.sets(listOf("It rains." to "雨が降る。"), emptyList(), lookups)
+            .filter { it.direction == Direction.EN_JA }
+        assertEquals(listOf("FLEURS", "Spoken"), TranslationBenchmark.timed(sets).map { it.name })
+        val alone = listOf(TranslationBenchmark.lookupSentences(lookups))
+        assertEquals(alone, TranslationBenchmark.timed(alone))
+        assertTrue("from these sets: FLEURS, Spoken.\n" in TranslationBenchmark.report("d", sets, emptyList()))
+    }
+
+    @Test
+    fun theReportShowsTheLookupSentencesWithTheirExpressions() {
+        val sets = listOf(TranslationBenchmark.lookupSentences(lookups))
+        val run = Run(
+            Variant(Engine.ML_KIT, false),
+            Direction.EN_JA,
+            outputs = mapOf("Lookup sentences" to List(16) { "訳$it" }),
+            timesMs = List(16) { 50 },
+            sourceChars = 1_600,
+        )
+        val report = TranslationBenchmark.report("Pixel Test", sets, listOf(run))
+        assertTrue(report, "from these sets: Lookup sentences.\n" in report)
+        assertTrue(report, "ML Kit: per sentence median 50 ms" in report)
+        assertTrue(report, "### Lookup sentences (en→ja)\n1. When someone says" in report)
+        assertTrue(
+            report,
+            "\n11. It's a big decision, so don't answer now. Sleep on it and call me tomorrow. [sleep on it]\n" +
+                "   ML Kit: 訳10\n" in report,
+        )
+        assertFalse(report, "chrF" in report)
+        assertFalse(report, "ja→en" in report)
     }
 
     @Test
@@ -73,7 +135,7 @@ class TranslationBenchmarkTest {
 
     @Test
     fun theReportSummarizesEachVariantAndShowsTheSpokenSetSideBySide() {
-        val sets = TranslationBenchmark.sets(listOf("It rains." to "雨が降る。"), emptyList())
+        val sets = TranslationBenchmark.sets(listOf("It rains." to "雨が降る。"), emptyList(), emptyList())
             .filter { it.direction == Direction.EN_JA }
         val spoken = TranslationBenchmark.SPOKEN_EN.map { "訳" }
         val runs = listOf(

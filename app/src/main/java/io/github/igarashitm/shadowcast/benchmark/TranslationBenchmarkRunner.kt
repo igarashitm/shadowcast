@@ -43,7 +43,7 @@ class TranslationBenchmarkRunner(
     val threads: Int = minOf(MAX_THREADS, Runtime.getRuntime().availableProcessors())
 
     /** The first [count] FLEURS pairs (English, Japanese), downloading the two transcript files once. */
-    suspend fun fleurs(count: Int): List<Pair<String, String>> {
+    private suspend fun fleurs(count: Int): List<Pair<String, String>> {
         val english = fetch(Fleurs.EN_TSV_URL, File(fleursDir, "en.tsv"), Fleurs.EN_TSV_BYTES, Fleurs.EN_TSV_SHA256)
         val japanese = fetch(Fleurs.TSV_URL, File(fleursDir, "ja.tsv"), Fleurs.TSV_BYTES, Fleurs.TSV_SHA256)
         return withContext(Dispatchers.IO) {
@@ -52,13 +52,26 @@ class TranslationBenchmarkRunner(
     }
 
     /** The test podcast's sentences, where the debug build bundles it. */
-    fun script(): List<String> = runCatching {
+    private fun script(): List<String> = runCatching {
         GroundTruth.parse(context.assets.open(GroundTruth.TRUTH_ASSET).bufferedReader().use { it.readText() })
             .sentences.map { it.text }
     }.getOrDefault(emptyList())
 
+    /** The sets [settings] asks for; only the ones with FLEURS need its transcripts, and so the network. */
+    suspend fun sets(settings: TranslationBenchmarkSettings): List<TestSet> {
+        val lookups = withContext(Dispatchers.IO) {
+            LlmLookupBenchmark.parse(
+                context.assets.open(LlmLookupBenchmark.ASSET).bufferedReader().use { it.readText() },
+            )
+        }
+        if (settings.lookupOnly) return listOf(TranslationBenchmark.lookupSentences(lookups))
+        return TranslationBenchmark.sets(fleurs(settings.fleursCount), script(), lookups)
+            .filter { it.direction in settings.runDirections }
+    }
+
     suspend fun run(variant: Variant, direction: Direction, sets: List<TestSet>, status: (String) -> Unit): Run {
         val mine = sets.filter { it.direction == direction }
+        val timed = TranslationBenchmark.timed(mine)
         val model = TranslationModel.of(variant.engine, direction)
         if (model != null && !store.isReady(model)) {
             return Run(
@@ -117,8 +130,10 @@ class TranslationBenchmarkRunner(
                                     DebugLog.w(TAG, "${variant.label} failed on ${set.name} ${i + 1}", e)
                                     null
                                 }
-                                times += (System.nanoTime() - started) / NANOS_PER_MS
-                                chars += sentence.text.length
+                                if (set in timed) {
+                                    times += (System.nanoTime() - started) / NANOS_PER_MS
+                                    chars += sentence.text.length
+                                }
                                 out
                             }
                         }

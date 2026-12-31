@@ -31,7 +31,7 @@ class DebugScreenTest {
 
     private val asrActions = BenchmarkActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {})
     private val llmActions = LlmBenchmarkActions({}, {}, {}, {}, {}, {}, {})
-    private val translationActions = TranslationBenchmarkActions({}, {}, {}, {}, { _, _ -> }, {}, {}, {})
+    private val translationActions = TranslationBenchmarkActions({}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {})
     private val list = hasScrollToIndexAction()
 
     @Before

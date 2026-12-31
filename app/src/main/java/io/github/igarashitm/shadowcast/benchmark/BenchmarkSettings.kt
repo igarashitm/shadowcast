@@ -71,4 +71,9 @@ data class TranslationBenchmarkSettings(
     val variants: Set<Variant> = TranslationBenchmark.VARIANTS.toSet(),
     val directions: Set<Direction> = Direction.entries.toSet(),
     val fleursCount: Int = TranslationBenchmark.FLEURS_COUNTS[1],
-)
+    /** Only [TranslationBenchmark.LOOKUP_SENTENCES], which is English to Japanese, whatever [directions] says. */
+    val lookupOnly: Boolean = false,
+) {
+    /** The directions a run has. */
+    val runDirections: Set<Direction> get() = if (lookupOnly) setOf(Direction.EN_JA) else directions
+}

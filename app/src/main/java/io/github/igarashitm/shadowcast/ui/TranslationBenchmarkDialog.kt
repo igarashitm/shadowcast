@@ -34,6 +34,7 @@ class TranslationBenchmarkActions(
     val onVariant: (Variant) -> Unit,
     val onDirection: (Direction) -> Unit,
     val onFleursCount: (Int) -> Unit,
+    val onLookupOnly: (Boolean) -> Unit,
     val onDownload: (TranslationModel) -> Unit,
     val onLoad: (TranslationModel, List<Uri>) -> Unit,
     val onDelete: (TranslationModel) -> Unit,
@@ -63,10 +64,11 @@ fun TranslationBenchmarkDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "Translates FLEURS sentences (scored with chrF), a written spoken set and the test podcast's " +
-                        "script with ML Kit and on-device models, and reports speed and memory. ElanMT's files come " +
-                        "from scripts/translation-models (see its README); M2M100 downloads from Hugging Face. " +
-                        "Close the player first: Parakeet is unloaded while it runs.",
+                    "Translates FLEURS sentences (scored with chrF), a written spoken set, the test podcast's " +
+                        "script and sentences with an expression to look up, with ML Kit and on-device models, and " +
+                        "reports speed and memory. ElanMT's files come from scripts/translation-models (see its " +
+                        "README); M2M100 downloads from Hugging Face. Close the player first: Parakeet is unloaded " +
+                        "while it runs.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text("Models", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
@@ -105,11 +107,23 @@ fun TranslationBenchmarkDialog(
                         )
                     }
                 }
+                Text("Sentences", style = MaterialTheme.typography.labelMedium)
+                FlowRow {
+                    for ((only, label) in listOf(false to "All sets", true to "Lookup sentences only")) {
+                        FilterChip(
+                            selected = state.settings.lookupOnly == only,
+                            enabled = !state.busy,
+                            onClick = { actions.onLookupOnly(only) },
+                            label = { Text(label) },
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
+                    }
+                }
                 FlowRow {
                     for (direction in Direction.entries) {
                         FilterChip(
-                            selected = direction in state.settings.directions,
-                            enabled = !state.busy,
+                            selected = direction in state.settings.runDirections,
+                            enabled = !state.busy && !state.settings.lookupOnly,
                             onClick = { actions.onDirection(direction) },
                             label = { Text(direction.label) },
                             modifier = Modifier.padding(end = 8.dp),
@@ -121,7 +135,7 @@ fun TranslationBenchmarkDialog(
                     for (count in TranslationBenchmark.FLEURS_COUNTS) {
                         FilterChip(
                             selected = state.settings.fleursCount == count,
-                            enabled = !state.busy,
+                            enabled = !state.busy && !state.settings.lookupOnly,
                             onClick = { actions.onFleursCount(count) },
                             label = { Text("$count") },
                             modifier = Modifier.padding(end = 8.dp),
@@ -135,7 +149,7 @@ fun TranslationBenchmarkDialog(
                     } else {
                         OutlinedButton(
                             onClick = actions.onRun,
-                            enabled = state.settings.variants.isNotEmpty() && state.settings.directions.isNotEmpty(),
+                            enabled = state.settings.variants.isNotEmpty() && state.settings.runDirections.isNotEmpty(),
                         ) { Text("Run") }
                     }
                     state.report?.let { report ->

@@ -46,6 +46,7 @@ class BenchmarkSettingsStoreTest {
             setOf(TranslationBenchmark.VARIANTS[1]),
             setOf(Direction.JA_EN),
             TranslationBenchmark.FLEURS_COUNTS.last(),
+            lookupOnly = true,
         )
         store.translation = translation
         assertEquals(translation, store.translation)
