@@ -1452,7 +1452,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
                 TranscribeAhead.Candidate(
                     id = it.id,
                     downloaded = it.uri != null,
-                    needsTranscript = !it.transcriptComplete && it.transcriptUrl == null,
+                    needsTranscript = TranscribeAhead.needsTranscript(it.transcriptComplete, it.sourceFacts()),
                     needsSync = needsSync(it),
                 )
             }

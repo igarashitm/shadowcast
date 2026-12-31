@@ -27,7 +27,14 @@ data class SourceFacts(
     val publisherRetryAtMs: Long?,
     /** What the user chose in the player, or null to let the app decide. */
     val choice: TranscriptSource?,
-)
+) {
+    /**
+     * The publisher's transcript is there or can be loaded as it is, so none has to be made on the
+     * device: a saved one counts even when the feed no longer links it, while an untimed one still
+     * needs the on-device transcript for its times.
+     */
+    val publisherSuffices: Boolean get() = publisherReady || (publisherLinked && !publisherUntimed)
+}
 
 /** Which transcript to show and what to do about the publisher's. */
 data class SourceDecision(val show: TranscriptSource, val loadPublisher: Boolean, val timingPublisher: Boolean)

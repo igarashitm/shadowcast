@@ -59,6 +59,7 @@ import io.github.igarashitm.shadowcast.data.Episode
 import io.github.igarashitm.shadowcast.data.LibraryPage
 import io.github.igarashitm.shadowcast.data.PodcastSort
 import io.github.igarashitm.shadowcast.data.db.PodcastWithCount
+import io.github.igarashitm.shadowcast.data.sourceFacts
 import io.github.igarashitm.shadowcast.feed.ShowFilters
 
 /**
@@ -431,7 +432,7 @@ internal fun UpNext(actions: UpNextActions, queue: List<Episode>, transcribingAh
 private fun transcriptNote(episode: Episode, transcribingAhead: String?): String? = when {
     episode.transcriptComplete -> stringResource(R.string.library_transcript_ready)
 
-    episode.transcriptUrl != null -> stringResource(R.string.library_publisher_transcript)
+    episode.sourceFacts().publisherSuffices -> stringResource(R.string.library_publisher_transcript)
 
     episode.id == transcribingAhead -> if (episode.durationMs > 0) {
         stringResource(

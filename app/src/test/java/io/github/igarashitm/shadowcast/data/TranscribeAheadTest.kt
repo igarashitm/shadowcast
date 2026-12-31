@@ -1,8 +1,11 @@
 package io.github.igarashitm.shadowcast.data
 
 import io.github.igarashitm.shadowcast.data.TranscribeAhead.Candidate
+import io.github.igarashitm.shadowcast.transcript.SourceFacts
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TranscribeAheadTest {
@@ -10,6 +13,18 @@ class TranscribeAheadTest {
     fun picksFirstDownloadedEpisodeWithoutTranscript() {
         val queue = listOf(Candidate("a", true, false), Candidate("b", true, true), Candidate("c", true, true))
         assertEquals("b", TranscribeAhead.pick(queue, currentId = null))
+    }
+
+    @Test
+    fun aPublisherTranscriptThatIsReadyOrTimedNeedsNoneFromTheDevice() {
+        fun needed(linked: Boolean, untimed: Boolean, ready: Boolean, complete: Boolean = false) =
+            TranscribeAhead.needsTranscript(complete, SourceFacts(linked, untimed, ready, null, null))
+        assertFalse("saved, no longer linked", needed(linked = false, untimed = false, ready = true))
+        assertFalse("linked, not loaded yet", needed(linked = true, untimed = false, ready = false))
+        assertTrue("untimed, waiting for its times", needed(linked = true, untimed = true, ready = false))
+        assertFalse("untimed, timed already", needed(linked = true, untimed = true, ready = true))
+        assertTrue("no publisher transcript", needed(linked = false, untimed = false, ready = false))
+        assertFalse(needed(linked = false, untimed = false, ready = false, complete = true))
     }
 
     @Test

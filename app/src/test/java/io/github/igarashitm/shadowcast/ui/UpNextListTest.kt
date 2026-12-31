@@ -63,6 +63,12 @@ class UpNextListTest {
     }
 
     @Test
+    fun aSavedPublisherTranscriptIsNamedEvenWithoutALink() {
+        show(listOf(episode("a").copy(publisherEngine = "Publisher (JSON)")))
+        compose.onNodeWithText("Publisher transcript", substring = true).assertExists()
+    }
+
+    @Test
     fun theMenuMovesOrRemovesAnEpisode() {
         show(listOf(episode("a")))
         for (item in listOf("Play next", "Move to the end", "Remove from Up Next")) {

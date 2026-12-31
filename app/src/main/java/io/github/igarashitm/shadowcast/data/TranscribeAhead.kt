@@ -1,5 +1,7 @@
 package io.github.igarashitm.shadowcast.data
 
+import io.github.igarashitm.shadowcast.transcript.SourceFacts
+
 /**
  * Chooses which Up Next episode to transcribe while the app is open and otherwise idle, so the next
  * episode usually has its transcript ready when it starts. ML Kit only runs in the foreground and a
@@ -19,6 +21,9 @@ object TranscribeAhead {
         val needsTranscript: Boolean,
         val needsSync: Boolean = false,
     )
+
+    /** Whether an episode with these [facts] still has to be transcribed on the device. */
+    fun needsTranscript(complete: Boolean, facts: SourceFacts): Boolean = !complete && !facts.publisherSuffices
 
     /** The first downloaded episode among the next [limit] in [queue] that still needs a transcript. */
     fun pick(queue: List<Candidate>, currentId: String?, limit: Int = LIMIT): String? = queue
