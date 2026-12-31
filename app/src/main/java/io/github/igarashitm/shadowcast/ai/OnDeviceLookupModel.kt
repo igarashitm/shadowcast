@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
  * Memory: Parakeet (up to 1 GB) and the model (0.5–1.5 GB) can't share a 4 GB device, so each
  * answer, with all its prompts, runs inside [ParakeetEngine.withoutModel], and transcription waits
  * for it: swapping the models between an answer and its translation cost 7 of 28 s (#73). The model stays
- * loaded for [IDLE_MS] for the next lookup (loading takes seconds), and is closed first whenever
+ * loaded for [idleMs] for the next lookup (loading takes seconds), and is closed first whenever
  * Parakeet is about to load again ([ParakeetEngine.beforeLoad]) or the app leaves the screen.
  */
 class OnDeviceLookupModel(
@@ -34,6 +34,7 @@ class OnDeviceLookupModel(
     private val parakeet: ParakeetEngine,
     private val cacheDir: File,
     private val scope: CoroutineScope,
+    private val idleMs: Long = IDLE_MS,
 ) {
     private val lock = Mutex()
 
@@ -102,30 +103,41 @@ class OnDeviceLookupModel(
                 try {
                     loaded?.takeIf { it.first == model }?.second ?: load(model)
                 } catch (e: Exception) {
-                    answering--
+                    answered()
                     throw e
                 }
             }
             try {
                 block(llm)
             } finally {
-                withContext(NonCancellable) { lock.withLock { answering-- } }
+                withContext(NonCancellable) { lock.withLock { answered() } }
             }
-        }
-        idle = scope.launch {
-            delay(IDLE_MS)
-            close("idle for ${IDLE_MS / 1000} s")
         }
     }
 
-    private suspend fun load(model: LlmModel): LoadedLlm {
+    /** One answer less, however it ended; after the last one the model is released once idle for [idleMs]. */
+    private fun answered() {
+        answering--
+        if (answering > 0) return
+        idle?.cancel()
+        idle = scope.launch {
+            delay(idleMs)
+            close("idle for ${idleMs / 1000} s")
+        }
+    }
+
+    /**
+     * Loads [model] in place of any other. A lookup cancelled meanwhile still gets it into [loaded]:
+     * loading can't be interrupted, and a model nobody holds would stay in memory for good.
+     */
+    private suspend fun load(model: LlmModel): LoadedLlm = withContext(NonCancellable) {
         loaded?.second?.close()
         loaded = null
         val started = System.currentTimeMillis()
         val llm = withContext(Dispatchers.Default) { runtime.load(store.file(model), cacheDir, gpu = false) }
         DebugLog.i(TAG, "Loaded ${model.name} in ${System.currentTimeMillis() - started} ms")
         loaded = model to llm
-        return llm
+        llm
     }
 
     private suspend fun close(why: String): String? = lock.withLock {

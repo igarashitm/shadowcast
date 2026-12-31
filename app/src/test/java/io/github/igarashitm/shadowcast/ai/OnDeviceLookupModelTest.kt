@@ -49,6 +49,8 @@ class OnDeviceLookupModelTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val events: MutableList<String> = Collections.synchronizedList(mutableListOf())
     private var loads = 0
+    private var loadMs = 0L
+    private var idleMs = 60_000L
 
     /** Answers like LiteRT-LM: cancelling waits for the native generation to stop, which takes a while. */
     private val llm = object : LoadedLlm {
@@ -76,6 +78,8 @@ class OnDeviceLookupModelTest {
 
         override fun load(model: File, cacheDir: File, gpu: Boolean): LoadedLlm {
             loads++
+            if (loadMs > 0) events += "loading"
+            Thread.sleep(loadMs)
             return llm
         }
     }
@@ -110,7 +114,14 @@ class OnDeviceLookupModelTest {
         val modelDir = folder.newFolder("llm")
         val model = LlmModels.OFFERED.first { it.role == LlmModel.Role.DEFAULT }
         RandomAccessFile(File(modelDir, model.file), "rw").use { it.setLength(model.bytes) }
-        OnDeviceLookupModel(LlmModelStore(modelDir, downloader), runtime, parakeet, folder.newFolder("cache"), scope)
+        OnDeviceLookupModel(
+            LlmModelStore(modelDir, downloader),
+            runtime,
+            parakeet,
+            folder.newFolder("cache"),
+            scope,
+            idleMs,
+        )
     }
 
     private fun model() = checkNotNull(lookups.forLookup("en", enabled = true, chosen = null))
@@ -155,6 +166,22 @@ class OnDeviceLookupModelTest {
         withTimeout(TIMEOUT_MS) { while ("closed" !in events) delay(10) }
         model.generate("again").first()
         assertEquals("loaded again after the release", 2, loads)
+    }
+
+    /** Nothing kept the model's memory free before: a cancelled answer started no idle time, and a cancelled load lost the model. */
+    @Test
+    fun aCancelledLookupsModelIsReleasedOnceIdleToo() = runBlocking {
+        idleMs = STOP_MS
+        loadMs = STOP_MS
+        val model = model()
+        for (cancelAt in listOf("loading", "start slow")) {
+            events.clear()
+            val answering = launch(Dispatchers.Default) { model.generate("slow").toList() }
+            withTimeout(TIMEOUT_MS) { while (cancelAt !in events) delay(5) }
+            answering.cancel()
+            answering.join()
+            withTimeout(TIMEOUT_MS) { while ("closed" !in events) delay(10) }
+        }
     }
 
     @Test
