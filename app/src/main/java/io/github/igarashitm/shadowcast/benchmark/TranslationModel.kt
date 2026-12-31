@@ -10,7 +10,8 @@ import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Engine
  * ElanMT-BT (Mitsua, CC BY-SA 4.0) has no ONNX export of both directions, so the owner converts it
  * with scripts/translation-models and loads the files with the Debug screen's picker. M2M100 418M
  * comes from Xenova/m2m100_418M, a community ONNX export of Meta's MIT weights, pinned to a
- * revision and checked by size and SHA-256.
+ * revision and checked by size and SHA-256. CAT-Translate 0.8B (CyberAgent, MIT) is one LiteRT-LM
+ * file per quantization, converted on a computer (#93) and loaded with the picker too.
  */
 enum class TranslationModel(
     val id: String,
@@ -65,6 +66,20 @@ enum class TranslationModel(
                 "1dbdf77ddc7809acd4c54ccf0eab46f840b40174afb1b6f6de8787244e832938",
             ),
         ),
+    ),
+    CAT_INT4(
+        "cat-translate-0.8b-int4",
+        "CAT-Translate 0.8B int4 en→ja",
+        Engine.CAT_INT4,
+        Direction.EN_JA,
+        listOf(ModelFile("cat-translate-0.8b-int4.litertlm")),
+    ),
+    CAT_INT8(
+        "cat-translate-0.8b-int8",
+        "CAT-Translate 0.8B int8 en→ja",
+        Engine.CAT_INT8,
+        Direction.EN_JA,
+        listOf(ModelFile("cat-translate-0.8b-int8.litertlm")),
     ),
     ;
 

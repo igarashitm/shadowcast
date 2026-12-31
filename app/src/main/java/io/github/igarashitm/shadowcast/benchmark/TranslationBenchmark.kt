@@ -19,10 +19,19 @@ object TranslationBenchmark {
         JA_EN("ja", "en", "ja→en"),
     }
 
-    enum class Engine(val label: String) {
+    /** What translates; [only] is the one direction it's compared in, or null for both. */
+    enum class Engine(val label: String, val only: Direction? = null) {
         ML_KIT("ML Kit"),
         ELAN_MT("ElanMT-BT"),
         M2M100("M2M100 418M"),
+        CAT_INT4("CAT 0.8B int4 (LiteRT-LM)", Direction.EN_JA),
+        CAT_INT8("CAT 0.8B int8 (LiteRT-LM)", Direction.EN_JA),
+        ;
+
+        /** Runs on LiteRT-LM, which writes a cache of the model's weights the first time it loads one. */
+        val cached: Boolean get() = this == CAT_INT4 || this == CAT_INT8
+
+        fun translates(direction: Direction): Boolean = only == null || only == direction
     }
 
     /** An [engine], given the transcript as spoken or [cleaned] for translation (#86). */
@@ -30,14 +39,28 @@ object TranslationBenchmark {
         val label: String get() = engine.label + if (cleaned) " · cleaned" else ""
     }
 
-    /** What the benchmark compares: the cleanup with ML Kit and ElanMT; M2M100 as a baseline only. */
+    /**
+     * What the benchmark can compare: the cleanup with ML Kit and ElanMT; M2M100 as a baseline only;
+     * and CAT-Translate (#93) for the sentence translation in lookups, which are English to Japanese.
+     */
     val VARIANTS = listOf(
         Variant(Engine.ML_KIT, cleaned = false),
         Variant(Engine.ML_KIT, cleaned = true),
         Variant(Engine.ELAN_MT, cleaned = false),
         Variant(Engine.ELAN_MT, cleaned = true),
         Variant(Engine.M2M100, cleaned = false),
+        Variant(Engine.CAT_INT4, cleaned = false),
+        Variant(Engine.CAT_INT8, cleaned = false),
     )
+
+    /** The variants chosen at first: all but CAT-Translate, whose large files few need. */
+    val DEFAULT_VARIANTS = VARIANTS.filterNot { it.engine.cached }
+
+    /** The runs [settings] asks for, in the report's order; a variant is left out where it doesn't translate. */
+    fun runs(settings: TranslationBenchmarkSettings): List<Pair<Variant, Direction>> =
+        Direction.entries.filter { it in settings.runDirections }.flatMap { direction ->
+            VARIANTS.filter { it in settings.variants && it.engine.translates(direction) }.map { it to direction }
+        }
 
     /** One sentence, its [reference] translation if there is one, and the [expression] it tests, for the report. */
     data class Sentence(val text: String, val reference: String? = null, val expression: String? = null)
@@ -176,6 +199,12 @@ object TranslationBenchmark {
         val timesMs: List<Long> = emptyList(),
         val sourceChars: Int = 0,
         val peakRssBytes: Long? = null,
+        /** The app's memory before loading: more than usual means an earlier run left some behind. */
+        val startRssBytes: Long? = null,
+        /** The load that wrote the runtime's cache, when this run did; [loadMs] is always one with the cache there. */
+        val firstLoad: FirstLoad? = null,
+        /** The runtime's cache of the model's weights on disk, or null for an engine without one. */
+        val cacheBytes: Long? = null,
         val error: String? = null,
     ) {
         val medianMs: Long? get() = percentile(timesMs, 50)
@@ -189,6 +218,9 @@ object TranslationBenchmark {
                 timesMs.sum() * (CHARS_PER_HOUR[direction.source] ?: 0) / sourceChars
             }
     }
+
+    /** How long loading without a cache took, and the app's peak memory in it. */
+    data class FirstLoad(val ms: Long, val peakRssBytes: Long?)
 
     /** The nearest-rank [p]th percentile of [values], or null for none. */
     fun percentile(values: List<Long>, p: Int): Long? {
@@ -210,8 +242,13 @@ object TranslationBenchmark {
         appendLine("Translation benchmark (#88)")
         appendLine("Device: $device")
         appendLine(
-            "ElanMT and M2M100 decode greedily (one best token at a time); ML Kit is as the app uses it. " +
+            "ElanMT, M2M100 and CAT decode greedily (one best token at a time); ML Kit is as the app uses it. " +
                 "\"cleaned\" is the #86 spoken cleanup the app applies before translating.",
+        )
+        appendLine(
+            "One model is loaded at a time and closed before the next. Peak RSS is the whole app's memory, sampled " +
+                "within each run; \"before\" is what it had when the run started, including anything an earlier " +
+                "run didn't give back. If that differs much between runs, run them one by one after restarting the app.",
         )
         val timedNames = timed(sets).map { it.name }.distinct()
         appendLine("Times per sentence and an hour's time are from these sets: ${timedNames.joinToString()}.")
@@ -240,7 +277,9 @@ object TranslationBenchmark {
             }
         }
         appendLine()
-        appendLine("ElanMT-BT: Mitsua, CC BY-SA 4.0. M2M100 418M: Meta, MIT. FLEURS: Google, CC BY 4.0.")
+        appendLine(
+            "ElanMT-BT: Mitsua, CC BY-SA 4.0. M2M100 418M: Meta, MIT. CAT-Translate: CyberAgent, MIT. FLEURS: Google, CC BY 4.0.",
+        )
     }.trimEnd() + "\n"
 
     private fun summary(run: Run, sets: List<TestSet>): String {
@@ -252,10 +291,18 @@ object TranslationBenchmark {
                     "chrF %.1f (%s %d)".format(Locale.US, it, set.name, set.sentences.size)
             }
         }
+        run.firstLoad?.let { first ->
+            parts += "first load ${first.ms} ms" + first.peakRssBytes?.let { ", peak RSS ${it / MB} MB" }.orEmpty()
+        }
         run.loadMs?.let { parts += "load $it ms" }
+        run.cacheBytes?.let { bytes ->
+            parts += "cache ${bytes / MB} MB" + if (run.firstLoad == null) " (there before this run)" else ""
+        }
         if (run.timesMs.isNotEmpty()) parts += "per sentence median ${run.medianMs} ms, p90 ${run.p90Ms} ms"
         run.hourMs?.let { parts += "an hour ≈ ${minutes(it)}" }
-        run.peakRssBytes?.let { parts += "peak RSS ${it / MB} MB" }
+        run.peakRssBytes?.let { peak ->
+            parts += "peak RSS ${peak / MB} MB" + run.startRssBytes?.let { " (before ${it / MB} MB)" }.orEmpty()
+        }
         val failed = run.outputs.values.sumOf { list -> list.count { it == null } }
         if (failed > 0) parts += "$failed failed"
         return "${run.variant.label}: ${parts.joinToString("; ")}"

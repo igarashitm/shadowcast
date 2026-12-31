@@ -6,6 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.igarashitm.shadowcast.benchmark.CatTranslate
 import io.github.igarashitm.shadowcast.benchmark.ProcessStats
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
@@ -114,20 +115,19 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
 
     fun run() {
         val s = _state.value
-        if (s.settings.variants.isEmpty() || s.settings.runDirections.isEmpty()) return
+        val plan = TranslationBenchmark.runs(s.settings)
+        if (plan.isEmpty()) return
         launchBusy {
             _state.update { it.copy(status = "Getting the sentences…", report = null) }
             val sets = runner.sets(s.settings)
             val status = { text: String -> _state.update { it.copy(status = text) } }
             status("Pausing transcriptions…")
+            app.container.onDeviceLookup.release("the translation benchmark needs the memory")
             val runs = app.container.transcriptionPause.whilePaused {
-                Direction.entries.filter { it in s.settings.runDirections }.flatMap { direction ->
-                    TranslationBenchmark.VARIANTS.filter {
-                        it in s.settings.variants
-                    }.map { runner.run(it, direction, sets, status) }
-                }
+                plan.map { (variant, direction) -> runner.run(variant, direction, sets, status) }
             }
-            val device = "${ProcessStats.device()}; ONNX Runtime on the CPU with ${runner.threads} threads; " +
+            val device = "${ProcessStats.device()}; ONNX Runtime on the CPU with ${runner.threads} threads, " +
+                "LiteRT-LM with ${CatTranslate.THREADS}; " +
                 "peak RSS sampled every 250 ms"
             val report = TranslationBenchmark.report(device, sets, runs)
             DebugLog.i(TAG, report)

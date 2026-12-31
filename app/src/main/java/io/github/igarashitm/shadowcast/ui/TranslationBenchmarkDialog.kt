@@ -67,8 +67,8 @@ fun TranslationBenchmarkDialog(
                     "Translates FLEURS sentences (scored with chrF), a written spoken set, the test podcast's " +
                         "script and sentences with an expression to look up, with ML Kit and on-device models, and " +
                         "reports speed and memory. ElanMT's files come from scripts/translation-models (see its " +
-                        "README); M2M100 downloads from Hugging Face. Close the player first: Parakeet is unloaded " +
-                        "while it runs.",
+                        "README), CAT-Translate's from a conversion on a computer (#93); M2M100 downloads from " +
+                        "Hugging Face. Close the player first: Parakeet is unloaded while it runs.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text("Models", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
@@ -149,7 +149,7 @@ fun TranslationBenchmarkDialog(
                     } else {
                         OutlinedButton(
                             onClick = actions.onRun,
-                            enabled = state.settings.variants.isNotEmpty() && state.settings.runDirections.isNotEmpty(),
+                            enabled = TranslationBenchmark.runs(state.settings).isNotEmpty(),
                         ) { Text("Run") }
                     }
                     state.report?.let { report ->

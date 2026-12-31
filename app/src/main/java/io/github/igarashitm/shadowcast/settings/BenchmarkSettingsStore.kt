@@ -59,7 +59,9 @@ class BenchmarkSettingsStore(private val prefs: SharedPreferences) {
             val variants = prefs.getStringSet("translationVariants", null).orEmpty()
             val directions = prefs.getStringSet("translationDirections", null).orEmpty()
             return TranslationBenchmarkSettings(
-                variants = default.variants.filter { it.label in variants }.toSet().ifEmpty { default.variants },
+                variants = TranslationBenchmark.VARIANTS.filter {
+                    it.label in variants
+                }.toSet().ifEmpty { default.variants },
                 directions = default.directions.filter { it.name in directions }.toSet().ifEmpty { default.directions },
                 fleursCount = prefs.getInt("translationFleurs", default.fleursCount)
                     .takeIf { it in TranslationBenchmark.FLEURS_COUNTS } ?: default.fleursCount,
