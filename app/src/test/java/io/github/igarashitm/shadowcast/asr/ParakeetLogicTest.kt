@@ -249,7 +249,12 @@ class ParakeetLogicTest {
                 error("not asked")
             }, small),
         )
-        assertTrue((EngineChoice.decide(Engine.PARAKEET, { true }, null) as EngineDecision.Basic).offerModel)
+        assertEquals(
+            "Gemini Nano before Basic without a model",
+            EngineDecision.Advanced(offerModel = true),
+            EngineChoice.decide(Engine.PARAKEET, { true }, null),
+        )
+        assertTrue((EngineChoice.decide(Engine.PARAKEET, { false }, null) as EngineDecision.Basic).offerModel)
         assertFalse((EngineChoice.decide(Engine.ML_KIT_BASIC, { true }, large) as EngineDecision.Basic).offerModel)
 
         assertEquals(small, EngineChoice.installed(small) { true })
@@ -258,6 +263,18 @@ class ParakeetLogicTest {
         assertNull(EngineChoice.installed(large) { false })
         assertEquals(Engine.ML_KIT_BASIC, Engine.of("mlkit-basic"))
         assertNull(Engine.of("x"))
+    }
+
+    @Test
+    fun theLogSaysWhyAChosenParakeetIsntUsed() = runBlocking {
+        val advanced = EngineChoice.decide(Engine.PARAKEET, { true }, null)
+        assertEquals(
+            "Parakeet is chosen, but no model is downloaded yet",
+            EngineChoice.fallbackReason(Engine.PARAKEET, advanced, "en"),
+        )
+        assertNull(EngineChoice.fallbackReason(Engine.AUTOMATIC, advanced, "en"))
+        val parakeet = EngineDecision.Parakeet(AsrModels.PARAKEET_SMALL)
+        assertNull(EngineChoice.fallbackReason(Engine.PARAKEET, parakeet, "en"))
     }
 
     @Test

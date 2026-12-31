@@ -68,6 +68,10 @@ object EngineChoice {
      * else no engine until #60 adds one. Choosing Parakeet in Settings then means ML Kit for those
      * episodes, and the reason is logged.
      *
+     * Choosing Parakeet does what Automatic does until a model is downloaded, too: Basic is the
+     * weakest engine (in the same benchmark it left 4 phrases empty and wrote about 400 fewer words
+     * than the others), so Gemini Nano goes before it.
+     *
      * Choosing Gemini Nano does what Automatic does where the device doesn't have it
      * ([fallbackReason]), and for other languages, where Automatic prefers it anyway.
      */
@@ -81,16 +85,13 @@ object EngineChoice {
         return when (engine) {
             Engine.ML_KIT_BASIC -> EngineDecision.Basic("ML Kit Basic is chosen in Settings", offerModel = false)
 
-            Engine.PARAKEET -> installed?.let { EngineDecision.Parakeet(it) }
-                ?: EngineDecision.Basic("no Parakeet model is downloaded yet", offerModel = true)
-
             Engine.GEMINI_NANO -> if (advancedAvailable(language)) {
                 EngineDecision.Advanced(language)
             } else {
                 automatic(installed, advanced = { false }, language)
             }
 
-            Engine.AUTOMATIC -> automatic(installed, advancedAvailable, language)
+            Engine.PARAKEET, Engine.AUTOMATIC -> automatic(installed, advancedAvailable, language)
         }
     }
 
@@ -104,13 +105,19 @@ object EngineChoice {
         else -> EngineDecision.Basic("no Parakeet model is downloaded yet", offerModel = true)
     }
 
-    /** Why [decision] isn't the Gemini Nano that [engine] asks for, for the log; null when it is, or wasn't asked for. */
-    fun fallbackReason(engine: Engine, decision: EngineDecision, language: String): String? =
-        if (engine == Engine.GEMINI_NANO && decision !is EngineDecision.Advanced) {
+    /**
+     * Why [decision] isn't the engine that [engine] asks for, for the log; null when it is, when none
+     * was asked for, or when the decision has its own reason (Parakeet replaced by Basic).
+     */
+    fun fallbackReason(engine: Engine, decision: EngineDecision, language: String): String? = when {
+        engine == Engine.GEMINI_NANO && decision !is EngineDecision.Advanced ->
             "Gemini Nano's recognizer isn't available for $language on this device, choosing as Automatic does"
-        } else {
-            null
-        }
+
+        engine == Engine.PARAKEET && language == Languages.ENGLISH && decision is EngineDecision.Advanced ->
+            "Parakeet is chosen, but no model is downloaded yet"
+
+        else -> null
+    }
 
     private suspend fun decideOther(
         engine: Engine,
