@@ -144,7 +144,7 @@ fun SettingsScreen(
             ChoiceRow(
                 title = stringResource(R.string.settings_engine_title),
                 value = settings.engine,
-                options = Engine.entries,
+                options = Engine.options(settings.debugMenu),
                 label = { it.label },
                 onSelect = { engine -> onChange { it.copy(engine = engine) } },
             )

@@ -1,6 +1,7 @@
 package io.github.igarashitm.shadowcast.settings
 
 import android.content.SharedPreferences
+import io.github.igarashitm.shadowcast.asr.Engine
 import io.github.igarashitm.shadowcast.data.QueueMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -81,6 +82,21 @@ class AppSettingsTest {
 
         AppSettings(prefs).update { it.copy(debugMenu = true) }
         assertTrue(AppSettings(prefs).current.debugMenu)
+    }
+
+    @Test
+    fun turningTheDebugMenuOffLeavesTheGeminiNanoEngine() {
+        val prefs = MemoryPreferences()
+        AppSettings(prefs).update { it.copy(engine = Engine.GEMINI_NANO) }
+        assertEquals(Engine.GEMINI_NANO, AppSettings(prefs).current.engine)
+
+        AppSettings(prefs).update { it.copy(debugMenu = false) }
+        assertEquals(Engine.AUTOMATIC, AppSettings(prefs).current.engine)
+        AppSettings(prefs).update { it.copy(debugMenu = true) }
+        assertEquals("it doesn't come back", Engine.AUTOMATIC, AppSettings(prefs).current.engine)
+
+        AppSettings(prefs).update { it.copy(engine = Engine.ML_KIT_BASIC, debugMenu = false) }
+        assertEquals("other choices stay", Engine.ML_KIT_BASIC, AppSettings(prefs).current.engine)
     }
 
     @Test

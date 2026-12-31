@@ -9,9 +9,15 @@ enum class Engine(val key: String, val label: String) {
     AUTOMATIC("automatic", "Automatic"),
     PARAKEET("parakeet", "Parakeet"),
     ML_KIT_BASIC("mlkit-basic", "ML Kit Basic"),
+
+    /** Gemini Nano even with a Parakeet model downloaded, to compare them (#92); only with the Debug menu on. */
+    GEMINI_NANO("gemini-nano", "Gemini Nano"),
     ;
 
     companion object {
+        /** The engines Settings lists. */
+        fun options(debugMenu: Boolean): List<Engine> = entries.filter { debugMenu || it != GEMINI_NANO }
+
         fun of(key: String?): Engine? = entries.firstOrNull { it.key == key }
     }
 }
@@ -61,6 +67,9 @@ object EngineChoice {
      * Advanced where it supports the language, else Basic where its table lists it ([MlKitLocales]),
      * else no engine until #60 adds one. Choosing Parakeet in Settings then means ML Kit for those
      * episodes, and the reason is logged.
+     *
+     * Choosing Gemini Nano does what Automatic does where the device doesn't have it
+     * ([fallbackReason]), and for other languages, where Automatic prefers it anyway.
      */
     suspend fun decide(
         engine: Engine,
@@ -75,13 +84,33 @@ object EngineChoice {
             Engine.PARAKEET -> installed?.let { EngineDecision.Parakeet(it) }
                 ?: EngineDecision.Basic("no Parakeet model is downloaded yet", offerModel = true)
 
-            Engine.AUTOMATIC -> when {
-                installed != null -> EngineDecision.Parakeet(installed)
-                advancedAvailable(language) -> EngineDecision.Advanced(language, offerModel = true)
-                else -> EngineDecision.Basic("no Parakeet model is downloaded yet", offerModel = true)
+            Engine.GEMINI_NANO -> if (advancedAvailable(language)) {
+                EngineDecision.Advanced(language)
+            } else {
+                automatic(installed, advanced = { false }, language)
             }
+
+            Engine.AUTOMATIC -> automatic(installed, advancedAvailable, language)
         }
     }
+
+    private suspend fun automatic(
+        installed: AsrModel?,
+        advanced: suspend (String) -> Boolean,
+        language: String,
+    ): EngineDecision = when {
+        installed != null -> EngineDecision.Parakeet(installed)
+        advanced(language) -> EngineDecision.Advanced(language, offerModel = true)
+        else -> EngineDecision.Basic("no Parakeet model is downloaded yet", offerModel = true)
+    }
+
+    /** Why [decision] isn't the Gemini Nano that [engine] asks for, for the log; null when it is, or wasn't asked for. */
+    fun fallbackReason(engine: Engine, decision: EngineDecision, language: String): String? =
+        if (engine == Engine.GEMINI_NANO && decision !is EngineDecision.Advanced) {
+            "Gemini Nano's recognizer isn't available for $language on this device, choosing as Automatic does"
+        } else {
+            null
+        }
 
     private suspend fun decideOther(
         engine: Engine,

@@ -38,6 +38,9 @@ class EngineTranscriber(
     ): Flow<TranscriptionUpdate> = flow {
         val setting = engine()
         val decision = decision(language)
+        EngineChoice.fallbackReason(setting, decision, language)?.let {
+            DebugLog.w(TAG, "Engine ${setting.label}: $it")
+        }
         val chosen = when (decision) {
             is EngineDecision.Advanced -> {
                 DebugLog.i(

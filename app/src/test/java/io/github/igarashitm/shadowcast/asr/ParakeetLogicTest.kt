@@ -261,6 +261,30 @@ class ParakeetLogicTest {
     }
 
     @Test
+    fun geminiNanoCanBeChosenOverADownloadedModel() = runBlocking {
+        val large = AsrModels.PARAKEET_LARGE
+        val chosen = Engine.GEMINI_NANO
+        val advanced = EngineChoice.decide(chosen, { true }, large)
+        assertEquals("nothing to offer", EngineDecision.Advanced(), advanced)
+        assertNull(EngineChoice.fallbackReason(chosen, advanced, "en"))
+
+        val parakeet = EngineChoice.decide(chosen, { false }, large)
+        assertEquals("as Automatic", EngineDecision.Parakeet(large), parakeet)
+        assertTrue(EngineChoice.fallbackReason(chosen, parakeet, "en").orEmpty().contains("isn't available for en"))
+        assertNull(EngineChoice.fallbackReason(Engine.AUTOMATIC, parakeet, "en"))
+        assertTrue((EngineChoice.decide(chosen, { false }, null) as EngineDecision.Basic).offerModel)
+
+        for (available in listOf(true, false)) {
+            for (language in listOf("ja", "sv")) {
+                assertEquals(
+                    EngineChoice.decide(Engine.AUTOMATIC, { available }, large, language),
+                    EngineChoice.decide(chosen, { available }, large, language),
+                )
+            }
+        }
+    }
+
+    @Test
     fun theOldGeminiNanoSwitchMigratesToTheSameEngine() {
         assertEquals(Engine.AUTOMATIC, migratedEngine(usedGeminiNano = true))
         assertEquals(Engine.ML_KIT_BASIC, migratedEngine(usedGeminiNano = false))

@@ -131,6 +131,9 @@ data class Settings(
     /** The sync file's document URI (#70, experimental), or empty while sync is off. */
     val syncFile: String = "",
 ) {
+    /** Without the Debug menu, an engine only it lists isn't used either: Automatic is (#92). */
+    fun consistent(): Settings = if (engine in Engine.options(debugMenu)) this else copy(engine = Engine.AUTOMATIC)
+
     /** The library filters as [ShowFilters]. */
     val libraryFilters: ShowFilters
         get() = ShowFilters(
@@ -161,7 +164,7 @@ class AppSettings(private val prefs: SharedPreferences) {
     val current: Settings get() = _settings.value
 
     fun update(change: (Settings) -> Settings) {
-        val next = change(_settings.value)
+        val next = change(_settings.value).consistent()
         prefs.edit {
             putInt(KEY_REFRESH_HOURS, next.refreshHours)
             putBoolean(KEY_REFRESH_UNMETERED, next.refreshUnmeteredOnly)
@@ -277,7 +280,7 @@ class AppSettings(private val prefs: SharedPreferences) {
             podcastOrder = prefs.getString(KEY_PODCAST_ORDER, null) ?: defaults.podcastOrder,
             chartsRegion = prefs.getString(KEY_CHARTS_REGION, null) ?: defaults.chartsRegion,
             podcastAscending = prefs.getBoolean(KEY_PODCAST_ASCENDING, defaults.podcastAscending),
-        )
+        ).consistent()
     }
 
     private companion object {

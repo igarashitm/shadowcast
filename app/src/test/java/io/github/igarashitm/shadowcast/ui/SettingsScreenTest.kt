@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.igarashitm.shadowcast.ai.LlmChoice
+import io.github.igarashitm.shadowcast.asr.Engine
 import io.github.igarashitm.shadowcast.asr.ModelAdvisor
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPackInfo
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
@@ -102,6 +103,19 @@ class SettingsScreenTest {
         compose.onNodeWithText("Not now").performClick()
         compose.onNode(hasText("Download") and hasAnyAncestor(isDialog())).performClick()
         assertEquals(listOf("decline", "accept"), calls)
+    }
+
+    @Test
+    fun geminiNanoIsAnEngineOnlyWithTheDebugMenuOn() {
+        show()
+        compose.onNodeWithText("Engine").performScrollTo().performClick()
+        compose.onNodeWithText("Gemini Nano").performClick()
+        assertEquals(Engine.GEMINI_NANO, settings.engine)
+
+        settings = Settings(debugMenu = false)
+        compose.onNodeWithText("Engine").performClick()
+        compose.onNodeWithText("ML Kit Basic").assertExists()
+        compose.onNodeWithText("Gemini Nano").assertDoesNotExist()
     }
 
     @Test
