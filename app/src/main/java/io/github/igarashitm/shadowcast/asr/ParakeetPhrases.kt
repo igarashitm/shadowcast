@@ -8,6 +8,7 @@ import io.github.igarashitm.shadowcast.transcript.TranscriptSegment
 import io.github.igarashitm.shadowcast.transcript.TranscriptWord
 import io.github.igarashitm.shadowcast.transcript.TranscriptionStats
 import io.github.igarashitm.shadowcast.transcript.WordTimingEstimator
+import kotlinx.coroutines.CancellationException
 
 /** What a transducer recognized in one phrase: the text and its tokens with their times in seconds. */
 class RecognizedTokens(
@@ -15,11 +16,13 @@ class RecognizedTokens(
     val tokens: List<String>,
     val timestampsSec: FloatArray,
     val durationsSec: FloatArray?,
+    /** How long recognizing itself took, without any wait for its turn; null where nobody measured it. */
+    val recognizedMs: Long? = null,
 )
 
 /** Recognizes one phrase of 16 kHz samples; sherpa-onnx on a device, a fake in tests. */
 fun interface TokenRecognizer {
-    fun recognize(samples: ShortArray): RecognizedTokens
+    suspend fun recognize(samples: ShortArray): RecognizedTokens
 }
 
 /**
@@ -31,7 +34,8 @@ fun interface TokenRecognizer {
  * Each phrase logs how long recognition took and its real-time factor, next to the speaker
  * labelling time [SegmentFinisher] logs, so the load of both can be compared (#41). [speed] gets
  * every phrase, and [slowFactor] (a debug switch) multiplies the measured time to try the slow
- * path on a fast device.
+ * path on a fast device. Time a phrase waited while a lookup had the memory isn't the recognizer's,
+ * so it's logged but not counted.
  */
 class ParakeetPhrases(
     private val recognizer: TokenRecognizer,
@@ -58,24 +62,29 @@ class ParakeetPhrases(
     /** One phrase's segment, and whether the recognizer just turned out too slow ([SpeedWatch]). */
     data class Result(val segment: TranscriptSegment, val slow: Boolean)
 
-    fun transcribe(phrase: Phrase): Result {
+    suspend fun transcribe(phrase: Phrase): Result {
         phrases++
         val started = clock()
         val recognized = try {
             recognizer.recognize(phrase.samples)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             errors++
             lastError = e.message ?: e.javaClass.simpleName
             log.w("Recognition failed for phrase at ${phrase.startMs} ms", e)
             null
         }
-        val tookMs = ((clock() - started) * slowFactor).toLong()
+        val elapsedMs = clock() - started
+        val ownMs = recognized?.recognizedMs ?: elapsedMs
+        val tookMs = (ownMs * slowFactor).toLong()
         val audioMs = phrase.endMs - phrase.startMs
         val slow = speed.add(audioMs, tookMs)
         val timed = recognized?.let { timedWords(phrase, it) }.orEmpty()
         log.i(
             "Phrase ${phrase.startMs}–${phrase.endMs} ms: ${timed.size} words, recognized in $tookMs ms" +
-                (if (audioMs > 0) " (RTF %.2f)".format(tookMs.toDouble() / audioMs) else ""),
+                (if (audioMs > 0) " (RTF %.2f)".format(tookMs.toDouble() / audioMs) else "") +
+                (if (elapsedMs - ownMs >= LOGGED_WAIT_MS) ", after waiting ${elapsedMs - ownMs} ms" else ""),
         )
         if (slow) log.w("Recognition is slow: RTF %.2f over the last phrases".format(speed.recentFactor ?: 0.0))
         val index = segments++
@@ -109,5 +118,9 @@ class ParakeetPhrases(
             phrase.voicedStartMs,
             phrase.voicedEndMs,
         ).words
+    }
+
+    private companion object {
+        const val LOGGED_WAIT_MS = 100L
     }
 }

@@ -46,7 +46,7 @@ class ParakeetLogicTest {
         Phrase(startMs, endMs, startMs + 100, endMs - 100, ShortArray(((endMs - startMs) * 16).toInt()))
 
     @Test
-    fun phrasesGetMeasuredWordTimesAndNameCorrection() {
+    fun phrasesGetMeasuredWordTimesAndNameCorrection() = runBlocking {
         val log = Lines()
         var now = 0L
         val recognizer = TokenRecognizer {
@@ -74,7 +74,7 @@ class ParakeetLogicTest {
     }
 
     @Test
-    fun missingTimestampsFallBackToTheEstimateAndAreLogged() {
+    fun missingTimestampsFallBackToTheEstimateAndAreLogged() = runBlocking {
         val log = Lines()
         val recognizer =
             TokenRecognizer { RecognizedTokens("two words", listOf("▁two", "▁words"), floatArrayOf(), null) }
@@ -88,7 +88,7 @@ class ParakeetLogicTest {
     }
 
     @Test
-    fun silenceAndErrorsGiveEmptySegments() {
+    fun silenceAndErrorsGiveEmptySegments() = runBlocking {
         val log = Lines()
         var fail = false
         val recognizer = TokenRecognizer {
@@ -109,8 +109,24 @@ class ParakeetLogicTest {
         assertEquals("boom", phrases.stats.lastError)
     }
 
+    /** A lookup's model had the memory for 9 s: one phrase then counted as RTF 5.71 (#93). */
     @Test
-    fun theSlowFactorMakesTheSpeedWatchFire() {
+    fun waitingForALookupIsNotRecognitionTime() = runBlocking {
+        val log = Lines()
+        var now = 0L
+        val recognizer = TokenRecognizer {
+            now += 9_300
+            RecognizedTokens("hi", listOf("▁hi"), floatArrayOf(0f), null, recognizedMs = 300)
+        }
+        val phrases =
+            ParakeetPhrases(recognizer, ResumePoint.START, SegmentFinisher(null, null, log), log, clock = { now })
+        phrases.transcribe(phrase(0, 3_000))
+        assertEquals(0.1, phrases.speed.overallFactor ?: 0.0, 1e-9)
+        assertTrue(log.lines.any { it.endsWith("recognized in 300 ms (RTF 0.10), after waiting 9000 ms") })
+    }
+
+    @Test
+    fun theSlowFactorMakesTheSpeedWatchFire() = runBlocking {
         val log = Lines()
         var now = 0L
         val recognizer = TokenRecognizer {

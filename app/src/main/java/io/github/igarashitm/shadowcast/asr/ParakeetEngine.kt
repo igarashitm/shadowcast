@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -163,21 +162,26 @@ class ParakeetEngine(
     private val turn = Semaphore(1, true)
 
     /**
-     * Recognizes on the caller's (background) thread. After [withoutModel] the model is gone while
-     * the transcription still holds it, so it is loaded again first; [runBlocking] is fine there,
-     * as the phrase can't go on without it anyway.
+     * Recognizes one phrase, and says how long that alone took. After [withoutModel] the model is
+     * gone while the transcription still holds it, so it is loaded again first.
      */
-    private fun recognize(model: AsrModel, samples: ShortArray): RecognizedTokens {
-        turn.acquireUninterruptibly()
+    private suspend fun recognize(model: AsrModel, samples: ShortArray): RecognizedTokens {
+        takeTurn()
         try {
             val asr = loaded?.takeIf { it.first == model }?.second
-                ?: runBlocking {
-                    lock.withLock {
-                        beforeLoad?.invoke()
-                        reloadLocked(model)
-                    }
+                ?: lock.withLock {
+                    beforeLoad?.invoke()
+                    reloadLocked(model)
                 }
-            return asr.recognizeTokens(samples)
+            val started = System.nanoTime()
+            val tokens = asr.recognizeTokens(samples)
+            return RecognizedTokens(
+                tokens.text,
+                tokens.tokens,
+                tokens.timestampsSec,
+                tokens.durationsSec,
+                recognizedMs = (System.nanoTime() - started) / 1_000_000,
+            )
         } finally {
             turn.release()
         }
