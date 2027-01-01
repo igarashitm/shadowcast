@@ -147,7 +147,8 @@ class OnDeviceLookupModelTest {
             folder.newFolder("cache"),
             scope,
             idleMs,
-        ) { lowMemory }
+            lowMemory = { lowMemory },
+        )
     }
 
     private fun model() = checkNotNull(lookups.forLookup("en", enabled = true, chosen = null))
@@ -283,6 +284,17 @@ class OnDeviceLookupModelTest {
             listOf("start english", "end english", "start translation", "end translation", "transcribed"),
             events.toList(),
         )
+    }
+
+    /** Every lookup during a transcription loaded the model again before (#93). */
+    @Test
+    fun transcriptionsWaitWithTheOpenCardOnlyWhileTheModelIsLoaded() = runBlocking {
+        lookups.hold.cardOpen(true)
+        assertFalse("nothing to keep yet", parakeet.heldByLookup())
+        model().generate("one").toList()
+        assertEquals(true, parakeet.heldByLookup())
+        lookups.release("test")
+        assertFalse(parakeet.heldByLookup())
     }
 
     @Test

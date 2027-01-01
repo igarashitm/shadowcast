@@ -18,6 +18,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.igarashitm.shadowcast.R
 import io.github.igarashitm.shadowcast.ai.LlmChoice
+import io.github.igarashitm.shadowcast.ai.LookupHold
 import io.github.igarashitm.shadowcast.asr.AsrModel
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.asr.EngineDecision
@@ -464,6 +465,7 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         viewModelScope.launch { trackPlayback() }
+        viewModelScope.launch { holdLookupModel() }
         viewModelScope.launch { unloadWhenGone() }
         viewModelScope.launch { transcribeAhead() }
         viewModelScope.launch { pauseForBenchmarks() }
@@ -1674,6 +1676,25 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---- Playback ----
+
+    /**
+     * Keeps the on-device lookup model loaded while the card is open, unless playback is about to
+     * reach the end of what is transcribed ([LookupHold]).
+     */
+    private suspend fun holdLookupModel() {
+        val hold = getApplication<Application>().container.onDeviceLookup.hold
+        hold.leadMs = {
+            val s = _state.value
+            (s.status as? TranscriptStatus.Transcribing)?.takeIf { s.isPlaying }
+                ?.let { LookupHold.lead(it.processedMs, s.positionMs, s.speed) }
+        }
+        try {
+            _state.map { it.lookup != null }.distinctUntilChanged().collect(hold::cardOpen)
+        } finally {
+            hold.cardOpen(false)
+            hold.leadMs = { null }
+        }
+    }
 
     /**
      * While playing: publish the position every 50 ms and enforce the phrase loop. The playback

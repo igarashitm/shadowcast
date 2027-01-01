@@ -40,15 +40,35 @@ class ParakeetEngine(
     @Volatile
     var beforeLoad: (suspend () -> Unit)? = null
 
+    /**
+     * Whether an on-device lookup model keeps the memory for the next lookup (#93): transcriptions
+     * wait for it before they load Parakeet again. What the user waits for ([acquireSoon]) doesn't.
+     */
+    @Volatile
+    var heldByLookup: () -> Boolean = { false }
+
+    /** [takeTurn] once no lookup holds the memory. */
+    private suspend fun takeTurnAfterLookups() {
+        while (true) {
+            while (heldByLookup()) delay(HOLD_POLL_MS)
+            takeTurn()
+            if (!heldByLookup()) return
+            turn.release()
+        }
+    }
+
     /** Loads [model] if it isn't already, and keeps it while the caller transcribes; pair with [release]. */
     suspend fun acquire(model: AsrModel): TokenRecognizer {
-        takeTurn()
+        takeTurnAfterLookups()
         try {
             acquireLocked(model)
         } finally {
             turn.release()
         }
-        return TokenRecognizer { samples -> recognize(model, samples) }
+        return TokenRecognizer { samples ->
+            takeTurnAfterLookups()
+            recognize(model, samples)
+        }
     }
 
     /**
@@ -64,7 +84,10 @@ class ParakeetEngine(
         } finally {
             turn.release()
         }
-        return TokenRecognizer { samples -> recognize(model, samples) }
+        return TokenRecognizer { samples ->
+            takeTurn()
+            recognize(model, samples)
+        }
     }
 
     /**
@@ -162,11 +185,11 @@ class ParakeetEngine(
     private val turn = Semaphore(1, true)
 
     /**
-     * Recognizes one phrase, and says how long that alone took. After [withoutModel] the model is
-     * gone while the transcription still holds it, so it is loaded again first.
+     * Recognizes one phrase with the [turn] taken, gives it back, and says how long recognizing alone
+     * took. After [withoutModel] the model is gone while the transcription still holds it, so it is
+     * loaded again first.
      */
     private suspend fun recognize(model: AsrModel, samples: ShortArray): RecognizedTokens {
-        takeTurn()
         try {
             val asr = loaded?.takeIf { it.first == model }?.second
                 ?: lock.withLock {
@@ -209,5 +232,6 @@ class ParakeetEngine(
     private companion object {
         const val TAG = "Asr"
         const val IDLE_MS = 3 * 60_000L
+        const val HOLD_POLL_MS = 200L
     }
 }

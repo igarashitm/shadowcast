@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
  * for it: swapping the models between an answer and its translation cost 7 of 28 s (#73). The model stays
  * loaded for [idleMs] for the next lookup (loading takes seconds), and is closed first whenever
  * Parakeet is about to load again ([ParakeetEngine.beforeLoad]) or the app leaves the screen.
+ * A transcription waits with that while more lookups are likely ([LookupHold]).
  */
 class OnDeviceLookupModel(
     private val store: LlmModelStore,
@@ -38,6 +39,8 @@ class OnDeviceLookupModel(
     private val idleMs: Long = IDLE_MS,
     /** Asked after each answer: since Android 14, apps on screen aren't told when memory runs short. */
     private val lowMemory: () -> Boolean = { false },
+    /** When transcriptions wait for the next lookup. */
+    val hold: LookupHold = LookupHold(),
 ) {
     private val lock = Mutex()
 
@@ -46,12 +49,15 @@ class OnDeviceLookupModel(
      * answer language) starts only once the cancelled answer has stopped and freed its conversation.
      */
     private val generating = Mutex()
+
+    @Volatile
     private var loaded: Pair<LlmModel, LoadedLlm>? = null
     private var idle: Job? = null
     private var answering = 0
 
     init {
         parakeet.beforeLoad = { close("Parakeet needs the memory") }
+        parakeet.heldByLookup = { loaded != null && hold.holds() }
     }
 
     /**
