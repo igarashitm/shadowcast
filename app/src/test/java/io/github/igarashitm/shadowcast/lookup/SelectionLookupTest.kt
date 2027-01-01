@@ -90,8 +90,12 @@ class SelectionLookupTest {
         assertEquals(LookupLanguage.JAPANESE, request.source)
     }
 
+    /** The sentences around the selected one, which needn't be the phrases of the context. */
     @Test
-    fun theSentenceToTranslateIsWithoutItsNeighbours() {
-        assertEquals("It was a piece of cake, really.", request(indexOf("piece")..indexOf("cake,")).sentence)
+    fun thePassageIsTheSentenceWithOneOnEachSide() {
+        assertEquals(
+            "It was a piece of cake, really. Next up, idioms. Bye now.",
+            request(indexOf("idioms.")..indexOf("idioms.")).passage,
+        )
     }
 }

@@ -325,16 +325,16 @@ abstract class BuildLlamaCpp @Inject constructor(
                     "-DCMAKE_BUILD_TYPE=Release", "-DLLAMA_SOURCE=$unpacked",
                 )
             }
-            exec.exec { commandLine(File(cmake, "cmake"), "--build", dir, "--target", "cat_llama") }
+            exec.exec { commandLine(File(cmake, "cmake"), "--build", dir, "--target", "llama_jni") }
             files.copy {
-                from(File(dir, "libcat_llama.so"))
+                from(File(dir, "libllama_jni.so"))
                 into(output.dir(abi))
             }
         }
     }
 }
 
-// CAT-Translate on llama.cpp, for Japanese lookups (#93): only for arm64, since a computer's emulator is
+// llama.cpp, for LFM in Japanese lookups (#93) and a debug benchmark: only for arm64, since a computer's emulator is
 // far too slow without the dot-product instructions (`-PllamaAbis=x86_64` builds it for one). A debug build
 // works without the NDK, which most changes don't need; the app then doesn't offer the model. A release
 // build has the library or fails.
@@ -347,7 +347,7 @@ androidComponents {
         val install = "sdkmanager \"ndk;$ndk\" \"cmake;$cmake\""
         if (missing.isNotEmpty() && variant.buildType == "debug") {
             logger.lifecycle(
-                "Building without llama.cpp (Japanese sentence translation in lookups): the Android SDK has no " +
+                "Building without llama.cpp (Japanese explanations in lookups): the Android SDK has no " +
                     "${missing.joinToString()}. To include it: $install",
             )
             return@onVariants

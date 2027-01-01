@@ -59,6 +59,7 @@ import io.github.igarashitm.shadowcast.lookup.Explainer
 import io.github.igarashitm.shadowcast.lookup.GeminiHandoffPlan
 import io.github.igarashitm.shadowcast.lookup.GeminiNano
 import io.github.igarashitm.shadowcast.lookup.IcuWordBreaker
+import io.github.igarashitm.shadowcast.lookup.JapaneseExplanation
 import io.github.igarashitm.shadowcast.lookup.LanguageModel
 import io.github.igarashitm.shadowcast.lookup.LookupCard
 import io.github.igarashitm.shadowcast.lookup.LookupEngine
@@ -69,7 +70,6 @@ import io.github.igarashitm.shadowcast.lookup.LookupStatus
 import io.github.igarashitm.shadowcast.lookup.LookupUpdates
 import io.github.igarashitm.shadowcast.lookup.SelectionLookup
 import io.github.igarashitm.shadowcast.lookup.SensePickSetting
-import io.github.igarashitm.shadowcast.lookup.SentenceTranslation
 import io.github.igarashitm.shadowcast.lookup.StandardVoice
 import io.github.igarashitm.shadowcast.lookup.WordBreaker
 import io.github.igarashitm.shadowcast.lookup.sectionsWithWords
@@ -354,9 +354,9 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
         app.container.translator,
         answerLanguage = AnswerLanguage(app.container.languageIdentifier),
         dictionary = app.container.dictionaries,
-        sentences = SentenceTranslation(modelGate) {
-            val model = if (settings.current.onDeviceLlm) app.container.onDeviceLookup.translator() else null
-            model?.takeUnless { SentenceTranslation.hasGemini(gemini) }
+        japanese = JapaneseExplanation(modelGate) {
+            val model = if (settings.current.onDeviceLlm) app.container.onDeviceLookup.inJapanese() else null
+            model?.takeUnless { JapaneseExplanation.hasGemini(gemini) }
         },
     )
 
@@ -1905,17 +1905,17 @@ class ShadowcastViewModel(app: Application) : AndroidViewModel(app) {
      * Offers an on-device model on the card (#43) when the beta is on and Gemini Nano won't
      * explain this lookup: the general model at first use, then a better one for the lookup's
      * language if the catalogue has one. English looked up in Japanese on a device without Gemini
-     * Nano is offered the model that translates its sentence instead (#93). Never a silent switch.
+     * Nano is offered the model made for that instead (#93). Never a silent switch.
      */
     private fun offerLlm(request: LookupRequest) {
         val s = settings.current
         if (!s.onDeviceLlm) return
         val container = getApplication<Application>().container
         viewModelScope.launch {
-            val translates = SentenceTranslation.appliesTo(request) && container.onDeviceLookup.canTranslate &&
-                !SentenceTranslation.hasGemini(gemini)
-            if (translates) {
-                val offer = LlmChoice.offerTranslator(container.llmModels.installed(), s.declinedLlmOffers)
+            val inJapanese = JapaneseExplanation.appliesTo(request) &&
+                container.onDeviceLookup.canExplainInJapanese && !JapaneseExplanation.hasGemini(gemini)
+            if (inJapanese) {
+                val offer = LlmChoice.offerJapanese(container.llmModels.installed(), s.declinedLlmOffers)
                 _state.update { it.copy(llmOffer = offer) }
                 return@launch
             }

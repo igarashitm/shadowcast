@@ -256,8 +256,7 @@ fun LookupSheet(
                 is LookupStatus.Answer -> {
                     val chipOn = limitedSection(status.sections).takeIf { limited != null }
                     val inContext = status.sections.indexOfFirst {
-                        it is AnswerSection.Explanation || it is AnswerSection.InContext ||
-                            it is AnswerSection.Sentence
+                        it is AnswerSection.Explanation || it is AnswerSection.InContext
                     }
                     var first = 0
                     status.sections.forEachIndexed { i, section ->
@@ -298,8 +297,7 @@ fun LookupSheet(
                     }
                     if (status.translation.isNotEmpty()) {
                         SectionCard(
-                            status.translatedBy?.let { AnswerSection.Sentence(it, status.translation) }
-                                ?: AnswerSection.Translation(status.translation),
+                            AnswerSection.Translation(status.translation),
                             0,
                             stack,
                             enabled = true,
@@ -340,11 +338,10 @@ private val LookupCard.hasSections: Boolean
 private fun limitedSection(sections: List<AnswerSection>): Int =
     sections.indexOfLast { it !is AnswerSection.Dictionary }.takeIf { it >= 0 } ?: sections.lastIndex
 
-/** A model's section still being asked for: nothing but notes in it yet, and not one handed to Gemini (#89). */
-private fun isAsking(section: AnswerSection): Boolean =
-    (section is AnswerSection.Explanation || section is AnswerSection.Sentence) &&
-        section.lines.all { it.note != null } &&
-        section.lines.none { it.note == AnswerNote.AskedGemini }
+/** An explanation still being asked for: nothing but notes in it yet, and not one handed to Gemini (#89). */
+private fun isAsking(section: AnswerSection): Boolean = section is AnswerSection.Explanation &&
+    section.lines.all { it.note != null } &&
+    section.lines.none { it.note == AnswerNote.AskedGemini }
 
 /**
  * One section of the answer as its own card, under a header naming its source: the dictionary
@@ -391,12 +388,6 @@ private fun SectionCard(
                 is AnswerSection.Translation -> SectionHeader("⇄", stringResource(R.string.player_section_translation))
 
                 is AnswerSection.InContext -> SectionHeader("✦", senseInContextTitle(section.source))
-
-                is AnswerSection.Sentence -> SectionHeader(
-                    "⇄",
-                    if (asking) stringResource(R.string.player_translating_sentence) else sentenceTitle(section.source),
-                    progress = asking,
-                )
             }
         },
     ) {
@@ -477,10 +468,6 @@ private fun explanationTitle(source: LookupSource): String = when (source) {
     is LookupSource.OnDevice -> stringResource(R.string.player_section_explanation, source.name)
     LookupSource.Other -> stringResource(R.string.player_section_explanation_plain)
 }
-
-@Composable
-private fun sentenceTitle(source: LookupSource): String =
-    stringResource(R.string.player_section_sentence, (source as? LookupSource.OnDevice)?.name ?: GEMINI_NANO)
 
 private const val GEMINI_NANO = "Gemini Nano"
 
@@ -669,50 +656,64 @@ private fun DictionaryOfferRow(pack: DictionaryPackInfo, actions: LookupSheetAct
 
 /**
  * The card's offer of an on-device model (#43): the general one at first use, or one better for
- * the lookup's language, or the one that translates the sentence. Its download shows here, and the word is explained once it's done.
+ * the lookup's language, or the one that explains English in Japanese, whose licence can be read
+ * first. Its download shows here, and the word is explained once it's done.
  */
 @Composable
 private fun LlmOfferRow(offer: LlmChoice.Offer, state: ModelState?, actions: LookupSheetActions) {
     val size = stringResource(R.string.common_megabytes, Formats.megabytes(offer.model.downloadBytes))
-    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            when (state) {
-                is ModelState.Downloading -> stringResource(
-                    R.string.player_llm_downloading,
-                    offer.model.name,
-                    (100 * state.bytes / (state.total ?: offer.model.downloadBytes).coerceAtLeast(1)).toInt(),
-                )
-
-                is ModelState.Failed -> stringResource(R.string.player_llm_failed, offer.model.name)
-
-                else -> when (offer) {
-                    is LlmChoice.Offer.FirstUse -> stringResource(
-                        R.string.player_llm_offer_first,
+    val waiting = state !is ModelState.Downloading
+    val licence = offer.model.licenceText
+    val download = @Composable {
+        TextButton(onClick = actions.onAcceptLlmOffer) { Text(stringResource(R.string.common_download)) }
+    }
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when (state) {
+                    is ModelState.Downloading -> stringResource(
+                        R.string.player_llm_downloading,
                         offer.model.name,
-                        size,
+                        (100 * state.bytes / (state.total ?: offer.model.downloadBytes).coerceAtLeast(1)).toInt(),
                     )
 
-                    is LlmChoice.Offer.BetterFor -> stringResource(
-                        R.string.player_llm_offer_language,
-                        offer.model.name,
-                        PlayerText.languageName(offer.language),
-                        size,
-                    )
+                    is ModelState.Failed -> stringResource(R.string.player_llm_failed, offer.model.name)
 
-                    is LlmChoice.Offer.Translator -> stringResource(
-                        R.string.player_llm_offer_translator,
-                        offer.model.name,
-                        size,
-                        offer.model.licence,
-                    )
-                }
-            },
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.weight(1f),
-        )
-        if (state !is ModelState.Downloading) {
-            TextButton(onClick = actions.onAcceptLlmOffer) { Text(stringResource(R.string.common_download)) }
-            TextButton(onClick = actions.onDismissLlmOffer) { Text("✕") }
+                    else -> when (offer) {
+                        is LlmChoice.Offer.FirstUse -> stringResource(
+                            R.string.player_llm_offer_first,
+                            offer.model.name,
+                            size,
+                        )
+
+                        is LlmChoice.Offer.BetterFor -> stringResource(
+                            R.string.player_llm_offer_language,
+                            offer.model.name,
+                            PlayerText.languageName(offer.language),
+                            size,
+                        )
+
+                        is LlmChoice.Offer.Japanese -> stringResource(
+                            R.string.player_llm_offer_japanese,
+                            offer.model.name,
+                            size,
+                            offer.model.licence,
+                        )
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f),
+            )
+            if (waiting) {
+                if (licence == null) download()
+                TextButton(onClick = actions.onDismissLlmOffer) { Text("✕") }
+            }
+        }
+        if (waiting && licence != null) {
+            Row {
+                LicenceButton(offer.model.licence, licence)
+                download()
+            }
         }
     }
 }

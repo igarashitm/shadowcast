@@ -39,7 +39,8 @@ def licence_for(entries: dict, coordinate: str) -> dict | None:
     return entries.get(coordinate) or entries.get(group)
 
 
-TRANSLATOR = "app (Japanese lookups, beta) and debug benchmark"
+TRANSLATOR = "debug translation benchmark"
+JAPANESE = "app (Japanese lookups, beta), downloaded from the author's repository"
 
 
 def model_rows() -> list[tuple[str, str, str, str]]:
@@ -62,9 +63,13 @@ def model_rows() -> list[tuple[str, str, str, str]]:
         if role is not None and role.group(1) == "TRANSLATOR":
             rows.append((name, f"{licence} (CyberAgent AI Lab)", f"https://huggingface.co/{repo}", TRANSLATOR))
             continue
+        if role is not None and role.group(1) == "JAPANESE":
+            rows.append((name, f"{licence} (Liquid AI)", f"https://huggingface.co/{repo}", JAPANESE))
+            continue
         scope = "app (on-device lookups, beta) and debug benchmark" if offered else "debug LLM lookup benchmark"
         rows.append((name, licence, f"https://huggingface.co/{repo}", scope))
-    if not in_app or not any(r[3].startswith("debug LLM") for r in rows) or not any(r[3] == TRANSLATOR for r in rows):
+    scopes = {r[3] for r in rows}
+    if not in_app or not {"debug LLM lookup benchmark", TRANSLATOR, JAPANESE} <= scopes:
         raise SystemExit("Couldn't read the model catalogues; update model_rows() in scripts/third-party/generate.py")
     return rows
 

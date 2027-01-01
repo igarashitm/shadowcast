@@ -614,8 +614,8 @@ class OnDeviceModelsState(
     val onChoose: (LlmModel) -> Unit,
     val onDownload: (LlmModel) -> Unit,
     val onDelete: (LlmModel) -> Unit,
-    /** Whether this device can run the model that translates Japanese lookups' sentences (#93). */
-    val canTranslate: Boolean = false,
+    /** Whether this device can run the model that explains English in Japanese (#93). */
+    val canExplainInJapanese: Boolean = false,
 )
 
 /**
@@ -671,17 +671,17 @@ private fun OnDeviceModels(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
-    if (models.canTranslate) SentenceTranslator(models)
+    if (models.canExplainInJapanese) JapaneseModel(models)
 }
 
-/** The model that translates an English lookup's sentence into Japanese (#93): nothing to choose, only its download. */
+/** The model that explains English in Japanese (#93): nothing to choose, only its licence and download. */
 @Composable
-private fun SentenceTranslator(models: OnDeviceModelsState) {
-    val model = LlmModels.CAT
+private fun JapaneseModel(models: OnDeviceModelsState) {
+    val model = LlmModels.LFM
     val state = models.states[model.id] ?: ModelState.Missing
-    Subheading(stringResource(R.string.settings_llm_translator_title))
+    Subheading(stringResource(R.string.settings_llm_japanese_title))
     Text(
-        stringResource(R.string.settings_llm_translator_summary),
+        stringResource(R.string.settings_llm_japanese_summary),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp),
@@ -703,6 +703,7 @@ private fun SentenceTranslator(models: OnDeviceModelsState) {
         },
         choosable = false,
     )
+    model.licenceText?.let { LicenceButton(model.licence, it, Modifier.padding(horizontal = 4.dp)) }
 }
 
 /** Parakeet model status, a caution about the larger one and actions, from `SettingsViewModel`. */

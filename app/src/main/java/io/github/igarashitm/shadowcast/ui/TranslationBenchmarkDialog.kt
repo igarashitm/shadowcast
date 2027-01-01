@@ -48,6 +48,7 @@ class TranslationBenchmarkActions(
     val onRun: () -> Unit,
     val onCancel: () -> Unit,
     val onDownloadCat: () -> Unit = {},
+    val onDeleteCat: () -> Unit = {},
 )
 
 /**
@@ -75,7 +76,7 @@ fun TranslationBenchmarkDialog(
                     "Translates FLEURS sentences (scored with chrF), a written spoken set, the test podcast's " +
                         "script and sentences with an expression to look up, with ML Kit and on-device models, and " +
                         "reports speed and memory. ElanMT's files come from scripts/translation-models (see its " +
-                        "README); the others download from Hugging Face, and CAT-Translate is the lookups' own. Close the player first: Parakeet is unloaded while it runs.",
+                        "README); the others download from Hugging Face. Close the player first: Parakeet is unloaded while it runs.",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 Text("Models", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
@@ -91,7 +92,7 @@ fun TranslationBenchmarkDialog(
                         },
                     )
                 }
-                CatLine(state.catReady, state.busy, actions.onDownloadCat)
+                CatLine(state.catReady, state.busy, actions.onDownloadCat, actions.onDeleteCat)
                 Text("Compare", style = MaterialTheme.typography.labelMedium)
                 FlowRow {
                     for (variant in TranslationBenchmark.VARIANTS) {
@@ -192,9 +193,9 @@ private fun ModelLine(
     }
 }
 
-/** The lookups' CAT-Translate (#93), deleted in Settings: [ready] or not, or null where it can't run. */
+/** CAT-Translate, which the lookups' model store keeps (#93): [ready] or not, or null where it can't run. */
 @Composable
-private fun CatLine(ready: Boolean?, busy: Boolean, onDownload: () -> Unit) {
+private fun CatLine(ready: Boolean?, busy: Boolean, onDownload: () -> Unit, onDelete: () -> Unit) {
     val model = LlmModels.CAT
     FlowRow(Modifier.fillMaxWidth(), itemVerticalAlignment = Alignment.CenterVertically) {
         val status = when (ready) {
@@ -208,6 +209,7 @@ private fun CatLine(ready: Boolean?, busy: Boolean, onDownload: () -> Unit) {
                 Text("Download ${model.downloadBytes / 1_000_000} MB")
             }
         }
+        if (ready == true) TextButton(enabled = !busy, onClick = onDelete) { Text("Delete") }
     }
 }
 

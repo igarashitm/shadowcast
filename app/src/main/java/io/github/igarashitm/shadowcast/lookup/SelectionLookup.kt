@@ -56,13 +56,7 @@ object SelectionLookup {
                 null
             },
             wordCount = selected.size,
-            sentence = SelectedSentence.around(
-                selection,
-                words,
-                words.indexOfFirst {
-                    it.segmentIndex >= firstSegment
-                }..words.indexOfLast { it.segmentIndex <= lastSegment },
-            ).joinToString(separator) { words[it].text },
+            passage = SelectedPassage.around(selection, words).joinToString(separator) { words[it].text },
         )
     }
 }

@@ -84,24 +84,24 @@ class OnDeviceLookupModelTest {
         }
     }
 
-    /** The translating model's runtime, whose events say so. */
-    private val translating = object : LlmRuntime {
-        override val name = "fake translator"
-        override val available get() = canTranslate
+    /** The Japanese model's runtime, whose events say so. */
+    private val japanese = object : LlmRuntime {
+        override val name = "fake Japanese"
+        override val available get() = canExplainInJapanese
 
         override fun load(model: File, cacheDir: File, gpu: Boolean) = object : LoadedLlm {
             override fun answer(prompt: String): Flow<String> = flow {
-                events += "translate $prompt"
+                events += "explain $prompt"
                 if (prompt == "slow") awaitCancellation()
                 emit("訳")
             }
 
             override fun close() {
-                events += "translator closed"
+                events += "Japanese closed"
             }
         }
     }
-    private var canTranslate = true
+    private var canExplainInJapanese = true
     private var lowMemory = false
 
     private val downloader = AudioDownloader(OkHttpClient()) { Long.MAX_VALUE }
@@ -134,7 +134,7 @@ class OnDeviceLookupModelTest {
         val modelDir = folder.newFolder("llm")
         val model = LlmModels.OFFERED.first { it.role == LlmModel.Role.DEFAULT }
         RandomAccessFile(File(modelDir, model.file), "rw").use { it.setLength(model.bytes) }
-        for (file in LlmModels.CAT.files) {
+        for (file in LlmModels.LFM.files) {
             RandomAccessFile(File(modelDir, file.name), "rw").use {
                 it.setLength(file.bytes)
             }
@@ -142,12 +142,12 @@ class OnDeviceLookupModelTest {
         OnDeviceLookupModel(
             LlmModelStore(modelDir, downloader),
             runtime,
-            translating,
+            japanese,
             parakeet,
             folder.newFolder("cache"),
             scope,
             idleMs,
-            lowMemory = { lowMemory },
+            memory = { OnDeviceLookupModel.Memory(1_000_000_000, lowMemory) },
         )
     }
 
@@ -196,20 +196,20 @@ class OnDeviceLookupModelTest {
     }
 
     @Test
-    fun onlyOneOfTheExplainingAndTheTranslatingModelIsLoaded() = runBlocking {
-        val translator = checkNotNull(lookups.translator())
+    fun onlyOneOfTheGeneralAndTheJapaneseModelIsLoaded() = runBlocking {
+        val inJapanese = checkNotNull(lookups.inJapanese())
         model().generate("one").toList()
-        assertEquals(listOf("訳"), translator.generate("a sentence").toList())
-        translator.generate("another").toList()
+        assertEquals(listOf("訳"), inJapanese.generate("a sentence").toList())
+        inJapanese.generate("another").toList()
         model().generate("two").toList()
         assertEquals(
             listOf(
                 "start one",
                 "end one",
                 "closed",
-                "translate a sentence",
-                "translate another",
-                "translator closed",
+                "explain a sentence",
+                "explain another",
+                "Japanese closed",
                 "start two",
                 "end two",
             ),
@@ -218,17 +218,17 @@ class OnDeviceLookupModelTest {
     }
 
     @Test
-    fun shortMemoryReleasesTheTranslatorRightAfterItsAnswer() = runBlocking {
+    fun shortMemoryReleasesTheModelRightAfterItsAnswer() = runBlocking {
         lowMemory = true
-        checkNotNull(lookups.translator()).generate("a sentence").toList()
-        withTimeout(TIMEOUT_MS) { while ("translator closed" !in events) delay(10) }
+        checkNotNull(lookups.inJapanese()).generate("a sentence").toList()
+        withTimeout(TIMEOUT_MS) { while ("Japanese closed" !in events) delay(10) }
     }
 
     @Test
-    fun aDeviceThatCantRunTheTranslatorHasNone() {
-        canTranslate = false
-        assertEquals(null, lookups.translator())
-        assertFalse(lookups.canTranslate)
+    fun aDeviceThatCantRunTheJapaneseModelHasNone() {
+        canExplainInJapanese = false
+        assertEquals(null, lookups.inJapanese())
+        assertFalse(lookups.canExplainInJapanese)
     }
 
     /** Nothing kept the model's memory free before: a cancelled answer started no idle time, and a cancelled load lost the model. */

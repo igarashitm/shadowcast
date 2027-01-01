@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.igarashitm.shadowcast.R
+import io.github.igarashitm.shadowcast.ai.LlmModels
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.dictionary.DictionaryPacks
 import io.github.igarashitm.shadowcast.speaker.SpeakerModels
@@ -33,6 +34,8 @@ data class ModelCredit(
     val credit: String,
     val licence: String,
     val source: String,
+    /** The app's asset with the licence's full text, where it isn't a common one. */
+    val licenceText: String? = null,
 )
 
 /**
@@ -109,11 +112,19 @@ val MODEL_CREDITS = listOf(
         source = "huggingface.co/litert-community/Qwen3.5-0.8B",
     ),
     ModelCredit(
+        title = "LFM2.5 1.2B JP",
+        use = R.string.settings_credits_use_japanese,
+        credit = "By Liquid AI, Inc., GGUF file by the author. Runs on llama.cpp, Copyright (c) 2023-2026 The ggml " +
+            "authors (github.com/ggml-org/llama.cpp), under the MIT licence.",
+        licence = "LFM Open License v1.0",
+        source = "huggingface.co/LiquidAI/LFM2.5-1.2B-JP-202606-GGUF",
+        licenceText = LlmModels.LFM.licenceText,
+    ),
+    ModelCredit(
         title = "CAT-Translate 0.8B",
         use = R.string.settings_credits_use_translator,
         credit = "Copyright (c) 2026 CyberAgent AI Lab (huggingface.co/cyberagent/CAT-Translate-0.8b). GGUF " +
-            "conversion by mmnga-o. Runs on llama.cpp, Copyright (c) 2023-2026 The ggml authors " +
-            "(github.com/ggml-org/llama.cpp), also under the MIT licence.",
+            "conversion by mmnga-o. Runs on llama.cpp.",
         licence = "MIT · opensource.org/license/mit",
         source = "huggingface.co/mmnga-o/CAT-Translate-0.8b-gguf",
     ),
@@ -159,6 +170,7 @@ fun CreditsScreen(onBack: () -> Unit) {
                         stringResource(R.string.settings_credits_licence, credit.licence),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    credit.licenceText?.let { LicenceButton(credit.licence, it) }
                     Text(
                         stringResource(R.string.settings_credits_files, credit.source),
                         style = MaterialTheme.typography.bodySmall,

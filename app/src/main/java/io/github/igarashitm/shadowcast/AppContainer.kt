@@ -116,11 +116,14 @@ class AppContainer(app: Application) {
         OnDeviceLookupModel(
             llmModels,
             LlmRuntimes.create(),
-            LlmRuntimes.translating(),
+            LlmRuntimes.japanese(),
             parakeet.engine,
             app.cacheDir,
             appScope,
-            lowMemory = { ActivityManager.MemoryInfo().also(memory::getMemoryInfo).lowMemory },
+            memory = {
+                val now = ActivityManager.MemoryInfo().also(memory::getMemoryInfo)
+                OnDeviceLookupModel.Memory(now.availMem, now.lowMemory)
+            },
         )
     }
     val dictionaries: DictionaryStore by lazy {

@@ -471,23 +471,13 @@ class LookupSheetTest {
         compose.onNodeWithText("In this context").assertExists()
     }
 
-    private val cat = LookupSource.OnDevice("CAT-Translate 0.8B")
-    private val translated = listOf(AnswerLine(null, "テストは簡単だった。", LookupLanguage.JAPANESE))
-
     @Test
-    fun aSentenceBeingTranslatedSaysSoUnderTheEntry() {
+    fun aJapaneseExplanationNamesItsModel() {
         val entry = AnswerSection.Dictionary("English Wiktionary", listOf(meaning), "CC BY-SA")
-        show(LookupStack.of(card(answer(entry, AnswerSection.Sentence(cat, emptyList()), done = false))), askGemini = {
-        })
-        compose.onNodeWithText("very easy", substring = true).assertExists()
-        compose.onNodeWithText("Translating the sentence…").assertExists()
-        compose.onNodeWithText("Ask Gemini (test)").assertExists()
-    }
-
-    @Test
-    fun aTranslatedSentenceIsLabelledWithItsModel() {
-        show(LookupStack.of(card(LookupStatus.NoEntry("piece of cake", true, translated, cat))))
-        compose.onNodeWithText("Sentence translation · CAT-Translate 0.8B").assertExists()
-        compose.onNodeWithText("Translating the sentence…").assertDoesNotExist()
+        val lines = listOf(AnswerLine(null, "とても簡単なこと。", LookupLanguage.JAPANESE))
+        val explanation = AnswerSection.Explanation(LookupSource.OnDevice("LFM2.5 1.2B JP"), lines)
+        show(LookupStack.of(card(answer(entry, explanation))))
+        compose.onNodeWithText("LFM2.5 1.2B JP", substring = true).assertExists()
+        compose.onNodeWithText("とても簡単なこと。").assertExists()
     }
 }

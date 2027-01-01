@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.igarashitm.shadowcast.asr.AsrModels
 import io.github.igarashitm.shadowcast.benchmark.AsrBenchmarkSettings
@@ -20,6 +21,7 @@ import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmarkSettings
 import io.github.igarashitm.shadowcast.benchmark.TranslationModel
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -131,5 +133,20 @@ class BenchmarkDialogsTest {
         compose.onNodeWithText("${TranslationModel.ELAN_EN_JA.label}: ready ✓").assertExists()
         compose.onNodeWithText("${TranslationModel.ELAN_JA_EN.label}: missing config.json").assertExists()
         compose.onNodeWithText("${TranslationModel.M2M100.label}: not loaded").assertExists()
+    }
+
+    /** It left the lookups and Settings (#93), so a copy downloaded for them can only be deleted here. */
+    @Test
+    fun aDownloadedCatTranslateCanBeDeleted() {
+        var deleted = 0
+        val missing = TranslationModel.entries.associateWith { model -> model.files.map { it.name } }
+        val state = TranslationBenchmarkState(missing = missing, catReady = true)
+        val actions =
+            TranslationBenchmarkActions({}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, onDeleteCat = { deleted++ })
+        compose.setContent {
+            MaterialTheme { TranslationBenchmarkDialog(state, actions) {} }
+        }
+        compose.onNodeWithText("Delete").performScrollTo().performClick()
+        assertEquals(1, deleted)
     }
 }

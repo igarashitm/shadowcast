@@ -110,8 +110,8 @@ class SettingsViewModel(private val app: Application) : AndroidViewModel(app) {
         LlmChoice.advise(info.totalMem)
     }
 
-    /** Whether this device can run the model that translates Japanese lookups' sentences (#93). */
-    val canTranslate: Boolean get() = app.container.onDeviceLookup.canTranslate
+    /** Whether this device can run the model that explains English in Japanese (#93). */
+    val canExplainInJapanese: Boolean get() = app.container.onDeviceLookup.canExplainInJapanese
 
     fun chooseLlm(model: LlmModel) = update { it.copy(onDeviceLlmModel = model.id) }
 

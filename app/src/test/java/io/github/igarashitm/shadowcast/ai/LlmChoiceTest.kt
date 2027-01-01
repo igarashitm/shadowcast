@@ -108,17 +108,19 @@ class LlmChoiceTest {
     }
 
     @Test
-    fun theTranslatorIsOfferedUntilItsInstalledOrDeclined() {
-        val offer = LlmChoice.offerTranslator(emptySet(), setOf(LlmChoice.FIRST_USE, "en"))
-        assertEquals(LlmChoice.Offer.Translator(LlmModels.CAT), offer)
-        assertNull(LlmChoice.offerTranslator(setOf(LlmModels.CAT.id), emptySet()))
-        assertNull(LlmChoice.offerTranslator(emptySet(), setOf(LlmChoice.declineKey(checkNotNull(offer)))))
+    fun theJapaneseModelIsOfferedUntilItsInstalledOrDeclined() {
+        val offer = LlmChoice.offerJapanese(emptySet(), setOf(LlmChoice.FIRST_USE, "en", "ja"))
+        assertEquals(LlmChoice.Offer.Japanese(LlmModels.LFM), offer)
+        assertNull(LlmChoice.offerJapanese(setOf(LlmModels.LFM.id), emptySet()))
+        assertNull(LlmChoice.offerJapanese(emptySet(), setOf(LlmChoice.declineKey(checkNotNull(offer)))))
     }
 
-    /** It only translates, so it never explains a lookup, even when it's the only model there. */
+    /** They need prompts of their own, so they never answer like a general model, even when nothing else is there. */
     @Test
-    fun theTranslatorNeverExplains() {
-        assertNull(LlmChoice.forLookup("en", LlmModels.CAT.id, setOf(LlmModels.CAT.id)))
-        assertTrue(LlmModels.CAT !in LlmModels.OFFERED)
+    fun theSpecialModelsNeverStandInForAGeneralOne() {
+        for (model in listOf(LlmModels.LFM, LlmModels.CAT)) {
+            assertNull(LlmChoice.forLookup("en", model.id, setOf(model.id)))
+            assertTrue(model !in LlmModels.OFFERED)
+        }
     }
 }

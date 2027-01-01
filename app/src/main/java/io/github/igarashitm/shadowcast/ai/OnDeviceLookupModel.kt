@@ -32,16 +32,21 @@ import kotlinx.coroutines.withContext
 class OnDeviceLookupModel(
     private val store: LlmModelStore,
     private val runtime: LlmRuntime,
-    private val translating: LlmRuntime,
+    private val japanese: LlmRuntime,
     private val parakeet: ParakeetEngine,
     private val cacheDir: File,
     private val scope: CoroutineScope,
     private val idleMs: Long = IDLE_MS,
-    /** Asked after each answer: since Android 14, apps on screen aren't told when memory runs short. */
-    private val lowMemory: () -> Boolean = { false },
+    /** Asked around each answer: since Android 14, apps on screen aren't told when memory runs short. */
+    private val memory: () -> Memory? = { null },
     /** When transcriptions wait for the next lookup. */
     val hold: LookupHold = LookupHold(),
 ) {
+    /** The device's free memory in bytes, and whether Android calls it [low]. */
+    data class Memory(val available: Long, val low: Boolean) {
+        override fun toString() = "${available / 1_000_000} MB free" + if (low) ", which is low" else ""
+    }
+
     private val lock = Mutex()
 
     /**
@@ -75,16 +80,16 @@ class OnDeviceLookupModel(
         return languageModel(model, AnswerPath.effective(model.answerPath, pathOverride))
     }
 
-    /** Whether this device can run [LlmModels.CAT] at all; it isn't offered otherwise. */
-    val canTranslate: Boolean get() = translating.available
+    /** Whether this device can run [LlmModels.LFM] at all; it isn't offered otherwise. */
+    val canExplainInJapanese: Boolean get() = japanese.available
 
     /**
-     * [LlmModels.CAT], which answers an English text with its Japanese translation (#93), or null
-     * when it isn't downloaded or can't run here. It takes the same place in memory as the explaining
+     * [LlmModels.LFM], which explains English in Japanese (#93), or null when it isn't downloaded or
+     * can't run here. It takes the same place in memory as the explaining
      * models, so only one of them is ever loaded, and never together with Parakeet.
      */
-    fun translator(): LanguageModel? =
-        if (store.isDownloaded(LlmModels.CAT) && canTranslate) languageModel(LlmModels.CAT) else null
+    fun inJapanese(): LanguageModel? =
+        if (store.isDownloaded(LlmModels.LFM) && canExplainInJapanese) languageModel(LlmModels.LFM) else null
 
     private fun languageModel(model: LlmModel, path: AnswerPath = model.answerPath): LanguageModel =
         object : LanguageModel {
@@ -148,7 +153,7 @@ class OnDeviceLookupModel(
         answering--
         if (answering > 0) return
         idle?.cancel()
-        if (lowMemory()) {
+        if (memory()?.low == true) {
             idle = scope.launch { close("the device is short of memory") }
             return
         }
@@ -165,8 +170,9 @@ class OnDeviceLookupModel(
     private suspend fun load(model: LlmModel): LoadedLlm = withContext(NonCancellable) {
         loaded?.second?.close()
         loaded = null
+        memory()?.let { DebugLog.i(TAG, "Loading ${model.name}: $it") }
         val started = System.currentTimeMillis()
-        val runtime = if (model.role == LlmModel.Role.TRANSLATOR) translating else runtime
+        val runtime = if (model.role == LlmModel.Role.JAPANESE) japanese else runtime
         val llm = withContext(Dispatchers.Default) { runtime.load(store.file(model), cacheDir, gpu = false) }
         DebugLog.i(TAG, "Loaded ${model.name} in ${System.currentTimeMillis() - started} ms")
         loaded = model to llm

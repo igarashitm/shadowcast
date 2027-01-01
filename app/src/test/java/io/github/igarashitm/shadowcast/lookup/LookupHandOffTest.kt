@@ -87,12 +87,4 @@ class LookupHandOffTest {
         assertFalse(updated.top.handedOff)
         assertEquals(LookupStatus.Answer(listOf(dictionary), done = false), updated.top.status)
     }
-
-    /** While the translation is being made; a finished one stays, as a finished answer does. */
-    @Test
-    fun aSentenceStillBeingTranslatedSaysAskedGemini() {
-        val sentence = AnswerSection.Sentence(qwen, emptyList())
-        val card = stack(LookupStatus.Answer(listOf(dictionary, sentence), done = false)).handOff().top
-        assertEquals(LookupStatus.Answer(listOf(dictionary, sentence.copy(lines = asked)), done = true), card.status)
-    }
 }

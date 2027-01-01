@@ -33,7 +33,7 @@
   },
   "fetched": [
     {"name": "sherpa-onnx (Android AAR, fetched by the build with a pinned SHA-256; bundles ONNX Runtime, MIT)", "licence": "Apache-2.0", "url": "https://github.com/k2-fsa/sherpa-onnx"},
-    {"name": "llama.cpp (source, fetched with a pinned SHA-256 and built into the arm64 library, for sentence translation in Japanese lookups)", "licence": "MIT", "url": "https://github.com/ggml-org/llama.cpp"},
+    {"name": "llama.cpp (source, fetched with a pinned SHA-256 and built into the arm64 library, for the GGUF models of Japanese lookups and a debug benchmark)", "licence": "MIT", "url": "https://github.com/ggml-org/llama.cpp"},
     {"name": "Gradle wrapper", "licence": "Apache-2.0", "url": "https://gradle.org/"}
   ],
   "bundled": [

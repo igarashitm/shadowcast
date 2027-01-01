@@ -42,7 +42,7 @@ class SettingsScreenTest {
         chooseLanguage: ((String) -> Unit)? = null,
         contentLanguages: Set<String> = setOf("en"),
         caution: ModelAdvisor.Caution? = null,
-        canTranslate: Boolean = false,
+        canExplainInJapanese: Boolean = false,
     ) {
         compose.setContent {
             MaterialTheme {
@@ -79,7 +79,7 @@ class SettingsScreenTest {
                         {},
                         { calls += "download ${it.id}" },
                         {},
-                        canTranslate,
+                        canExplainInJapanese,
                     ),
                 )
             }
@@ -182,18 +182,18 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun theTranslatorShowsItsSizeAndLicenceOnlyWhereItCanRun() {
+    fun theJapaneseModelShowsItsSizeAndLicenceOnlyWhereItCanRun() {
         settings = settings.copy(onDeviceLlm = true)
-        show(canTranslate = true)
-        compose.onNodeWithText("Sentence translation in Japanese lookups").performScrollTo().assertExists()
-        compose.onNodeWithText("CAT-Translate 0.8B").assertExists()
-        compose.onNodeWithText("530 MB", substring = true).assertTextContains("MIT", substring = true)
+        show(canExplainInJapanese = true)
+        compose.onNodeWithText("Japanese explanations of English").performScrollTo().assertExists()
+        compose.onNodeWithText("LFM2.5 1.2B JP").assertExists()
+        compose.onNodeWithText("731 MB", substring = true).assertTextContains("LFM Open License v1.0", substring = true)
     }
 
     @Test
-    fun aDeviceThatCantTranslateIsntOfferedTheTranslator() {
+    fun aDeviceThatCantRunTheJapaneseModelIsntOfferedIt() {
         settings = settings.copy(onDeviceLlm = true)
         show()
-        compose.onNodeWithText("CAT-Translate 0.8B").assertDoesNotExist()
+        compose.onNodeWithText("LFM2.5 1.2B JP").assertDoesNotExist()
     }
 }

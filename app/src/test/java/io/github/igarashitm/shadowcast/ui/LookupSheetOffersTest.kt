@@ -116,11 +116,15 @@ class LookupSheetOffersTest {
     }
 
     @Test
-    fun theTranslatorsOfferShowsItsSizeAndLicence() {
-        show(llmOffer = LlmChoice.Offer.Translator(LlmModels.CAT))
+    fun theJapaneseModelsOfferShowsItsSizeAndLicence() {
+        show(llmOffer = LlmChoice.Offer.Japanese(LlmModels.LFM))
         compose.onNodeWithText(
-            "Translate the sentence into Japanese on this device with CAT-Translate 0.8B (530 MB, MIT licence, beta).",
+            "Explain the word in Japanese on this device with LFM2.5 1.2B JP (731 MB, LFM Open License v1.0, beta).",
         ).assertExists()
+        compose.onNodeWithText("Licence").performClick()
+        compose.onNodeWithText("TERMS AND CONDITIONS FOR USE", substring = true).assertExists()
+        compose.onNodeWithText("Close").performClick()
+        assertEquals("reading it downloads nothing", emptyList<String>(), calls)
         compose.onNodeWithText("Download").performClick()
         assertEquals(listOf("model"), calls)
     }

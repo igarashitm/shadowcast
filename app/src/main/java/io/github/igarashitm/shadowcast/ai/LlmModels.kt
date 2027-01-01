@@ -28,6 +28,8 @@ data class LlmModel(
     val answerPath: AnswerPath = AnswerPath.ENGLISH_SELF,
     /** What it needs besides [file], such as a tokenizer: downloaded and deleted with it. */
     val extra: List<ModelFile> = emptyList(),
+    /** The app's asset with the licence's full text, to read before downloading, where it isn't a common one. */
+    val licenceText: String? = null,
 ) {
     /** One file to download, pinned like the model, and the [name] it's kept under. */
     data class ModelFile(
@@ -50,10 +52,11 @@ data class LlmModel(
      * What the model is for (#43). The app offers one general model for every language: [DEFAULT],
      * or [LIGHT] where the default is too heavy ([LlmChoice.advise]). A [LANGUAGE] model is better
      * for its [languages] and only ever suggested, never switched to silently. A [CANDIDATE] is
-     * only in the debug benchmark. The [TRANSLATOR] doesn't explain at all: it translates the
-     * sentence of a Japanese lookup ([LlmModels.CAT]).
+     * only in the debug benchmark. The [JAPANESE] model explains English in Japanese, with a prompt
+     * of its own ([LlmModels.LFM]). The [TRANSLATOR] only translates, in the debug translation
+     * benchmark ([LlmModels.CAT]).
      */
-    enum class Role { DEFAULT, LIGHT, LANGUAGE, CANDIDATE, TRANSLATOR }
+    enum class Role { DEFAULT, LIGHT, LANGUAGE, CANDIDATE, JAPANESE, TRANSLATOR }
 
     fun supports(language: String): Boolean = ANY_LANGUAGE in languages || language in languages
 
@@ -69,8 +72,11 @@ data class LlmModel(
  * LiteRT-LM by litert-community, so their sizes are what the runtime loads. Gemma 4 E2B is the
  * default for every language, with Qwen3.5 0.8B as the light model for devices it is too heavy for;
  * the owner settles both after the benchmark on the TB336FU. The others are benchmark candidates.
- * Gemma 3 isn't here (its files need a Hugging Face login, and its terms an owner decision), nor
- * models under custom licences. [CAT] is apart from them, as it only translates.
+ * Gemma 3 isn't here (its files need a Hugging Face login, and its terms an owner decision).
+ * [LFM] and [CAT] are apart from them: each runs on llama.cpp and does one thing. [LFM] comes under
+ * its author's own licence, the LFM Open License v1.0: based on Apache-2.0, it doesn't cover
+ * commercial use by a legal entity with a yearly revenue of 10 million US dollars or more. The user
+ * downloads the file from the author's repository, and the app shows the licence before that.
  *
  * All explain in English and translate their own answer ([AnswerPath.ENGLISH_SELF]), with ML Kit
  * translating only when that translation isn't in the lookup language. In the owner's test on the
@@ -127,10 +133,9 @@ object LlmModels {
     private const val CAT_TOKENIZER = "CAT-Translate-0.8b.tokenizer.model"
 
     /**
-     * CAT-Translate 0.8B by CyberAgent, for Japanese lookups on devices without Gemini Nano (#93),
-     * where Qwen's Japanese answers weren't usable: it gave about 14 of 16 test expressions their
-     * right meaning in the sentence, in 1.3 s each on the TB336FU. The GGUF is a community
-     * conversion whose own tokenizer gives wrong ids, so the original's comes with it.
+     * CAT-Translate 0.8B by CyberAgent, for the debug translation benchmark. It was in Japanese
+     * lookups first (#93), but a translated sentence doesn't say what the word means. The GGUF is a
+     * community conversion whose own tokenizer gives wrong ids, so the original's comes with it.
      */
     val CAT = LlmModel(
         "cat-translate-0.8b",
@@ -155,8 +160,27 @@ object LlmModels {
         ),
     )
 
+    /**
+     * LFM2.5 1.2B JP by Liquid AI, which explains English in Japanese on devices without Gemini Nano
+     * (#93): about 11 of 12 words from a transcribed episode had their right meaning, against 5 for
+     * Qwen's English translated. The author's own GGUF, whose tokenizer is right.
+     */
+    val LFM = LlmModel(
+        "lfm2.5-1.2b-jp",
+        "LFM2.5 1.2B JP",
+        "LiquidAI/LFM2.5-1.2B-JP-202606-GGUF",
+        "448ba3f7d408c2f5c32cec8038612f7c1ed9f054",
+        "LFM2.5-1.2B-JP-202606-Q4_K_M.gguf",
+        730_894_624,
+        "23d4d4060cb06463563f6e8644bbbc7d1cb0bfe4cf21d5edf3ccc6f515fd44bb",
+        "LFM Open License v1.0",
+        languages = setOf("en"),
+        role = LlmModel.Role.JAPANESE,
+        licenceText = "LFM-Open-License-v1.0.txt",
+    )
+
     /** Every model [LlmModelStore] keeps. */
-    val STORED: List<LlmModel> get() = ALL + CAT
+    val STORED: List<LlmModel> get() = ALL + LFM + CAT
 
     /**
      * Files of former benchmark models, which [LlmModelStore.deleteRemoved] clears; never one in [ALL].

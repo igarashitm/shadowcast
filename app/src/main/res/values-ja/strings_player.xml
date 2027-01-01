@@ -143,7 +143,7 @@
     <string name="player_lookup_not_validated">Gemini Nano は%1$sでの動作が検証されていないため、この説明は正確でない可能性があります。</string>
     <string name="player_llm_offer_first">%1$s（%2$s、ベータ）で、この端末で文脈に合わせて説明できます。</string>
     <string name="player_llm_offer_language">%1$s は汎用モデルより%2$sの説明が得意です（ダウンロード %3$s）。</string>
-    <string name="player_llm_offer_translator">%1$s（%2$s、%3$s ライセンス、ベータ）で、この端末で文を日本語に翻訳できます。</string>
+    <string name="player_llm_offer_japanese">%1$s（%2$s、%3$s、ベータ）で、この端末で単語の意味を日本語で説明できます。</string>
     <string name="player_llm_downloading">%1$s をダウンロードしています… %2$d%%</string>
     <string name="player_llm_failed">%1$s をダウンロードできませんでした。接続と空き容量を確認して、もう一度お試しください。</string>
     <!-- Read out (TalkBack) for the transcript word being spoken (%1$s); colour alone shows it on screen. -->
@@ -172,8 +172,6 @@
     <string name="player_section_sense_in_context">この文脈での意味 · %1$s</string>
     <string name="player_section_sense_in_context_plain">この文脈での意味</string>
     <string name="player_section_translation">翻訳 · 端末内</string>
-    <string name="player_section_sentence">文の翻訳 · %1$s</string>
-    <string name="player_translating_sentence">文を翻訳しています…</string>
     <string name="player_no_entry">「%1$s」の辞書の項目はありません。</string>
     <string name="player_no_entry_fewer_words">単語を減らしてみてください。</string>
     <!-- %1$s is a downloaded model's own name, e.g. Gemma 4 E2B. -->

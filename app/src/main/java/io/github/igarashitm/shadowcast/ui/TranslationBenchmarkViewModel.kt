@@ -8,6 +8,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.igarashitm.shadowcast.ai.CatPrompt
 import io.github.igarashitm.shadowcast.ai.LlmModels
+import io.github.igarashitm.shadowcast.ai.LlmRuntimes
 import io.github.igarashitm.shadowcast.benchmark.ProcessStats
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark
 import io.github.igarashitm.shadowcast.benchmark.TranslationBenchmark.Direction
@@ -31,7 +32,7 @@ import kotlinx.coroutines.launch
 /** The translation benchmark dialog's state: each model's missing files, and what a run compares. */
 data class TranslationBenchmarkState(
     val missing: Map<TranslationModel, List<String>> = emptyMap(),
-    /** Whether the lookups' CAT-Translate is on the device, or null where it can't run. */
+    /** Whether CAT-Translate is on the device, or null where it can't run. */
     val catReady: Boolean? = null,
     val settings: TranslationBenchmarkSettings = TranslationBenchmarkSettings(),
     val status: String? = null,
@@ -67,7 +68,7 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
     fun refresh() = _state.update { s ->
         s.copy(
             missing = TranslationModel.entries.associateWith(runner.store::missing),
-            catReady = lookupModels.isDownloaded(LlmModels.CAT).takeIf { app.container.onDeviceLookup.canTranslate },
+            catReady = lookupModels.isDownloaded(LlmModels.CAT).takeIf { LlmRuntimes.translating().available },
         )
     }
 
@@ -97,7 +98,12 @@ class TranslationBenchmarkViewModel(private val app: Application) : AndroidViewM
         "Downloaded ${model.label}"
     }
 
-    /** Downloads the lookups' CAT-Translate, which the benchmark shares. */
+    fun deleteCat() {
+        lookupModels.delete(LlmModels.CAT)
+        refresh()
+    }
+
+    /** Downloads CAT-Translate, which the lookups' model store keeps. */
     fun downloadCat() = launchBusy {
         lookupModels.download(LlmModels.CAT) { done, total ->
             _state.update { it.copy(status = "Downloading ${LlmModels.CAT.name}: ${done * 100 / total}%") }

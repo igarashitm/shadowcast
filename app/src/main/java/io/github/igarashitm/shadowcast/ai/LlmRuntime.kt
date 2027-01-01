@@ -2,8 +2,8 @@ package io.github.igarashitm.shadowcast.ai
 
 /**
  * An on-device LLM runtime, behind an interface so the lookup and benchmark logic stays plain
- * Kotlin: LiteRT-LM loads the `.litertlm` models that explain (#43), llama.cpp the GGUF model that
- * translates ([CatLlamaRuntime]).
+ * Kotlin: LiteRT-LM loads the `.litertlm` models that explain (#43), llama.cpp the GGUF
+ * models, one that explains in Japanese and one that translates ([LlamaCppRuntime]).
  */
 interface LlmRuntime {
     val name: String

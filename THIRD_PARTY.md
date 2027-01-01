@@ -60,7 +60,7 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | What | Licence |
 |---|---|
 | [sherpa-onnx (Android AAR, fetched by the build with a pinned SHA-256; bundles ONNX Runtime, MIT)](https://github.com/k2-fsa/sherpa-onnx) | Apache-2.0 |
-| [llama.cpp (source, fetched with a pinned SHA-256 and built into the arm64 library, for sentence translation in Japanese lookups)](https://github.com/ggml-org/llama.cpp) | MIT |
+| [llama.cpp (source, fetched with a pinned SHA-256 and built into the arm64 library, for the GGUF models of Japanese lookups and a debug benchmark)](https://github.com/ggml-org/llama.cpp) | MIT |
 | [Gradle wrapper](https://gradle.org/) | Apache-2.0 |
 
 ## Build plugins
@@ -105,7 +105,8 @@ Models and dictionaries are downloaded on first use and never bundled. Credits s
 | [Qwen3 1.7B (4-bit)](https://huggingface.co/litert-community/Qwen3-1.7B) | Apache-2.0 | debug LLM lookup benchmark |
 | [Qwen2.5 1.5B Instruct (8-bit)](https://huggingface.co/litert-community/Qwen2.5-1.5B-Instruct) | Apache-2.0 | debug LLM lookup benchmark |
 | [Gemma 4 E2B](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm) | Apache-2.0 | app (on-device lookups, beta) and debug benchmark |
-| [CAT-Translate 0.8B](https://huggingface.co/mmnga-o/CAT-Translate-0.8b-gguf) | MIT (CyberAgent AI Lab) | app (Japanese lookups, beta) and debug benchmark |
+| [CAT-Translate 0.8B](https://huggingface.co/mmnga-o/CAT-Translate-0.8b-gguf) | MIT (CyberAgent AI Lab) | debug translation benchmark |
+| [LFM2.5 1.2B JP](https://huggingface.co/LiquidAI/LFM2.5-1.2B-JP-202606-GGUF) | LFM Open License v1.0 (Liquid AI) | app (Japanese lookups, beta), downloaded from the author's repository |
 
 ## Debug-only data
 

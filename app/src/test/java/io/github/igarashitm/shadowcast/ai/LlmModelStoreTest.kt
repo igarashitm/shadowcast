@@ -1,5 +1,7 @@
 package io.github.igarashitm.shadowcast.ai
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.igarashitm.shadowcast.download.AudioDownloader
 import java.io.File
@@ -44,7 +46,7 @@ class LlmModelStoreTest {
             assertEquals(64, file.sha256.length)
         }
         assertEquals(530_036_615, cat.downloadBytes)
-        assertEquals("MIT", cat.licence)
+        assertEquals(730_894_624, LlmModels.LFM.downloadBytes)
     }
 
     /** Files that aren't the ones the app downloads, here by their contents, aren't taken over; nothing stays behind. */
@@ -56,5 +58,14 @@ class LlmModelStoreTest {
         assertFalse(old.exists())
         assertFalse(store.isDownloaded(cat))
         store.adoptCat(old)
+    }
+
+    @Test
+    fun aLicenceToReadFirstIsInTheApp() {
+        val assets = ApplicationProvider.getApplicationContext<Context>().assets
+        val name = checkNotNull(LlmModels.LFM.licenceText)
+        val text = assets.open(name).bufferedReader().use { it.readText() }
+        assertTrue(text.startsWith(LlmModels.LFM.licence))
+        assertTrue(text.trimEnd().endsWith("END OF TERMS AND CONDITIONS"))
     }
 }

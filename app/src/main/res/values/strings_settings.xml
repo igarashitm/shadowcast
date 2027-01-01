@@ -141,9 +141,10 @@
     <string name="settings_llm_advice_fits">Recommended for this device.</string>
     <string name="settings_llm_advice_low_memory">Recommended for this device\'s memory: the larger model needs more than it has.</string>
     <string name="settings_llm_advice_slow">Recommended because the larger model was too slow on this device.</string>
-    <string name="settings_llm_translator_title">Sentence translation in Japanese lookups</string>
-    <string name="settings_llm_translator_summary">For English words looked up in Japanese, shows the sentence translated below the dictionary entry, in place of an explanation.</string>
-    <string name="settings_credits_use_translator">Sentence translation in Japanese lookups (on-device model, beta)</string>
+    <string name="settings_llm_japanese_title">Japanese explanations of English</string>
+    <string name="settings_llm_japanese_summary">For English looked up in Japanese on a device without Gemini Nano: explains in Japanese what the words mean in their passage.</string>
+    <string name="settings_credits_use_japanese">Japanese explanations in lookups (on-device model, beta)</string>
+    <string name="settings_credits_use_translator">Translation benchmark in Debug</string>
     <string name="settings_credits_use_llm">Explanations in lookups (on-device model, beta)</string>
     <string name="settings_pause_to_repeat_summary">After each phrase, playback pauses so you can say it back, then goes on. Works with the screen off. The phrase loop takes precedence; ads play through.</string>
     <string name="settings_pause_to_repeat_gap">Pause after each phrase</string>
